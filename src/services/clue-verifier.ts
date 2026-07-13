@@ -27,15 +27,59 @@ export type TextVerification = {
   warnings: string[];
 };
 
-export type ClueSetProblem = {
+export type ClueStyleAdvisory = {
   clueNumber: number;
-  problem: string;
+  advisory: string;
 };
 
 const GREETING_OPENING = /^(?:hello|coming|good\s+day)\s*--/i;
 const EMPTY_INTERJECTION_OPENING = /^(?:indeed|quiet|well|yes)\s*(?:--|—|,)/i;
-const WHOLE_HOUSEHOLD_SCOPE = /\b(?:everyone|every\s+(?:single\s+person|soul|guest)|all\s+(?:of\s+)?the\s+guests|entire\s+(?:company|household|party)|whole\s+(?:company|household|house|party))\b/i;
-const DEPARTURE_LANGUAGE = /\b(?:slip(?:ped|ping)?\s+(?:off|away|out)|step(?:ped|ping)?\s+(?:off|out|away)|excus(?:e|ed)\s+(?:himself|herself|themselves)|left(?=\s+(?:the\s+)?(?:room|gathering|company|scene)\b|\s*[,.;!?]|\s*$)|broke\s+away|wandered\s+(?:off|away)|went\s+(?:off|away))\b/gi;
+const WHOLE_HOUSEHOLD_COLLECTIVE = /\b(?:everyone|everybody|every\s+(?:single\s+)?(?:person|soul)|all\s+(?:of\s+)?(?:them|those\s+present)|all\s+(?:ten|10)\s+(?:people|suspects)|entire\s+(?:company|household|party)|whole\s+(?:company|household|house|party))\b/i;
+const COMPLETE_GUEST_SCOPE = /\b(?:(?:each|every)(?:\s+single)?\s+guest|all(?:\s+of)?(?:\s+the)?(?:\s+eight|\s+8)?\s+guests)\b/i;
+const GUEST_ROSTER_SCOPE = /\b(?:the\s+)?guests\b/i;
+const UNIVERSAL_ROSTER_SIGNAL = /\b(?:all|alike)\b/i;
+const PARTIAL_GUEST_SCOPE = /\b(?:some|several|a\s+few|one|two|three|four|five|six|seven|[1-7])\s+guests?\b/i;
+const NUMBERED_GUEST_SCOPE = /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+guests?\b/i;
+const NUMBER_WORDS: Record<string, number> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+};
+
+/**
+ * A universal household statement may use a collective ("everyone" / "the
+ * entire household") or enumerate the actual roster: eight guests plus Mrs.
+ * White and Rusty. Keep this semantic instead of requiring one magic phrase;
+ * the renderer naturally varies between "each guest", "all eight guests",
+ * and "the guests ... all". Explicit guest counts must still be accurate.
+ */
+function claimsWholeHouseholdScope(text: string): boolean {
+  if (WHOLE_HOUSEHOLD_COLLECTIVE.test(text)) return true;
+
+  const numberedGuests = text.match(NUMBERED_GUEST_SCOPE)?.[1]?.toLowerCase();
+  if (numberedGuests) {
+    const count = /^\d+$/.test(numberedGuests)
+      ? Number.parseInt(numberedGuests, 10)
+      : NUMBER_WORDS[numberedGuests];
+    if (count !== 8) return false;
+  }
+
+  const namesBothStaff = /\bMrs\.?\s+White\b/i.test(text) && /\bRusty\b/i.test(text);
+  if (!namesBothStaff || PARTIAL_GUEST_SCOPE.test(text)) return false;
+
+  return COMPLETE_GUEST_SCOPE.test(text) ||
+    (GUEST_ROSTER_SCOPE.test(text) && UNIVERSAL_ROSTER_SIGNAL.test(text));
+}
+const DEPARTURE_LANGUAGE = /\b(?:slip(?:ped|ping)?\s+(?:off|away|out)|step(?:ped|ping)?\s+(?:off|out|away)|excus(?:e|ed)\s+(?:himself|herself|themselves)|depart(?:ed|ing)?|left(?=\s+(?:the\s+)?(?:room|gathering|company|scene)\b|\s*[,.;!?]|\s*$)|broke\s+away|wandered\s+(?:off|away)|went\s+(?:off|away))\b/gi;
 
 const ALL_CARD_NAMES: Array<{ name: string; category: string }> = [
   ...SUSPECTS.map((suspect) => ({ name: suspect.displayName, category: "suspect" })),
@@ -69,6 +113,31 @@ function isExplicitlyNegatedDeparture(text: string, departureIndex: number): boo
     /\b(?:he|she|they)\s+(?:had\s+)?never\b[^.!?;,]{0,16}$/i.test(prefix);
 }
 
+function namesAppearIn(text: string, names: string[]): boolean {
+  const lower = text.toLowerCase();
+  return names.every((name) => lower.includes(name.toLowerCase()));
+}
+
+function hasContinuationAction(text: string): boolean {
+  return /\b(?:leaving|remained|stayed|kept|continued|carry(?:ing)?\s+on|carried\s+on|lingered|were\s+still)\b/i.test(text);
+}
+
+/**
+ * Once the complete company and one named departure have been established,
+ * phrases such as "the other four" and "those four" are exact references,
+ * not lost scope. Accept only an explicit matching count or a clear
+ * others/rest construction; a bare "they" remains too ambiguous.
+ */
+function hasUnambiguousCollectiveContinuation(text: string, expectedCount: number): boolean {
+  const numberWord = Object.entries(NUMBER_WORDS)
+    .find(([, value]) => value === expectedCount)?.[0];
+  const count = numberWord
+    ? new RegExp(`\\b(?:(?:the\\s+)?(?:other|remaining)\\s+|those\\s+|all\\s+|the\\s+)(?:${numberWord}|${expectedCount})\\b`, "i")
+    : null;
+  return Boolean(count?.test(text)) ||
+    /\b(?:the\s+others|the\s+rest(?:\s+of\s+them)?|the\s+remaining\s+(?:company|group|guests))\b/i.test(text);
+}
+
 /** Returns every real card name mentioned in a text. */
 export function findCardMentions(text: string): string[] {
   const found = new Set<string>();
@@ -89,13 +158,13 @@ export function findCardMentions(text: string): string[] {
  * legitimately need to repeat the same three-person group, so remove every
  * licensed card phrase before looking for recycled sentence fragments.
  */
-function scrubCardNamesForStyle(text: string): string {
+function proseSegmentsForStyle(text: string): string[] {
   let scrubbed = text;
   for (const matcher of CARD_MATCHERS) {
-    scrubbed = scrubbed.replace(matcher.regex, " ");
+    scrubbed = scrubbed.replace(matcher.regex, "\u0000");
     matcher.regex.lastIndex = 0;
   }
-  return scrubbed;
+  return scrubbed.split("\u0000").filter(Boolean);
 }
 
 /** The opening may name no card at all. */
@@ -130,33 +199,33 @@ export function verifyClueText(text: string, seed: StorySeed): TextVerification 
   }
   const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
   const complexScene = Boolean(seed.episodeId) || /^Render these as ONE connected lived recollection/i.test(seed.brief);
-  const wordLimit = complexScene ? 54 : 48;
+  const wordLimit = complexScene ? 70 : 55;
   if (seed.deliverAs === "butler" && wordCount > wordLimit) {
-    problems.push(`Runs to ${wordCount} words. Keep this testimony within ${wordLimit} words without dropping any stated fact or scope.`);
+    warnings.push(`Runs to ${wordCount} words. Prefer about ${wordLimit} or fewer when the exact fact and scope can still be stated naturally.`);
   }
   if (seed.deliverAs === "butler" && EMPTY_INTERJECTION_OPENING.test(text.trim())) {
-    problems.push("Begins with an empty filler interjection. Start directly with a person, action, object, place, or time from the event.");
+    warnings.push("Begins with an empty filler interjection. Start directly with a person, action, object, place, or time from the event.");
   }
   if (seed.deliverAs === "butler" && GREETING_OPENING.test(text.trim())) {
-    problems.push("Begins with a canned greeting. Start directly inside the remembered event.");
+    warnings.push("Begins with a canned greeting. Start directly inside the remembered event.");
   }
   if (seed.deliverAs === "butler" && /\bthat same\s+[a-z]+ing\s+still\b/i.test(text)) {
-    problems.push("Contains a malformed forced callback (for example, 'that same toasting still'). Make the person, question, or observation the grammatical subject.");
+    warnings.push("Contains a malformed forced callback (for example, 'that same toasting still'). Make the person, question, or observation the grammatical subject.");
   }
   if (seed.deliverAs === "butler" && /\b(?:he|she|they)\s+[a-z]+ing\b/i.test(text)) {
-    problems.push("Contains a bare pronoun-plus-participle fragment (for example, 'he drifting back'). Give the action a finite verb or attach the participle grammatically without changing the fact.");
+    warnings.push("Contains a bare pronoun-plus-participle fragment (for example, 'he drifting back'). Give the action a finite verb or attach the participle grammatically without changing the fact.");
   }
   if (seed.deliverAs === "butler" && /^[A-Z][A-Za-z'-]+ing\b[^.!?]{0,100},\s+(?:it|there)\s+(?:was|were|is|are)\b/i.test(text.trim())) {
-    problems.push("Opens with a dangling action attached to impersonal 'it' or 'there'. Make Ashe the person doing the opening action or begin from the observed fact.");
+    warnings.push("Opens with a dangling action attached to impersonal 'it' or 'there'. Make Ashe the person doing the opening action or begin from the observed fact.");
   }
   if (seed.deliverAs === "butler" && /^Checking\b(?!\s+(?:that|whether|to see)\b)[^,]{0,100}\b(?:lay|sat|stood|hung|was|were)\b[^,]*,/i.test(text.trim())) {
-    problems.push("Uses 'Checking [object] was/sat/lay...' without 'that'. Write 'Checking that...' or make Ashe's action and observation separate clauses.");
+    warnings.push("Uses 'Checking [object] was/sat/lay...' without 'that'. Write 'Checking that...' or make Ashe's action and observation separate clauses.");
   }
   if (seed.deliverAs === "butler" && /\bone\s+(?:found|saw|noticed|observed|heard)\b|\banyone\s+(?:passing|looking)\b/i.test(text)) {
-    problems.push("Uses an impersonal 'one found' or 'anyone passing' construction for Ashe's testimony. State the observation directly in Ashe's first-person voice.");
+    warnings.push("Uses an impersonal 'one found' or 'anyone passing' construction for Ashe's testimony. State the observation directly in Ashe's first-person voice.");
   }
   if (seed.deliverAs === "butler" && /\b(?:the|that)\s+(?:Late Morning|Early Afternoon|Tea Time)\b/.test(text)) {
-    problems.push("Places an article before a printed time-period name. Use Late Morning, Early Afternoon, or Tea Time directly (for example, 'during Early Afternoon').");
+    warnings.push("Places an article before a printed time-period name. Use Late Morning, Early Afternoon, or Tea Time directly (for example, 'during Early Afternoon').");
   }
   const licensedSuspects = seed.allowedNames.filter((name) =>
     SUSPECTS.some((suspect) => suspect.displayName === name)
@@ -190,32 +259,37 @@ export function verifyClueText(text: string, seed: StorySeed): TextVerification 
   }
   if (seed.deliverAs === "butler" && seed.continuationNames?.length) {
     const namedDeparture = departures[0];
+    const beforeDeparture = namedDeparture === undefined
+      ? ""
+      : text.slice(0, namedDeparture.index);
     const afterDeparture = namedDeparture === undefined
       ? ""
       : text.slice(namedDeparture.end);
-    const namesContinue = seed.continuationNames.every((name) =>
-      afterDeparture.toLowerCase().includes(name.toLowerCase())
-    );
-    const explicitContinuation = namesContinue && /\b(?:leaving|remained|stayed|kept|continued|carried on|lingered|were still)\b/i.test(afterDeparture);
+    const exactNamesContinue = namesAppearIn(afterDeparture, seed.continuationNames);
+    const fullRosterEstablished = namesAppearIn(beforeDeparture, seed.continuationNames);
+    const collectiveContinues = fullRosterEstablished &&
+      hasUnambiguousCollectiveContinuation(afterDeparture, seed.continuationNames.length);
+    const explicitContinuation = hasContinuationAction(afterDeparture) &&
+      (exactNamesContinue || collectiveContinues);
     if (!namedDeparture || !explicitContinuation) {
       problems.push(`Drops the continuation after the departure. State that ${seed.continuationNames.join(" and ")} remained together and continued the scene's activity.`);
     }
   }
   if (seed.deliverAs === "butler" && /\b(?:forgive me|pardon me)\b/i.test(text)) {
-    problems.push("Contains an apologetic aside that adds no evidence. Remove it and state the recollection directly.");
+    warnings.push("Contains an apologetic aside that adds no evidence. Remove it and state the recollection directly.");
   }
   if (/\bstaff\b/i.test(text)) {
-    problems.push("Uses the word 'staff'. Name Mrs. White and Rusty directly or say 'the household'.");
+    warnings.push("Uses the word 'staff'. Name Mrs. White and Rusty directly or say 'the household'.");
   }
   if (seed.deliverAs !== "butler" && /\b(?:(?:the|per\s+the)\s+butler|butler\s+(?:reports|records|notes|recalls))\b/i.test(text)) {
-    problems.push("Uses a stilted generic Butler attribution. Name Ashe directly or state the case-file fact without an attribution.");
+    warnings.push("Uses a stilted generic Butler attribution. Name Ashe directly or state the case-file fact without an attribution.");
   }
-  const claimsWholeHousehold = WHOLE_HOUSEHOLD_SCOPE.test(text);
+  const claimsWholeHousehold = claimsWholeHouseholdScope(text);
   if (seed.scopeMode === "named_only" && claimsWholeHousehold) {
     problems.push("Broadens a named-person scene into the whole company. Preserve only the people covered by the deterministic event.");
   }
   if (seed.scopeMode === "whole_household" && !claimsWholeHousehold) {
-    problems.push("Drops the event's whole-household scope. State explicitly that every guest, Mrs. White, and Rusty were covered.");
+    problems.push("Drops the event's whole-household scope. Make clear that everyone was covered: all eight guests plus Mrs. White and Rusty.");
   }
   if (seed.mustRemainPresent && departures.some((departure) => !isExplicitlyNegatedDeparture(text, departure.index))) {
     problems.push("Contradicts a continuous-presence scene by implying that a covered person left. Keep every named person within the stated scene for the full span.");
@@ -234,13 +308,13 @@ export function verifyClueText(text: string, seed: StorySeed): TextVerification 
 }
 
 /**
- * Cross-clue style checks need the complete Butler package. Keep the first
- * occurrence of an opening word; later collisions and every canned greeting are
- * repaired surgically through the same per-clue path as card
- * leakage. Inspector notes are intentionally excluded.
+ * Cross-clue style diagnostics need the complete Butler package. They are
+ * advisory: unlike card leakage or changed evidence scope, a repeated opener
+ * or phrase must never prevent an otherwise valid mystery from starting.
+ * Inspector notes are intentionally excluded.
  */
-export function verifyClueOpeningVariety(clues: string[]): ClueSetProblem[] {
-  const problems: ClueSetProblem[] = [];
+export function inspectClueStyle(clues: string[]): ClueStyleAdvisory[] {
+  const advisories: ClueStyleAdvisory[] = [];
   const firstWordOwner = new Map<string, number>();
   clues.forEach((clue, index) => {
     const clueNumber = index + 1;
@@ -249,39 +323,41 @@ export function verifyClueOpeningVariety(clues: string[]): ClueSetProblem[] {
     if (firstWord) {
       const owners = firstWordOwner.get(firstWord);
       if (owners !== undefined) {
-        problems.push({
+        advisories.push({
           clueNumber,
-          problem: `Opens with "${firstWord}", already used in clue ${owners}. Start with a different first word and sentence shape.`,
+          advisory: `Opens with "${firstWord}", already used in clue ${owners}. Start with a different first word and sentence shape.`,
         });
       }
       if (owners === undefined) firstWordOwner.set(firstWord, clueNumber);
     }
 
     if (GREETING_OPENING.test(trimmed)) {
-      problems.push({
+      advisories.push({
         clueNumber,
-        problem: "Uses a canned greeting-style opener. Begin directly with the remembered event.",
+        advisory: "Uses a canned greeting-style opener. Begin directly with the remembered event.",
       });
     }
   });
 
   // Repeated five-word runs catch the subtler template problem seen in real
-  // generations (the same bouquets, gift cards, or inventory preamble in
-  // three different clues) without banning any clue kind or story fact.
+  // generations. Card names split prose into separate segments so removing a
+  // name cannot manufacture a phrase that never existed in either clue.
   const phraseOwner = new Map<string, number>();
   clues.forEach((clue, index) => {
     const clueNumber = index + 1;
-    const words = scrubCardNamesForStyle(clue).toLowerCase().match(/[a-z]+(?:'[a-z]+)?/g) ?? [];
     const phrases = new Set<string>();
-    for (let start = 0; start <= words.length - 5; start += 1) {
-      phrases.add(words.slice(start, start + 5).join(" "));
+    for (const segment of proseSegmentsForStyle(clue)) {
+      const words = segment.toLowerCase().match(/[a-z]+(?:'[a-z]+)?/g) ?? [];
+      for (let start = 0; start <= words.length - 5; start += 1) {
+        phrases.add(words.slice(start, start + 5).join(" "));
+      }
     }
     for (const phrase of phrases) {
       const owner = phraseOwner.get(phrase);
       if (owner !== undefined) {
-        problems.push({
+        advisories.push({
           clueNumber,
-          problem: `Repeats the five-word phrase "${phrase}" from clue ${owner}. Keep the fact, but rebuild the sentence and occasion detail from a different angle.`,
+          advisory: `Repeats the five-word phrase "${phrase}" from clue ${owner}. Keep the fact, but rebuild the sentence and occasion detail from a different angle.`,
         });
         break;
       }
@@ -289,7 +365,7 @@ export function verifyClueOpeningVariety(clues: string[]): ClueSetProblem[] {
     for (const phrase of phrases) if (!phraseOwner.has(phrase)) phraseOwner.set(phrase, clueNumber);
   });
 
-  return problems;
+  return advisories;
 }
 
 /** The closing must name all four answer cards. */

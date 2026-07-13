@@ -1,3 +1,15 @@
+07/13/26 (8)
+- Separated evidence integrity from nonblocking prose style
+        - Switched the active direct and Cloudflare mystery model identifiers to Claude Fable 5 for owner testing
+        - Set Claude Fable 5 to explicit maximum effort through Anthropic `output_config.effort` on both direct and Cloudflare request paths; added `xhigh` and `max` to validated runtime configuration
+        - Replaced magic-phrase whole-household matching with semantic roster recognition: everyone, the entire household, each/all eight guests plus Mrs. White and Rusty; partial groups and incorrect guest counts still fail
+        - Generalized continuation verification to accept exact named witnesses or an unambiguous counted collective such as "the other four" after the full roster and departing actor are established
+        - Added ordinary departure vocabulary such as "departed" to the movement parser instead of requiring a small set of preferred verbs
+        - Reclassified word length, grammar/voice lint, duplicate opening words, and repeated prose runs as diagnostics rather than fatal evidence errors; they no longer consume repair calls or prevent a valid mystery from starting
+        - Kept card leakage, changed people scope, wrong departure actors, contradictions, invalid locations, and closing-answer failures blocking and surgically repairable
+        - Prevented the repetition audit from manufacturing phrases across removed card-name spans
+        - Softened renderer length and variety guidance so exact evidence and natural prose take priority over arbitrary counts
+
 07/13/26 (7)
 - Scene & Occasion V3.1 culprit-spotlight removal and final lived-scene polish
         - Replaced broad text inference with exact questioned-suspect, movement-boundary, and continuing-witness metadata across harvested and composite facts

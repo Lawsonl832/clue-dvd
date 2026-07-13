@@ -46,7 +46,7 @@ import {
   type Dossier,
   type RenderedMystery,
 } from "./ai-mystery-schemas";
-import { verifyClosing, verifyClueOpeningVariety, verifyClueText, verifyOpening, type TextVerification } from "./clue-verifier";
+import { inspectClueStyle, verifyClosing, verifyClueText, verifyOpening, type TextVerification } from "./clue-verifier";
 import {
   callStructured,
   MysteryStageError,
@@ -382,9 +382,12 @@ export async function generateMysteryV2(providerSource: string | MysteryProvider
           seed.deliverAs === "note1" ? texts.note1 : texts.note2;
         results.push(verifyClueText(text, seed));
       }
-      for (const openingProblem of verifyClueOpeningVariety(texts.clues)) {
-        const target = results.find((entry) => entry.target === `clue-${openingProblem.clueNumber}`);
-        target?.problems.push(openingProblem.problem);
+      for (const styleAdvisory of inspectClueStyle(texts.clues)) {
+        const target = results.find((entry) => entry.target === `clue-${styleAdvisory.clueNumber}`);
+        // Package-level opener/phrase repetition is a prose-quality signal,
+        // not evidence corruption. Keep it visible in diagnostics without
+        // spending repair calls or blocking a playable mystery.
+        target?.warnings.push(styleAdvisory.advisory);
       }
       results.push(verifyClosing(texts.closing, answer));
       return results;
@@ -395,7 +398,7 @@ export async function generateMysteryV2(providerSource: string | MysteryProvider
 
     let anyRepaired = false;
     for (let round = 1; round <= MAX_REPAIRS_PER_TEXT && problematic().length > 0; round += 1) {
-      if (!anyRepaired) await emit("revision", "Rewriting a line or two that broke card discipline.", 88);
+      if (!anyRepaired) await emit("revision", "Rewriting a line or two that changed verified evidence.", 88);
       anyRepaired = true;
       for (const entry of problematic()) {
         if (entry.target === "closing") {
@@ -478,16 +481,15 @@ export async function generateMysteryV2(providerSource: string | MysteryProvider
     }
     debug.verification = verification;
 
-    // A package with a known prose defect is not "case ready." Repairs are
-    // surgical and inexpensive relative to a full generation; if the model
-    // still refuses the verified constraints, report the failed stage rather
-    // than quietly handing the player malformed or repetitive testimony.
+    // Only evidence-integrity failures block "case ready." Style advisories
+    // remain visible in debug output but never consume repairs or reject a
+    // playable package.
     const unresolved = problematic();
     debug.unresolvedProblems = unresolved;
     if (unresolved.length > 0) {
       throw new MysteryStageError(
         "revision",
-        `The rendered mystery still had unresolved prose problems after retries: ${unresolved.map((entry) => `${entry.target}: ${entry.problems.join(" ")}`).join(" | ")}`
+        `The rendered mystery still changed or omitted verified evidence after retries: ${unresolved.map((entry) => `${entry.target}: ${entry.problems.join(" ")}`).join(" | ")}`
       );
     }
 

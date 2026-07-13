@@ -1,13 +1,15 @@
 import type { z } from "zod/v4";
 
-export const AI_MYSTERY_MODEL = "claude-opus-4-8";
-export const DEFAULT_AI_MYSTERY_MODEL = "anthropic/claude-opus-4.8";
+export const AI_MYSTERY_MODEL = "claude-fable-5";
+export const DEFAULT_AI_MYSTERY_MODEL = "anthropic/claude-fable-5";
+export const DEFAULT_AI_MYSTERY_REASONING_EFFORT = "max" satisfies MysteryReasoningEffort;
 
 /**
  * Models available for runtime configuration and comparison. Presence in this
  * catalog does not guarantee that a model is enabled for a given account.
  */
 export const AI_MYSTERY_MODEL_CATALOG = [
+  "anthropic/claude-fable-5",
   "anthropic/claude-opus-4.8",
   "anthropic/claude-sonnet-5",
   "openai/gpt-5.6-luna",
@@ -31,7 +33,7 @@ export type MysteryStage =
   | "audit"
   | "revision";
 
-export type MysteryReasoningEffort = "none" | "low" | "medium" | "high";
+export type MysteryReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh" | "max";
 
 type CloudflareAiBinding = {
   run: (
@@ -52,10 +54,12 @@ export type MysteryProviderRuntime = {
 };
 
 export function mysteryProviderRuntimeFromEnv(env: Record<string, unknown>): MysteryProviderRuntime {
+  const model = nonEmptyString(env.AI_MYSTERY_MODEL) ?? DEFAULT_AI_MYSTERY_MODEL;
   return {
-    model: nonEmptyString(env.AI_MYSTERY_MODEL) ?? DEFAULT_AI_MYSTERY_MODEL,
+    model,
     gatewayId: nonEmptyString(env.AI_GATEWAY_ID) ?? "default",
-    reasoningEffort: configuredReasoningEffort(env.AI_MYSTERY_REASONING_EFFORT),
+    reasoningEffort: configuredReasoningEffort(env.AI_MYSTERY_REASONING_EFFORT) ??
+      (model === DEFAULT_AI_MYSTERY_MODEL ? DEFAULT_AI_MYSTERY_REASONING_EFFORT : undefined),
     ai: isAiBinding(env.AI) ? env.AI : undefined,
     accountId: nonEmptyString(env.CLOUDFLARE_ACCOUNT_ID),
     gatewayToken: nonEmptyString(env.AI_GATEWAY_TOKEN),
@@ -132,6 +136,10 @@ async function callAnthropicStructured<T>(
   let lastError = "Unknown provider failure";
   let lastStatus: number | undefined;
   let strictSchema = true;
+  const effort = anthropicEffort(
+    AI_MYSTERY_MODEL,
+    params.runtime?.reasoningEffort ?? DEFAULT_AI_MYSTERY_REASONING_EFFORT
+  );
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     let response: Response;
@@ -148,6 +156,7 @@ async function callAnthropicStructured<T>(
           max_tokens: params.maxTokens,
           system: params.system,
           messages: [{ role: "user", content: params.prompt }],
+          ...(effort ? { output_config: { effort } } : {}),
           tools: [{
             name: params.toolName,
             description: params.toolDescription,
@@ -308,10 +317,12 @@ function cloudflareInput<T>(
   params: StructuredCallParams<T> & { runtime: MysteryProviderRuntime }
 ): Record<string, unknown> {
   if (params.runtime.model.startsWith("anthropic/")) {
+    const effort = anthropicEffort(params.runtime.model, params.runtime.reasoningEffort);
     return {
       max_tokens: params.maxTokens,
       system: params.system,
       messages: [{ role: "user", content: params.prompt }],
+      ...(effort ? { output_config: { effort } } : {}),
       tools: [{
         name: params.toolName,
         description: params.toolDescription,
@@ -626,8 +637,21 @@ function isAiBinding(value: unknown): value is CloudflareAiBinding {
 
 function configuredReasoningEffort(value: unknown): MysteryReasoningEffort | undefined {
   const effort = nonEmptyString(value);
-  return effort === "none" || effort === "low" || effort === "medium" || effort === "high"
+  return effort === "none" || effort === "low" || effort === "medium" || effort === "high" ||
+    effort === "xhigh" || effort === "max"
     ? effort
+    : undefined;
+}
+
+/** Anthropic accepts effort under output_config; "none" means omit it. */
+function anthropicEffort(
+  model: string,
+  configured: MysteryReasoningEffort | undefined
+): Exclude<MysteryReasoningEffort, "none"> | undefined {
+  if (configured === "none") return undefined;
+  if (configured) return configured;
+  return /(?:^|\/)claude-fable-5$/.test(model)
+    ? DEFAULT_AI_MYSTERY_REASONING_EFFORT
     : undefined;
 }
 

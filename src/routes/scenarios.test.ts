@@ -106,8 +106,9 @@ describe("scenario V2 integration", () => {
     expect(engineMocks.generateMysteryV2).toHaveBeenCalledOnce();
     const [runtime, params] = engineMocks.generateMysteryV2.mock.calls[0];
     expect(runtime).toMatchObject({
-      model: "anthropic/claude-opus-4.8",
+      model: "anthropic/claude-fable-5",
       gatewayId: "production",
+      reasoningEffort: "max",
       ai: { run },
       anthropicApiKey: "fallback-key",
     });

@@ -20,8 +20,8 @@
 	},
 	"vars": {
 		"AI_GATEWAY_ID": "default",
-		"AI_MYSTERY_MODEL": "anthropic/claude-opus-4.8",
-		"AI_MYSTERY_REASONING_EFFORT": "medium"
+		"AI_MYSTERY_MODEL": "anthropic/claude-fable-5",
+		"AI_MYSTERY_REASONING_EFFORT": "max"
 	},
 	"d1_databases": [
 		{

@@ -31,6 +31,7 @@ type ProviderParams = Parameters<typeof callStructured>[0];
 function buildMockProvider(overrides?: {
   breakClueNumber?: number;
   breakClosingOnce?: boolean;
+  styleWarningsOnly?: boolean;
 }): { provider: typeof callStructured; calls: ProviderParams[] } {
   const calls: ProviderParams[] = [];
   let closingAttempts = 0;
@@ -85,7 +86,9 @@ function buildMockProvider(overrides?: {
           if (seed.clueNumber === overrides?.breakClueNumber) {
             return `I distinctly remember the ${answerNames.item} beside the ${answerNames.location} at ${answerNames.time}.`;
           }
-          const neutral = neutralClues[(seed.clueNumber ?? 1) - 1];
+          const neutral = overrides?.styleWarningsOnly
+            ? "During the ordinary programme, Ashe remembered this household exchange clearly."
+            : neutralClues[(seed.clueNumber ?? 1) - 1];
           const continuation = seed.continuationNames?.length
             ? ` ${seed.questionedNames?.[0] ?? "One person"} stepped away; ${seed.continuationNames.join(" and ")} remained together and continued the activity.`
             : "";
@@ -276,6 +279,19 @@ describe("world-first AI mystery engine V3", () => {
     expect(debug.repairs!.some((repair) => repair.target === "clue-2")).toBe(true);
     // Only the broken clue was re-rendered — everything else is untouched.
     expect(result.butlerClues[0]).toContain("Ashe recalled");
+  });
+
+  it("records style advisories without repairing or rejecting a valid mystery", async () => {
+    const { provider, calls } = buildMockProvider({ styleWarningsOnly: true });
+    const result = await generateMysteryV2("test-key", { setup, provider });
+
+    expect(result.butlerClues).toHaveLength(10);
+    expect(calls.filter((call) => call.toolName === "submit_repaired_text")).toHaveLength(0);
+    const verification = getLastMysteryEngineDebug()!.verification!;
+    expect(verification.some((entry) =>
+      entry.warnings.some((warning) => warning.includes("already used in clue"))
+    )).toBe(true);
+    expect(getLastMysteryEngineDebug()!.unresolvedProblems).toEqual([]);
   });
 
   it("retries the closing when it fails to name the full solution", async () => {

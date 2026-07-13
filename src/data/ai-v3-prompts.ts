@@ -162,10 +162,10 @@ ${params.fewshots.notes.map((note) => `"${note}"`).join("\n")}
 
 Write the opening: 2-3 sentences devoted ONLY to why everyone has gathered and the social mood of the occasion. Do not mention a theft, anything missing, a discovery, an investigation, or any other mystery detail. Do not name any suspect, valuable, room, or time-of-day card in the opening.
 
-Then write exactly ${butlerSeeds.length} butler testimonies, one per event below, in this order. Each is 1-2 sentences of concrete, first-hand household recollection. Aim for 22-38 words; a genuinely complex changing or scene-plus-evidence testimony may reach 54. Treat each event as evidence to dramatize, not a sentence template to paraphrase: rebuild its syntax around the lived action. Begin every testimony inside the remembered action, object, person, place, or time. Do not use the canned greetings "Coming --", "Hello --", or "Good day --" in this case, and give every testimony a different substantive first word. Each testimony must faithfully convey its event, including exactly which people it covers; do not drop, soften, or extend the stated scope (if everyone was present, say so plainly).
+Then write exactly ${butlerSeeds.length} butler testimonies, one per event below, in this order. Each is 1-2 sentences of concrete, first-hand household recollection. Aim for 22-45 words; a genuinely complex changing or scene-plus-evidence testimony may run longer when its people and evidence require it. Natural completeness matters more than an exact word count. Treat each event as evidence to dramatize, not a sentence template to paraphrase: rebuild its syntax around the lived action. Begin every testimony inside the remembered action, object, person, place, or time. Do not use the canned greetings "Coming --", "Hello --", or "Good day --" in this case, and vary substantive first words wherever natural. Each testimony must faithfully convey its event, including exactly which people it covers; do not drop, soften, or extend the stated scope (if everyone was present, say so plainly).
 
 ${butlerSeeds.map((seed) => `Testimony ${seed.clueNumber}: ${seed.brief}\n  Card names you may use in this testimony: ${seed.allowedNames.length > 0 ? seed.allowedNames.join(", ") : "none — keep it generic"}.${seed.scopeMode === "whole_household"
-    ? `\n  Scope lock: this observation covers every suspect—the guests, Mrs. White, and Rusty. Preserve that whole-household scope explicitly.`
+    ? `\n  Scope lock: this observation covers all ten suspects—all eight guests plus Mrs. White and Rusty. Preserve that universal meaning explicitly, using natural wording such as "everyone," "the entire household," or "each guest together with Mrs. White and Rusty." Do not call all ten suspects guests.`
     : seed.scopeMode === "named_only"
       ? `\n  Scope lock: this observation covers only the people named in the event. Do not broaden them into "everyone," "the whole company," or any unnamed guests.`
       : ""}${seed.mustRemainPresent ? `\n  Movement lock: the covered people stayed in the stated scene. Do not say or imply that any of them slipped off, stepped out, broke away, or left.` : ""}${seed.locationSetting === "outdoor" ? `\n  Setting lock: every named location here is outdoors. Call it the garden, grounds, place, fountain, or scene—never a room or indoors.` : ""}${seed.continuesClueNumber ? seed.episodeRole === "claim"
@@ -173,7 +173,7 @@ ${butlerSeeds.map((seed) => `Testimony ${seed.clueNumber}: ${seed.brief}\n  Card
     : `\n  This continues the lived scene in Testimony ${seed.continuesClueNumber}. Use one natural callback to its shared activity, prop, or interruption; do not force a "that same..." bridge, recap, or restart the scene.` : ""}${seed.questionedNames?.length
       ? `\n  Identity lock: ${seed.questionedNames.join(" and ")} ${seed.questionedNames.length === 1 ? "is" : "are"} the named ${seed.questionedNames.length === 1 ? "person" : "people"} whose conduct draws attention. Keep the identity explicit wherever that departure, errand, exchange, or other conduct is described; do not replace it there with an ambiguous pronoun.`
       : ""}${seed.continuationNames?.length
-      ? `\n  Continuation lock: after the departure, explicitly preserve that ${seed.continuationNames.join(" and ")} remained together in the stated scene and continued its activity. The departure alone is not the full fact.`
+      ? `\n  Continuation lock: after the departure, preserve that ${seed.continuationNames.join(" and ")} remained together in the stated scene and continued its activity. Once the complete company and the named departure are clear, an unambiguous collective such as "the other ${seed.continuationNames.length}" is valid; a vague "they" is not. The departure alone is not the full fact.`
       : ""}`).join("\n\n")}
 
 Then the two Inspector notes — one concise case-file sentence each, no greetings, no first person. Use "Ashe" if the source needs attribution; never write "the Butler," "Butler reports," or "per the butler." A note may record a guest's statement or uncertain recollection; in that case preserve the attribution and uncertainty exactly. The fact that a claim was made is factual, but its contents must never be promoted into verified truth:
@@ -189,9 +189,9 @@ ${ORIGINAL_MYSTERY_STYLE_GUIDE.map((rule) => `- ${rule}`).join("\n")}
 
 Card-name discipline is absolute: each testimony may name ONLY the card names listed for it (other proper names allowed: Mr. Boddy, Ashe, Inspector Brown, Dr. Black).
 
-Rules of craft, strictly:
-- Across the ten Butler testimonies, never repeat an opening first word and use no greeting-style openers.
-- No two testimonies in this case may share a sentence skeleton. If one opens "During X, so-and-so were together in the Y…", no other may. Recast lists, vary openings, move the time to the middle or end of the sentence.
+Rules of craft:
+- Vary opening first words across the ten Butler testimonies wherever a natural alternative exists, and use no greeting-style openers.
+- Avoid recycling sentence skeletons. If one opens "During X, so-and-so were together in the Y…", prefer a different shape next time, but never distort or omit evidence merely to force variety.
 - When the same character concern or occasion motif recurs in multiple events, use it as connective tissue but describe it from a new observational angle each time. Never copy five consecutive words merely because the underlying thread is the same.
 - Do not manufacture variety with empty interjections such as "Indeed --", "Quiet --", or "Well --". Begin with substance from the event.
 - Occasion detail should make a fact feel lived, not padded. Use any one prop, decoration, or activity phrase at most twice across the whole case; never begin several inventory clues with the same thematic chore.
@@ -228,14 +228,14 @@ ${params.seed.brief}
 Card names you may use: ${params.seed.allowedNames.length > 0 ? params.seed.allowedNames.join(", ") : "none — keep it generic"}.
 Other names allowed: Mr. Boddy, Ashe, Inspector Brown, Dr. Black. ${CAST_WHITELIST_NOTE}
 ${params.seed.scopeMode === "whole_household"
-  ? "Scope lock: preserve explicitly that every suspect—the guests, Mrs. White, and Rusty—was covered."
+  ? "Scope lock: preserve explicitly that all ten suspects were covered: all eight guests plus Mrs. White and Rusty. Equivalent natural wording such as 'everyone,' 'the entire household,' or 'each guest together with Mrs. White and Rusty' is welcome. Do not call all ten suspects guests."
   : params.seed.scopeMode === "named_only"
     ? "Scope lock: only the people named in the event are covered. Do not broaden them into everyone, the whole company, or unnamed guests."
     : ""}
 ${params.seed.mustRemainPresent ? "Movement lock: the covered people remained in this scene. Do not say or imply that any of them slipped off, stepped out, broke away, or left." : ""}
 ${params.seed.locationSetting === "outdoor" ? "Setting lock: every named location here is outdoors. Call it the garden, grounds, place, fountain, or scene—never a room or indoors." : ""}
 ${params.seed.questionedNames?.length ? `Identity lock: ${params.seed.questionedNames.join(" and ")} ${params.seed.questionedNames.length === 1 ? "is" : "are"} the named actor in the questioned conduct. State the identity explicitly at that action rather than using an ambiguous pronoun.` : ""}
-${params.seed.continuationNames?.length ? `Continuation lock: after the departure, explicitly state that ${params.seed.continuationNames.join(" and ")} remained together and continued the scene's activity. Do not drop this second half of the fact.` : ""}
+${params.seed.continuationNames?.length ? `Continuation lock: after the departure, preserve that ${params.seed.continuationNames.join(" and ")} remained together and continued the scene's activity. If the full company was already named and the departing actor is explicit, "the other ${params.seed.continuationNames.length}" is an exact reference and may be used. Do not use a vague "they" or drop this second half of the fact.` : ""}
 ${forbiddenOpeners.length > 0 ? `Opening lock: the corrected first word MUST NOT be ${forbiddenOpeners.map((word) => `"${word}"`).join(" or ")}. Begin from a different person, object, place, time, or action; repeating that word fails validation.` : ""}
 
 The previous version:
@@ -249,7 +249,7 @@ ${params.problems.map((problem) => `- ${problem}`).join("\n")}
 Register examples from the original game:
 ${params.fewshotClues.map((clue) => `"${clue}"`).join("\n")}
 
-Rewrite it: ${isNote ? "one concise case-file sentence in third person; preserve any attribution or uncertainty in the seed" : "1-2 sentences and preferably 22-38 words (54 maximum for a changing or scene-plus-evidence testimony) of first-hand butler recollection"}, faithfully conveying the event and its exact scope, using only the allowed names. The event is evidence, not a prose template; reconstruct the sentence rather than tracing its wording. Never begin with Hello, Coming, Good day, or an empty interjection—even when the reported problem concerns something else. If the problems mention its opener, begin with a genuinely different substantive first word. If a repeated phrase is a vague occasion-time expression from the event brief, paraphrase it with equally broad timing rather than copying it or sharpening it into a printed time card.`,
+Rewrite it: ${isNote ? "one concise case-file sentence in third person; preserve any attribution or uncertainty in the seed" : "1-2 natural sentences of first-hand butler recollection; prefer 22-45 words, but preserve every required person and fact rather than forcing an exact count"}, faithfully conveying the event and its exact scope, using only the allowed names. The event is evidence, not a prose template; reconstruct the sentence rather than tracing its wording. Never begin with Hello, Coming, Good day, or an empty interjection—even when the reported problem concerns something else. If the problems mention its opener, begin with a genuinely different substantive first word. If a repeated phrase is a vague occasion-time expression from the event brief, paraphrase it with equally broad timing rather than copying it or sharpening it into a printed time card.`,
   };
 }
 

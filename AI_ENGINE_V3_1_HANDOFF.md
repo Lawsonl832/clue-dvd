@@ -39,10 +39,10 @@ prose:
 6. The renderer model receives only the selected factual briefs and turns them
    into Ashe's ten testimonies plus two Inspector notes.
 7. The closing is the only answer-aware prose call.
-8. Deterministic verification repairs individual prose failures without
+8. Deterministic verification repairs individual evidence-integrity failures without
    regenerating the case or changing its evidence.
 
-The runtime model is currently `claude-opus-4-8`.
+The runtime model is currently `claude-fable-5`.
 
 ## What this iteration implemented
 
@@ -104,9 +104,10 @@ The runtime model is currently `claude-opus-4-8`.
 - The prompt now receives explicit scope locks, movement locks, outdoor/indoor
   setting locks, and episode callbacks derived from code.
 - Clues should begin inside the remembered action rather than with canned
-  greetings; opening-word diversity is verified and repaired.
-- Repeated five-word runs, accidental card names, answer-hour wording, scope
-  changes, and several common grammatical failures are caught deterministically.
+  greetings; opening-word diversity is measured as a nonblocking diagnostic.
+- Repeated five-word runs and common grammar/voice issues are advisory.
+  Accidental card names, answer-hour wording, and changed evidence scope remain
+  deterministic gates.
 - The event brief is explicitly described as evidence to dramatize, not a
   sentence template to paraphrase.
 - Generation remains answer-blind through dossier and rendering.
@@ -192,15 +193,15 @@ the visible symptoms:
 6. Added exact `continuousSuspectIds` to fused facts and composites. Renderer
    and repair prompts identify both the named person who leaves and the people
    who continue together. The verifier rejects a clue that dramatizes the
-   departure but drops the alibi-bearing continuation. Reconciliation
-   hardened that check to require the exact departure actor and exact named
-   continuing witnesses, and to inspect every departure in the rendered line.
-7. Hardened prose at deterministic boundaries: all ten Butler first words must
-   differ; complex clues top out at 54 words; up to four bounded line repairs
-   handle repair chains. New checks catch dangling actions, impersonal
-   recollections, malformed "Checking X lay..." syntax, articles before printed
-   multiword times, ambiguous departure pronouns, and false departure matches
-   inside explicit negatives.
+   departure but drops the alibi-bearing continuation. Exact names or a
+   counted collective such as "the other four" are valid after the full roster
+   and named departure establish an unambiguous reference.
+7. Separated semantic gates from prose diagnostics. Up to four bounded line
+   repairs remain for card leakage, changed scope, wrong actors,
+   contradictions, and dropped evidence. Opening-word reuse, repeated phrase
+   runs, word length, and grammar/voice lint are recorded but never block a
+   mystery. Semantic departure checks still reject ambiguous actors and false
+   departure matches inside explicit negatives.
 8. Expanded `eval-mysteries.ts` with exact suspect-attention incidence,
    a selected-package field-size baseline, clue-level person coverage, questioned-fact kind
    mix, set-dressing variety, and live context-use diagnostics. These metrics

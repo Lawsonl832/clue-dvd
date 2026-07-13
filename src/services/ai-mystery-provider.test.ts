@@ -3,6 +3,7 @@ import { z } from "zod/v4";
 import {
   AI_MYSTERY_MODEL,
   AI_MYSTERY_MODEL_CATALOG,
+  DEFAULT_AI_MYSTERY_REASONING_EFFORT,
   DEFAULT_AI_MYSTERY_MODEL,
   callStructured,
   mysteryProviderRuntimeFromEnv,
@@ -41,8 +42,9 @@ describe("structured Anthropic provider", () => {
     expect(result.value).toEqual({ value: "valid" });
     expect(result.usage).toEqual({ inputTokens: 12, outputTokens: 4 });
     const requestBody = JSON.parse(String(fetchImpl.mock.calls[0][1]?.body));
-    expect(requestBody.model).toBe("claude-opus-4-8");
-    expect(AI_MYSTERY_MODEL).toBe("claude-opus-4-8");
+    expect(requestBody.model).toBe("claude-fable-5");
+    expect(AI_MYSTERY_MODEL).toBe("claude-fable-5");
+    expect(requestBody.output_config).toEqual({ effort: "max" });
     expect(requestBody.tools[0].strict).toBe(true);
   });
 
@@ -169,10 +171,12 @@ describe("structured Cloudflare provider", () => {
     vi.useRealTimers();
   });
 
-  it("keeps Opus 4.8 as both the direct and gateway default", () => {
-    expect(AI_MYSTERY_MODEL).toBe("claude-opus-4-8");
-    expect(DEFAULT_AI_MYSTERY_MODEL).toBe("anthropic/claude-opus-4.8");
+  it("keeps Fable 5 as both the direct and gateway default", () => {
+    expect(AI_MYSTERY_MODEL).toBe("claude-fable-5");
+    expect(DEFAULT_AI_MYSTERY_MODEL).toBe("anthropic/claude-fable-5");
+    expect(DEFAULT_AI_MYSTERY_REASONING_EFFORT).toBe("max");
     expect(AI_MYSTERY_MODEL_CATALOG).toEqual(expect.arrayContaining([
+      "anthropic/claude-fable-5",
       "anthropic/claude-opus-4.8",
       "anthropic/claude-sonnet-5",
       "openai/gpt-5.6-luna",
@@ -188,9 +192,9 @@ describe("structured Cloudflare provider", () => {
     const run = vi.fn(async () => ({}));
     expect(mysteryProviderRuntimeFromEnv({ AI: { run }, ANTHROPIC_API_KEY: "  fallback  " }))
       .toEqual({
-        model: "anthropic/claude-opus-4.8",
+        model: "anthropic/claude-fable-5",
         gatewayId: "default",
-        reasoningEffort: undefined,
+        reasoningEffort: "max",
         ai: { run },
         accountId: undefined,
         gatewayToken: undefined,
@@ -199,11 +203,11 @@ describe("structured Cloudflare provider", () => {
     expect(mysteryProviderRuntimeFromEnv({
       AI_MYSTERY_MODEL: " openai/gpt-5.4 ",
       AI_GATEWAY_ID: " production ",
-      AI_MYSTERY_REASONING_EFFORT: "high",
+      AI_MYSTERY_REASONING_EFFORT: "xhigh",
     })).toMatchObject({
       model: "openai/gpt-5.4",
       gatewayId: "production",
-      reasoningEffort: "high",
+      reasoningEffort: "xhigh",
     });
   });
 
@@ -320,10 +324,11 @@ describe("structured Cloudflare provider", () => {
     }), { status: 200 }));
     const result = await callStructured({
       runtime: {
-        model: "anthropic/claude-opus-4.8",
+        model: "anthropic/claude-fable-5",
         gatewayId: "default",
         accountId: "account",
         gatewayToken: "token",
+        reasoningEffort: "max",
       },
       stage: "renderer",
       system: "system",
@@ -340,6 +345,7 @@ describe("structured Cloudflare provider", () => {
     expect(body.input.tools[0].input_schema).toEqual({ type: "object" });
     expect(body.input.tools[0].strict).toBe(true);
     expect(body.input.tool_choice).toEqual({ type: "tool", name: "submit_test" });
+    expect(body.input.output_config).toEqual({ effort: "max" });
   });
 
   it("uses Responses tools and reasoning for unified OpenAI models", async () => {
@@ -407,7 +413,7 @@ describe("structured Cloudflare provider", () => {
     expect(result).toMatchObject({ value: { value: "rest" }, transport: "cloudflare-rest" });
   });
 
-  it("falls back to direct Anthropic Opus when the default gateway model fails", async () => {
+  it("falls back to direct Anthropic Fable when the default gateway model fails", async () => {
     const run = vi.fn(async () => { throw new Error("binding unavailable"); });
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).includes("api.cloudflare.com")) return new Response("denied", { status: 401 });
@@ -415,7 +421,7 @@ describe("structured Cloudflare provider", () => {
     });
     const result = await callStructured({
       runtime: {
-        model: "anthropic/claude-opus-4.8",
+        model: "anthropic/claude-fable-5",
         gatewayId: "default",
         ai: { run },
         accountId: "account",
@@ -434,7 +440,7 @@ describe("structured Cloudflare provider", () => {
     });
     expect(result).toMatchObject({
       value: { value: "direct fallback" },
-      model: "claude-opus-4-8",
+      model: "claude-fable-5",
       transport: "anthropic-direct",
     });
   });

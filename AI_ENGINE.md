@@ -29,11 +29,12 @@ deterministic  0. occasion-catalog.ts authored occasion spine: named beats,
                                       few-shot on data/mysteries.json corpus
                6. closing             the ONLY answer-aware prose
 deterministic  7. clue-verifier.ts    card-name discipline per mention license;
-                                      failures re-render ONE clue (max 4×), never
-                                      the whole mystery
+                                      semantic failures re-render ONE clue
+                                      (max 4×), never the whole mystery;
+                                      style preferences remain diagnostics
 ```
 
-Three `claude-opus-4-8` calls in the typical case; +1 small call per repaired line.
+Three `claude-fable-5` calls in the typical case; +1 small call per repaired line. Fable requests explicitly use Anthropic `output_config.effort: "max"` through both direct and Cloudflare transports.
 
 ## Fair-play guarantees (machine-proven per generation)
 
@@ -59,11 +60,11 @@ Three `claude-opus-4-8` calls in the typical case; +1 small call per repaired li
 - A later recurrence of the same company/activity is harvested as a return payoff ("X had rejoined them and the rehearsal resumed") rather than a duplicate location atom. Attributed alibis retain the occasion activity they claim and link to a real room episode when one exists, while remaining mention-only whether true or false.
 - A truthful statement about a whole-company gathering links to that gathering as a setup/payoff pair. Ordinary gatherings remain ordinary facts, so they cannot masquerade as empty story arcs or crowd testimony out of the skeleton.
 - Linked story seeds tell the renderer which earlier testimony they continue. The model connects the scene naturally instead of restating its setup; a surgical repair receives the earlier rendered line as continuity context.
-- Story seeds also carry deterministic scope, continuity, setting, questioned-actor, and continuing-witness locks. Render/repair calls know whether a fact covers named people or the whole household, exactly who stepped away, exactly who remained together afterward, and whether its locations are outdoors. The verifier rejects company expansion, ambiguous departures, dropped continuation evidence, invented departures, and indoor language for the Fountain or Rose Garden.
+- Story seeds also carry deterministic scope, continuity, setting, questioned-actor, and continuing-witness locks. Render/repair calls know whether a fact covers named people or the whole household, exactly who stepped away, exactly who remained together afterward, and whether its locations are outdoors. The verifier rejects company expansion, ambiguous departures, dropped continuation evidence, invented departures, and indoor language for the Fountain or Rose Garden. Natural exact references such as "each guest" and "the other four" are accepted when the preceding roster makes them unambiguous.
 - Every game seeds a fixed five-person motive field—the thief plus four uniformly selected innocents—so the closing always has a why without coupling motive supply to featured casting. Suspicious errands, borrowed objects, private exchanges, and surprise tasks may involve the thief or an innocent at natural chance; fog chooses its speaker and hour without consulting the answer. The old culprit-excluding side-thread pool and 30%-theft-hour fog anchor are gone.
 - Few-shot lines are drawn across all ten original disc mysteries, plus a per-game narrative register for Ashe (fond, clipped, wry, flustered, confiding).
-- Butler opening variety is machine-checked across the whole package: canned greeting openers are forbidden, all ten substantive first words must differ, and empty filler openings are rejected. Repeated five-word prose is repaired while shared card names are ignored. When the repetition is an intentional recurring subplot, the repair sees the exact comparison clue so it preserves the motif from a different angle instead of oscillating between synonyms.
-- Deterministic grammar checks cover malformed participial openings, impersonal "one found" testimony, articles before printed multiword times, ambiguous pronouns at departures, and false positives caused by explicit negative language such as "not one person broke away." Complex scene clues retain a 54-word ceiling; up to four bounded single-line repairs are allowed when one correction exposes a second package-level problem.
+- Butler opening and phrase variety are machine-measured across the whole package. Duplicate substantive first words and repeated five-word prose are nonblocking style diagnostics; card-name removal splits phrase segments so it cannot invent a repetition across deleted names. Canned greetings and empty filler remain directly discouraged by the renderer.
+- Verification has two lanes. Evidence-integrity problems—card leakage, changed people scope, wrong actors, dropped alibi facts, contradictions, and invalid setting language—remain blocking and receive up to four surgical repairs. Word count, grammar/voice lint, and package-level prose variety are advisory and can never prevent a playable mystery from starting.
 - `cluePatternSignature` records recipe, fact-kind mix, episode shapes, and rendered opening-style counts. The client supplies the last five signatures so consecutive games prefer a different structural recipe as well as a different occasion.
 
 ## Main files
@@ -107,8 +108,8 @@ Manual acceptance stays human: generate several seeds, compare signatures, play 
 - Witness-account supply: 2–3 per anonymity-capable world; actual fabrication target 30–42%; 40% of speaker draws are uniform across the full cast and 60% favor a physically eligible witness, with an isolated RNG stream and no culprit-specific quota. Truth status is decided after the voice, so an invalid observation becomes a fabrication without changing the speaker. The 600-world counterfactual measures a 0.847 culprit/innocent speaker ratio overall (0.861 guests, 0.787 staff), inside reciprocal release bounds; the 120-game sweep retains a gross 30% spotlight ceiling rather than a flaky narrow selected-sample band.
 - `HOUR_STANDINS` in fact-harvest.ts plus each occasion's beat phrases. Innocent-hour vague-reference rate: 40%; the answer hour is always a beat/rhythm stand-in and never a printed card name.
 - Few-shot rotation count in ai-v3-prompts.ts `pickFewshots`.
-- Butler opener policy in `clue-verifier.ts` `verifyClueOpeningVariety` (all ten first words distinct, no greeting-style openings, no empty interjection padding).
-- Single-line repair budget and complex-scene length in `ai-mystery-engine.ts` / `clue-verifier.ts` (four bounded attempts; 54 words). Repairs never alter the scheduled fact or regenerate the mystery.
+- Butler style diagnostics in `clue-verifier.ts` `inspectClueStyle` (word count, grammar, opening-word, and repeated-phrase measurements are advisory, not gates).
+- Single-line semantic repair budget in `ai-mystery-engine.ts` (four bounded attempts). Repairs never alter the scheduled fact or regenerate the mystery; complex scenes use a soft 70-word advisory rather than a hard ceiling.
 
 ## Current deterministic release audit
 
