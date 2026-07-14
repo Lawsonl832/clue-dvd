@@ -24,8 +24,6 @@ describe("occasion texture isolation", () => {
     const remarksBefore = structuredClone(world.transitionRemarks);
     applyOccasionTexture(world, {
       gatheringDetails: ["judging the most ingenious disguises"],
-      inspectionContexts: ["collecting discarded costume ribbons"],
-      observationContexts: ["putting abandoned dance cards in order"],
     });
     const after = harvestFacts(world);
     const semantics = (fact: (typeof before)[number]) => ({
@@ -43,10 +41,6 @@ describe("occasion texture isolation", () => {
     expect(after.map(semantics)).toEqual(before.map(semantics));
     expect(world.movement).toEqual(movementBefore);
     expect(world.transitionRemarks).toEqual(remarksBefore);
-    expect(world.occasionTexture?.inspectionContexts).toHaveLength(6);
-    expect(new Set(world.occasionTexture?.inspectionContexts).size).toBe(6);
-    expect(world.occasionTexture?.observationContexts).toHaveLength(6);
-    expect(new Set(world.occasionTexture?.observationContexts).size).toBe(6);
     expect(after.some((fact, index) => fact.writerBrief !== before[index].writerBrief)).toBe(true);
     expect(before.some((fact) => /mask|costume|ribbon|disguise/i.test(fact.writerBrief))).toBe(true);
     expect(() => harvestFacts(world)).not.toThrow();

@@ -121,10 +121,8 @@ Produce:
 - mysterySignature: a compact fingerprint of this case, pipe-separated (occasion | social tension | texture), used to avoid repeats in future games.
 - occasionTexture: a small cosmetic vocabulary derived from the fixed spine:
   - gatheringDetails: exactly one lowercase gerund phrase for EACH day beat listed above, in that exact order. Each phrase describes only what the company is doing inside its own beat; it must not look backward to a completed later event or forward to another beat. Keep the phrase local (for example, "comparing the newly drawn pairings"), with no day-part words.
-  - inspectionContexts: 5-6 distinct lowercase gerund phrases Ashe might be doing while checking rooms afterward. Spread them across different props and activities.
-  - observationContexts: 5-6 distinct lowercase gerund phrases Ashe or Mrs. White might be doing when noticing valuables still in place. Spread them across different props. These must work at ANY point in the day: do not use "after," "back," "returned," "last," "final," "finished," or anything implying the occasion or a beat has ended.
 
-The texture entries are reusable prose ingredients, NOT new world facts and NOT finished clues. Derive them from the fixed activities, props, and beats above rather than inventing a second theme. Include no suspect names, card valuables, room names, or printed time names. Every occasionTexture array must contain the requested material; never return an empty array.`,
+These gathering details are reusable scene ingredients, NOT new world facts or finished clues. Derive them from the fixed activities, props, and beats above rather than inventing a second theme. Include no suspect names, card valuables, room names, or printed time names. The array must contain the requested material; never return it empty.`,
   };
 }
 
@@ -160,9 +158,11 @@ ${params.fewshots.notes.map((note) => `"${note}"`).join("\n")}
 
 === YOUR MATERIAL ===
 
-Write the opening: 2-3 sentences devoted ONLY to why everyone has gathered and the social mood of the occasion. Do not mention a theft, anything missing, a discovery, an investigation, or any other mystery detail. Do not name any suspect, valuable, room, or time-of-day card in the opening.
+Write the opening: 2 clear sentences devoted ONLY to why everyone has gathered and the social mood of the occasion. Prefer 55-85 words. Use direct sentences without parentheses, semicolon chains, or em-dash asides. Do not mention a theft, anything missing, a discovery, an investigation, or any other mystery detail. Do not name any suspect, valuable, room, or time-of-day card in the opening.
 
-Then write exactly ${butlerSeeds.length} butler testimonies, one per event below, in this order. Each is 1-2 sentences of concrete, first-hand household recollection. Aim for 22-45 words; a genuinely complex changing or scene-plus-evidence testimony may run longer when its people and evidence require it. Natural completeness matters more than an exact word count. Treat each event as evidence to dramatize, not a sentence template to paraphrase: rebuild its syntax around the lived action. Begin every testimony inside the remembered action, object, person, place, or time. Do not use the canned greetings "Coming --", "Hello --", or "Good day --" in this case, and vary substantive first words wherever natural. Each testimony must faithfully convey its event, including exactly which people it covers; do not drop, soften, or extend the stated scope (if everyone was present, say so plainly).
+Then write exactly ${butlerSeeds.length} butler testimonies, one per event below, in this order. Each is 1-2 clear sentences of concrete, first-hand household recollection. Prefer 18-38 words; a changing-company scene may run to about 55 only when its people and movement require it. Natural completeness matters more than an exact word count. Treat each event as evidence to dramatize, not a sentence template to paraphrase: rebuild its syntax around the lived action. Begin every testimony inside the remembered action, object, person, place, or time. Do not use the canned greetings "Coming --", "Hello --", or "Good day --" in this case, and vary substantive first words wherever natural. Each testimony must faithfully convey its event, including exactly which people it covers; do not drop, soften, or extend the stated scope (if everyone was present, say so plainly). Avoid parenthetical commentary, stacked asides, and sentences that carry more than two independent turns.
+
+When an event combines a changing social scene with one physical check, keep the chronology in the first sentence and make the check one short final clause or sentence. Do not add a third decorative beat, extra character aside, or occasion chore; the relationship between the supplied facts is the story.
 
 ${butlerSeeds.map((seed) => `Testimony ${seed.clueNumber}: ${seed.brief}\n  Card names you may use in this testimony: ${seed.allowedNames.length > 0 ? seed.allowedNames.join(", ") : "none — keep it generic"}.${seed.scopeMode === "whole_household"
     ? `\n  Scope lock: this observation covers all ten suspects—all eight guests plus Mrs. White and Rusty. Preserve that universal meaning explicitly, using natural wording such as "everyone," "the entire household," or "each guest together with Mrs. White and Rusty." Do not call all ten suspects guests.`
@@ -170,13 +170,13 @@ ${butlerSeeds.map((seed) => `Testimony ${seed.clueNumber}: ${seed.brief}\n  Card
       ? `\n  Scope lock: this observation covers only the people named in the event. Do not broaden them into "everyone," "the whole company," or any unnamed guests.`
       : ""}${seed.mustRemainPresent ? `\n  Movement lock: the covered people stayed in the stated scene. Do not say or imply that any of them slipped off, stepped out, broke away, or left.` : ""}${seed.locationSetting === "outdoor" ? `\n  Setting lock: every named location here is outdoors. Call it the garden, grounds, place, fountain, or scene—never a room or indoors.` : ""}${seed.continuesClueNumber ? seed.episodeRole === "claim"
     ? `\n  This attributed statement refers back to the lived scene in Testimony ${seed.continuesClueNumber}. Let the speaker's answer or the later questioning make that relationship clear. Do not force a "that same..." bridge, turn an activity into the sentence's subject, recap the earlier clue, or imply the statement is verified.`
-    : `\n  This continues the lived scene in Testimony ${seed.continuesClueNumber}. Use one natural callback to its shared activity, prop, or interruption; do not force a "that same..." bridge, recap, or restart the scene.` : ""}${seed.questionedNames?.length
+    : `\n  This returns to the lived story thread first heard in Testimony ${seed.continuesClueNumber}. Use one natural callback to its shared activity, prop, person, or interruption; do not claim the people were continuously present across any unstated hour, force a "that same..." bridge, recap, or restart the scene.` : ""}${seed.questionedNames?.length
       ? `\n  Identity lock: ${seed.questionedNames.join(" and ")} ${seed.questionedNames.length === 1 ? "is" : "are"} the named ${seed.questionedNames.length === 1 ? "person" : "people"} whose conduct draws attention. Keep the identity explicit wherever that departure, errand, exchange, or other conduct is described; do not replace it there with an ambiguous pronoun.`
       : ""}${seed.continuationNames?.length
       ? `\n  Continuation lock: after the departure, preserve that ${seed.continuationNames.join(" and ")} remained together in the stated scene and continued its activity. Once the complete company and the named departure are clear, an unambiguous collective such as "the other ${seed.continuationNames.length}" is valid; a vague "they" is not. The departure alone is not the full fact.`
       : ""}`).join("\n\n")}
 
-Then the two Inspector notes — one concise case-file sentence each, no greetings, no first person. Use "Ashe" if the source needs attribution; never write "the Butler," "Butler reports," or "per the butler." A note may record a guest's statement or uncertain recollection; in that case preserve the attribution and uncertainty exactly. The fact that a claim was made is factual, but its contents must never be promoted into verified truth:
+Then the two Inspector notes — one direct case-file sentence each, preferably 10-26 words, no greetings, no first person, and no decorative occasion preamble. Each note should contribute one relationship or observation rather than announce a theory. Use "Ashe" only if the source needs attribution; never write "the Butler," "Butler reports," or "per the butler." A note may record a guest's statement or uncertain recollection; in that case preserve the attribution and uncertainty exactly. The fact that a claim was made is factual, but its contents must never be promoted into verified truth:
 
 Note 1: ${note1?.brief ?? ""}
   Card names allowed: ${note1 && note1.allowedNames.length > 0 ? note1.allowedNames.join(", ") : "none"}.
@@ -194,11 +194,11 @@ Rules of craft:
 - Avoid recycling sentence skeletons. If one opens "During X, so-and-so were together in the Y…", prefer a different shape next time, but never distort or omit evidence merely to force variety.
 - When the same character concern or occasion motif recurs in multiple events, use it as connective tissue but describe it from a new observational angle each time. Never copy five consecutive words merely because the underlying thread is the same.
 - Do not manufacture variety with empty interjections such as "Indeed --", "Quiet --", or "Well --". Begin with substance from the event.
-- Occasion detail should make a fact feel lived, not padded. Use any one prop, decoration, or activity phrase at most twice across the whole case; never begin several inventory clues with the same thematic chore.
-- A simple object-location or room-check event must still sound like recollection rather than a database entry: use the occasion task already supplied in its brief as the setting for Ashe's observation. Never invent another person, room, item, or printed hour to decorate it.
+- Occasion detail belongs only where the event itself contains an occasion activity, prop, or social beat. Do not add a thematic chore to a simple object or room observation merely to decorate it. Cohesion comes from recurring people and consequences, not from repeating theme nouns.
+- A simple object-location, discovery, or room-check event may remain simple. Give it a natural recollection voice without inventing another person, room, item, task, or hour.
 - Do not add apologies, asides, or self-commentary merely to lengthen a clue. Preserve Ashe's character through precise observation and restrained wit.
 - When an event says someone slipped off, was evasive, was seen with something, or was heard arguing, report it and STOP. Never supply their innocent explanation, never soften it with "it turned out…" — suspicion is the point, and the reveal at game's end settles it.
-- Some events describe an hour by the day's rhythm ("the lull after lunch", "the tail of the evening"). Keep that rhythm — do NOT sharpen it into a named hour.
+- Printed time names in an event are exact evidence. Preserve those names; never replace them with a vague occasion beat or a looser part of the day.
 - Some events are STATEMENTS — what a guest says or half-remembers, not what you saw. Keep them attributed and exactly as uncertain as given ("she says…", "he thinks he heard…"). You report the claim; you do not vouch for it.`,
   };
 }
@@ -249,7 +249,7 @@ ${params.problems.map((problem) => `- ${problem}`).join("\n")}
 Register examples from the original game:
 ${params.fewshotClues.map((clue) => `"${clue}"`).join("\n")}
 
-Rewrite it: ${isNote ? "one concise case-file sentence in third person; preserve any attribution or uncertainty in the seed" : "1-2 natural sentences of first-hand butler recollection; prefer 22-45 words, but preserve every required person and fact rather than forcing an exact count"}, faithfully conveying the event and its exact scope, using only the allowed names. The event is evidence, not a prose template; reconstruct the sentence rather than tracing its wording. Never begin with Hello, Coming, Good day, or an empty interjection—even when the reported problem concerns something else. If the problems mention its opener, begin with a genuinely different substantive first word. If a repeated phrase is a vague occasion-time expression from the event brief, paraphrase it with equally broad timing rather than copying it or sharpening it into a printed time card.`,
+Rewrite it: ${isNote ? "one concise case-file sentence in third person; preserve any attribution or uncertainty in the seed" : "1-2 natural sentences of first-hand butler recollection; prefer 18-38 words, but preserve every required person and fact rather than forcing an exact count"}, faithfully conveying the event and its exact scope, using only the allowed names. The event is evidence, not a prose template; reconstruct the sentence rather than tracing its wording. Preserve every printed time exactly as supplied. Never begin with Hello, Coming, Good day, or an empty interjection—even when the reported problem concerns something else. If the problems mention its opener, begin with a genuinely different substantive first word.`,
   };
 }
 
@@ -260,29 +260,19 @@ Rewrite it: ${isNote ? "one concise case-file sentence in third person; preserve
 export function buildClosingPrompt(params: {
   answerNames: { suspect: string; item: string; location: string; time: string };
   dossierTitle: string;
-  finalCandidates?: { suspects: string[]; items: string[]; locations: string[]; times: string[] };
+  /** Player-facing evidence selected verbatim from the rendered package. */
+  publicEvidence: string[];
   /** The thief's true motive — the WHY the closing finally supplies. */
   thiefMotive?: string;
+  motiveWasForeshadowed?: boolean;
   /** Private solved-world fact: the culprit occupied the answer room at the
    * answer hour. This may be narrated only after the accusation is solved. */
-  opportunityReveal?: string;
+  solvedOpportunity?: string;
   /** If the thief told a false alibi during the case, describe it here so
    * the closing can relish catching the lie. */
   lieReveal?: string;
   fewshotClosings: string[];
 }): { system: string; prompt: string } {
-  const field = params.finalCandidates;
-  const categoryStatus = field ? [
-    ["suspect", field.suspects, params.answerNames.suspect],
-    ["valuable", field.items, params.answerNames.item],
-    ["room", field.locations, params.answerNames.location],
-    ["hour", field.times, params.answerNames.time],
-  ].map(([label, candidates, answer]) => {
-    const values = candidates as string[];
-    return values.length === 1
-      ? `- ${label}: public evidence fixed ${answer}.`
-      : `- ${label}: ${values.length} possibilities remained; the dealt cards selected ${answer}.`;
-  }).join("\n") : "";
   return {
     system: `You are the reveal narrator of the 2006 Clue DVD Game, congratulating the detectives and laying out the solved case. Return structured data only.`,
     prompt: `The case ("${params.dossierTitle}") is solved. The truth:
@@ -294,23 +284,25 @@ WHEN: ${params.answerNames.time}
 Closing narrations from the original disc (match their warmth and finality,
 but keep this reveal shorter and do not copy their logic):
 ${params.fewshotClosings.map((closing) => `"${closing}"`).join("\n\n")}
-${field ? `
-After all of that evidence, the field still standing was:
-- suspects: ${field.suspects.join(", ")}
-- valuables: ${field.items.join(", ")}
-- rooms: ${field.locations.join(", ")}
-- hours: ${field.times.join(", ")}
-Category-by-category provenance (state this accurately):
-${categoryStatus}
-` : ""}
-${params.opportunityReveal ? `Private solved-world fact, safe to reveal only now: ${params.opportunityReveal}.\n` : ""}${params.thiefMotive ? `The thief's true motive, revealed only now: ${params.thiefMotive}.\n` : ""}${params.lieReveal ? `A publicly exposed lie worth mentioning: ${params.lieReveal}.\n` : ""}
+
+Evidence the detectives actually heard (use its occasion action and human
+threads as the recap's foundation; do not quote source labels in the output):
+${params.publicEvidence.map((line) => `- ${line}`).join("\n")}
+
+${params.solvedOpportunity ? `Solved-world fact, safe to state only in the reveal: ${params.solvedOpportunity}.\n` : ""}${params.thiefMotive ? `The thief's true motive: ${params.thiefMotive}. ${params.motiveWasForeshadowed ? "This motive was foreshadowed in the public testimony." : "This motive was not established by the public testimony; it may be disclosed now as part of the confession, but never described as something the clues proved."}\n` : ""}${params.lieReveal ? `A publicly exposed lie worth mentioning: ${params.lieReveal}.\n` : ""}
 Write a crisp closing of 4-5 sentences, preferably under 150 words:
 1. Congratulate the detectives briefly.
-2. Describe the category provenance above accurately: the dealt cards resolved each category with multiple possibilities, while any one-name category was already fixed by public evidence. Never say "every category" if the statuses differ. Do not argue that a clue secretly proved one of the unresolved choices.
-3. Reveal plainly that ${params.answerNames.suspect} took the ${params.answerNames.item} at the ${params.answerNames.location} at ${params.answerNames.time}, using the private opportunity fact above if supplied. Use the direct verb "took" for the theft; do not replace it with "slipped away," "made off," a route, or a motion verb.
-4. Explain the supplied motive${params.lieReveal ? " and the exposed lie" : ""} without inventing any new witness, route, disguise, method, access detail, or evidence.
+2. In one or two sentences, retell the most meaningful public scene or deception as part of this occasion—not as a list of eliminated cards. Say only what the supplied public evidence supports.
+3. Reveal plainly that ${params.answerNames.suspect} took the ${params.answerNames.item} at the ${params.answerNames.location} at ${params.answerNames.time}, using the solved opportunity fact above if supplied. Use the direct verb "took" for the theft; do not replace it with "slipped away," "made off," a route, or a motion verb.
+4. Explain the supplied motive${params.lieReveal ? " and the exposed lie" : ""} with the provenance stated above, without inventing any new witness, route, disguise, method, access detail, or evidence.
 
-Do not cite or number clues. Do not connect an anonymous figure to the culprit. Do not reconstruct a proof from discovery bounds or item checks. The physical cards are intentionally part of the solution, so an honest reveal is more important than making the public testimony sound conclusive.`,
+Never mention candidate counts, category counts, deduction grids, or say that
+"the dealt cards selected each category." Do not cite or number clues. Do not
+connect an anonymous figure to the culprit. Do not reconstruct a proof from
+discovery bounds or item checks. The physical cards are intentionally part of
+the solution, so the reveal may acknowledge that the testimony narrowed the
+case and the detectives settled the remaining uncertainty—once, in natural
+story language—without turning the closing into game bookkeeping.`,
   };
 }
 

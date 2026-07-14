@@ -59,6 +59,8 @@ import { SUSPECTS } from "../data/game-elements";
 
 export const ENGINE_VERSION = "3.1-scene";
 const MAX_WORLD_ATTEMPTS = 240;
+const WORLD_PORTFOLIO_TARGET = 5;
+const WORLD_PORTFOLIO_WINDOW = 32;
 const MAX_REPAIRS_PER_TEXT = 4;
 
 export type MysteryProgressStage =
@@ -113,7 +115,13 @@ export type MysteryEngineDebug = {
   };
   world?: WorldState;
   facts?: Fact[];
-  schedule?: Schedule & { worldAttempts: number };
+  schedule?: Schedule & { worldAttempts: number; selectedWorldAttempt: number };
+  worldPortfolio?: Array<{
+    worldAttempt: number;
+    score: number;
+    recipe: Schedule["storyRecipe"];
+    pattern: string;
+  }>;
   storySeeds?: StorySeed[];
   dossier?: StageDebug<Dossier>;
   render?: StageDebug<RenderedMystery>;
@@ -139,6 +147,13 @@ export async function generateMysteryV2(providerSource: string | MysteryProvider
   recentCluePatternSignatures?: string[];
   onProgress?: (event: MysteryProgressEvent) => void | Promise<void>;
   provider?: StructuredCaller;
+  /**
+   * Deterministic search tuning. Production callers should leave these unset:
+   * the defaults compare five independently simulated, fair-play days. Tests
+   * may set target=1/window=0 when portfolio quality is not under test.
+   */
+  worldPortfolioTarget?: number;
+  worldPortfolioWindow?: number;
 }): Promise<MysteryEngineResult> {
   const startedAt = Date.now();
   const provider = params.provider ?? callStructured;
@@ -148,6 +163,8 @@ export async function generateMysteryV2(providerSource: string | MysteryProvider
   const answer: Answer = { ...params.setup.solution };
   const recentSignatures = (params.recentSignatures ?? []).filter(Boolean).slice(0, 5);
   const recentCluePatternSignatures = (params.recentCluePatternSignatures ?? []).filter(Boolean).slice(0, 5);
+  const worldPortfolioTarget = boundedWholeNumber(params.worldPortfolioTarget, WORLD_PORTFOLIO_TARGET, 1, 12);
+  const worldPortfolioWindow = boundedWholeNumber(params.worldPortfolioWindow, WORLD_PORTFOLIO_WINDOW, 0, MAX_WORLD_ATTEMPTS - 1);
   const occasionFamily = chooseOccasionFamily(params.setup.seed, recentSignatures);
   const occasionSpine = instantiateOccasionSpine(occasionFamily, params.setup.seed);
   const debug: MysteryEngineDebug = {
@@ -168,7 +185,13 @@ export async function generateMysteryV2(providerSource: string | MysteryProvider
     let facts: Fact[] = [];
     let schedule: Schedule | null = null;
     let worldAttempts = 0;
-    for (let attempt = 1; attempt <= MAX_WORLD_ATTEMPTS && !schedule; attempt += 1) {
+    let firstValidWorldAttempt: number | null = null;
+    const portfolio: Array<{ world: WorldState; facts: Fact[]; schedule: Schedule; attempt: number }> = [];
+    for (let attempt = 1; attempt <= MAX_WORLD_ATTEMPTS; attempt += 1) {
+      if (
+        portfolio.length >= worldPortfolioTarget ||
+        (firstValidWorldAttempt !== null && attempt > firstValidWorldAttempt + worldPortfolioWindow)
+      ) break;
       worldAttempts = attempt;
       const candidateWorld = simulateWorld({ seed: params.setup.seed, attempt, answer, occasionFamily, occasionSpine });
       const candidateFacts = harvestFacts(candidateWorld);
@@ -180,22 +203,31 @@ export async function generateMysteryV2(providerSource: string | MysteryProvider
         recentCluePatternSignatures,
       });
       if (candidateSchedule) {
-        world = candidateWorld;
-        facts = candidateFacts;
-        schedule = candidateSchedule;
+        firstValidWorldAttempt ??= attempt;
+        portfolio.push({ world: candidateWorld, facts: candidateFacts, schedule: candidateSchedule, attempt });
       }
     }
-    if (!world || !schedule) {
+    if (portfolio.length === 0) {
       throw new MysteryStageError(
         "architect",
         `No fair-play schedule found after ${MAX_WORLD_ATTEMPTS} simulated days. This should be nearly impossible — please report the seed (${params.setup.seed}).`
       );
     }
+    portfolio.sort((left, right) =>
+      right.schedule.softScore - left.schedule.softScore || left.attempt - right.attempt
+    );
+    ({ world, facts, schedule } = portfolio[0]);
+    debug.worldPortfolio = portfolio.map((candidate) => ({
+      worldAttempt: candidate.attempt,
+      score: candidate.schedule.softScore,
+      recipe: candidate.schedule.storyRecipe,
+      pattern: candidate.schedule.structuralPatternSignature,
+    }));
     debug.world = world;
     debug.facts = facts;
-    debug.schedule = { ...schedule, worldAttempts };
+    debug.schedule = { ...schedule, worldAttempts, selectedWorldAttempt: world.attempt };
 
-    await emit("timeline", "Fair-play schedule proven against 12,100 possibilities.", 18);
+    await emit("timeline", `Compared ${portfolio.length} fair-play timelines against 12,100 possibilities.`, 18);
 
     // ---- AI phase (answer-blind until the closing) ------------------------
     const fewshotRng = new SeededRandom(params.setup.seed ^ 0x2c1b3c6d);
@@ -236,7 +268,6 @@ export async function generateMysteryV2(providerSource: string | MysteryProvider
     }
     const precedingClueByEpisode = new Map<string, { clueNumber: number; brief: string }>();
     const seenSceneTextures = new Set<string>();
-    const occasionContexts = createOccasionContextBalancer(world, dossier.value.occasionSummary);
     const scopedPresenceKinds = new Set<Fact["kind"]>([
       "gathering",
       "retired_gathering",
@@ -249,21 +280,32 @@ export async function generateMysteryV2(providerSource: string | MysteryProvider
       if (["gathering", "retired_gathering", "scene_continuation"].includes(fact.kind)) return true;
       if (fact.kind === "group_presence") return !fact.suspectTimePairs;
       if (fact.kind === "scene_evidence") {
+        // A progression packet names both the opening company and the smaller
+        // group still witnessed later. Its components contain continuous
+        // presence, but that lock applies only to the continuing subset—not
+        // every person named by the packet as a whole.
+        if (fact.continuousSuspectIds && fact.continuousSuspectIds.length < fact.suspectIds.length) return false;
         return fact.components?.some((component) => locksContinuousPresence(component)) ?? false;
       }
       return false;
     };
     const storySeeds: StorySeed[] = schedule.reveals.map((reveal) => {
       const fact = factById.get(reveal.factId)!;
-      const preceding = fact.episodeId ? precedingClueByEpisode.get(fact.episodeId) : undefined;
-      const firstButlerFragment = reveal.slot === "clue" && Boolean(fact.episodeId) && !preceding;
-      const appliedSceneTexture = firstButlerFragment ? fact.sceneTexture : undefined;
+      const narrativeThreadId = fact.sceneThreadKey ?? fact.episodeId;
+      const preceding = narrativeThreadId ? precedingClueByEpisode.get(narrativeThreadId) : undefined;
+      const firstButlerFragment = reveal.slot === "clue" && Boolean(narrativeThreadId) && !preceding;
+      // A fused progression already asks the reader to track changing people,
+      // hours, and sometimes one physical coda. Adding a private aside there
+      // created the dense parenthetical feel seen in ai-last-12. Human texture
+      // remains available to simpler scene fragments where it can breathe.
+      const appliedSceneTexture = firstButlerFragment && fact.episodeRole !== "fused" && !fact.components?.length
+        ? fact.sceneTexture
+        : undefined;
       const recurringSceneTexture = Boolean(appliedSceneTexture && seenSceneTextures.has(appliedSceneTexture));
       if (appliedSceneTexture) {
         seenSceneTextures.add(appliedSceneTexture);
-        occasionContexts.record(appliedSceneTexture);
       }
-      const balancedBrief = occasionContexts.balance(fact.writerBrief);
+      const balancedBrief = fact.writerBrief;
       const locationTypes = new Set(fact.locationIds.map((locationId) => requireLocation(locationId).type));
       const storySeed: StorySeed = {
         position: reveal.position,
@@ -280,7 +322,7 @@ export async function generateMysteryV2(providerSource: string | MysteryProvider
           ...fact.mentions.locations,
           ...fact.mentions.times,
         ],
-        episodeId: fact.episodeId,
+        episodeId: narrativeThreadId,
         episodeRole: fact.episodeRole,
         continuesClueNumber: reveal.slot === "clue" ? preceding?.clueNumber : undefined,
         scopeMode: scopedPresenceKinds.has(fact.kind) && fact.suspectIds.length > 0
@@ -293,8 +335,8 @@ export async function generateMysteryV2(providerSource: string | MysteryProvider
           ? fact.continuousSuspectIds.map((suspectId) => requireSuspect(suspectId).displayName)
           : undefined,
       };
-      if (reveal.slot === "clue" && fact.episodeId && reveal.clueNumber) {
-        precedingClueByEpisode.set(fact.episodeId, { clueNumber: reveal.clueNumber, brief: fact.writerBrief });
+      if (reveal.slot === "clue" && narrativeThreadId && reveal.clueNumber) {
+        precedingClueByEpisode.set(narrativeThreadId, { clueNumber: reveal.clueNumber, brief: fact.writerBrief });
       }
       return storySeed;
     });
@@ -324,7 +366,11 @@ export async function generateMysteryV2(providerSource: string | MysteryProvider
       time: requireTime(answer.timeId).name,
     };
     const thiefMotive = world.motives.find((entry) => entry.suspectId === answer.suspectId)?.motive;
-    const opportunityReveal = `At ${answerNames.time}, ${answerNames.suspect} had an unwitnessed opportunity at the ${answerNames.location}.`;
+    const motiveWasForeshadowed = schedule.reveals.some((reveal) => {
+      const fact = factById.get(reveal.factId);
+      return fact?.threadId === "MOTIVE" && fact.suspectIds.includes(answer.suspectId);
+    });
+    const solvedOpportunity = `At ${answerNames.time}, ${answerNames.suspect}'s movement placed them at the ${answerNames.location} without a witness who could account for what happened there`;
     const lieClaimWasDealt = schedule.reveals.some((reveal) => {
       const fact = factById.get(reveal.factId);
       return fact?.kind === "claim" && fact.threadId === "LIE";
@@ -336,12 +382,36 @@ export async function generateMysteryV2(providerSource: string | MysteryProvider
     const lieReveal = world.falseAlibi && lieClaimWasDealt && lieContradictionWasDealt
       ? `${answerNames.suspect} claimed to have been in the ${requireLocation(world.falseAlibi.claimedLocationId).name} at the hour in question — but the party actually in that room never saw them`
       : undefined;
+    const renderedEvidence = schedule.reveals.map((reveal) => {
+      const fact = factById.get(reveal.factId)!;
+      const text = reveal.slot === "clue"
+        ? render.value.clues[(reveal.clueNumber ?? 1) - 1]
+        : reveal.slot === "note1" ? render.value.note1 : render.value.note2;
+      const relevance =
+        (fact.sceneThreadKey || fact.episodeId ? 18 : 0) +
+        (fact.suspectIds.includes(answer.suspectId) ? 22 : 0) +
+        (fact.itemIds.includes(answer.itemId) ? 18 : 0) +
+        (fact.locationIds.includes(answer.locationId) ? 18 : 0) +
+        (fact.timeIds.includes(answer.timeId) ? 18 : 0) +
+        (fact.threadId === "MOTIVE" || fact.threadId === "LIE" ? 16 : 0) +
+        (["claim", "witness_account", "excuse_given", "personal_remark"].includes(fact.kind) ? 8 : 0);
+      const source = reveal.slot === "clue"
+        ? `Butler testimony ${reveal.clueNumber}`
+        : reveal.slot === "note1" ? "First Inspector note" : "Second Inspector note";
+      return { position: reveal.position, relevance, line: `${source}: ${text}` };
+    });
+    const publicEvidence = renderedEvidence
+      .sort((left, right) => right.relevance - left.relevance || left.position - right.position)
+      .slice(0, 6)
+      .sort((left, right) => left.position - right.position)
+      .map((entry) => entry.line);
     const closingPrompt = buildClosingPrompt({
       answerNames,
       dossierTitle: dossier.value.title,
-      finalCandidates: schedule.finalCandidates,
+      publicEvidence,
       thiefMotive,
-      opportunityReveal,
+      motiveWasForeshadowed,
+      solvedOpportunity,
       lieReveal,
       fewshotClosings: fewshots.closings,
     });
@@ -405,9 +475,10 @@ export async function generateMysteryV2(providerSource: string | MysteryProvider
           const retryPrompt = buildClosingPrompt({
             answerNames,
             dossierTitle: dossier.value.title,
-            finalCandidates: schedule.finalCandidates,
+            publicEvidence,
             thiefMotive,
-            opportunityReveal,
+            motiveWasForeshadowed,
+            solvedOpportunity,
             lieReveal,
             fewshotClosings: fewshots.closings,
           });
@@ -522,83 +593,9 @@ export async function generateMysteryV2(providerSource: string | MysteryProvider
 // Helpers
 // ---------------------------------------------------------------------------
 
-const OCCASION_CONTEXT_PATTERN = /Occasion context to weave into this recollection: Ashe was (.+?)\. Core fact: /;
-
-/**
- * The dossier supplies several equally truthful ways Ashe could encounter an
- * object or room fact. Harvest assigns one deterministically, then this final
- * answer-blind pass balances only those cosmetic contexts across the clues
- * that were actually selected. It prevents one prop (lanterns, ribbons, and
- * so on) from swallowing a case simply because several unrelated fact hashes
- * happened to choose it.
- */
-function createOccasionContextBalancer(world: WorldState, openingSummary: string): {
-  record: (text: string) => void;
-  balance: (brief: string) => string;
-} {
-  const texture = world.occasionTexture;
-  const props = world.occasionSpine.setDressing
-    .map((prop) => prop.trim().toLowerCase())
-    .filter(Boolean);
-  const propUses = new Map<string, number>(props.map((prop) => [prop, 0]));
-  const exactUses = new Map<string, number>();
-
-  const occurrences = (text: string, phrase: string): number => {
-    if (!phrase) return 0;
-    let count = 0;
-    let from = 0;
-    const haystack = text.toLowerCase();
-    while ((from = haystack.indexOf(phrase, from)) >= 0) {
-      count += 1;
-      from += Math.max(1, phrase.length);
-    }
-    return count;
-  };
-  const record = (text: string): void => {
-    for (const prop of props) {
-      const count = occurrences(text, prop);
-      if (count > 0) propUses.set(prop, (propUses.get(prop) ?? 0) + count);
-    }
-  };
-  record(openingSummary);
-
-  const balance = (brief: string): string => {
-    const match = brief.match(OCCASION_CONTEXT_PATTERN);
-    if (!match || !texture) {
-      record(brief);
-      return brief;
-    }
-    const current = match[1];
-    const pool = texture.inspectionContexts.includes(current)
-      ? texture.inspectionContexts
-      : texture.observationContexts.includes(current)
-        ? texture.observationContexts
-        : [];
-    if (pool.length === 0) {
-      record(brief);
-      return brief;
-    }
-
-    const ranked = pool.map((candidate, index) => {
-      const lower = candidate.toLowerCase();
-      const propCost = props.reduce(
-        (sum, prop) => sum + (lower.includes(prop) ? (propUses.get(prop) ?? 0) : 0),
-        0
-      );
-      return {
-        candidate,
-        index,
-        score: (exactUses.get(lower) ?? 0) * 100 + propCost * 24,
-      };
-    }).sort((left, right) => left.score - right.score || left.index - right.index);
-
-    const chosen = ranked[0].candidate;
-    exactUses.set(chosen.toLowerCase(), (exactUses.get(chosen.toLowerCase()) ?? 0) + 1);
-    record(chosen);
-    return brief.replace(OCCASION_CONTEXT_PATTERN, `Occasion context to weave into this recollection: Ashe was ${chosen}. Core fact: `);
-  };
-
-  return { record, balance };
+function boundedWholeNumber(value: number | undefined, fallback: number, minimum: number, maximum: number): number {
+  if (value === undefined || !Number.isFinite(value)) return fallback;
+  return Math.min(maximum, Math.max(minimum, Math.trunc(value)));
 }
 
 async function repairText(

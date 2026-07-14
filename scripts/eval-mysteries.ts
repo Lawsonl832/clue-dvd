@@ -5,6 +5,8 @@
  *   npm run eval:mysteries -- 120
  * Inspect one deterministic slate and save its JSON:
  *   npm run eval:mysteries -- --inspect-seed 942027
+ * Replay a saved setup exactly and compare five valid day simulations:
+ *   npm run eval:mysteries -- --inspect-seed 942027 --answer S06,I04,L04,T09 --occasion-family "charitable benefit" --portfolio 5
  * Full prose sampling (Unified Billing gateway-first, direct Opus compatible):
  *   npm run eval:mysteries -- 120 --ai 3
  * Select a configured catalog model for an A/B run:
@@ -31,8 +33,8 @@ import { ORIGINAL_MYSTERIES } from "../src/data/original-mysteries";
 import type { Answer } from "../src/services/ai-mystery-schemas";
 
 const cliArgs = process.argv.slice(2);
-const numericFlags = new Set(["--ai", "--seed-start", "--seed-base", "--inspect-seed", "--world-attempts"]);
-const stringFlags = new Set(["--ai-model"]);
+const numericFlags = new Set(["--ai", "--seed-start", "--seed-base", "--inspect-seed", "--world-attempts", "--portfolio"]);
+const stringFlags = new Set(["--ai-model", "--answer", "--occasion-family"]);
 const booleanFlags = new Set(["--ai-only", "--world-only"]);
 const positionalArgs: string[] = [];
 
@@ -84,6 +86,8 @@ if (explicitSeedCount !== null && (!Number.isSafeInteger(explicitSeedCount) || e
 const seedCount = explicitSeedCount ?? (inspectSeed === null ? 120 : 1);
 const aiCount = cliArgs.includes("--ai") ? numericOption("--ai", 2, 0) : 0;
 const aiModelOverride = stringOption("--ai-model");
+const forcedAnswerSpec = stringOption("--answer");
+const forcedOccasionFamily = stringOption("--occasion-family");
 const aiOnly = cliArgs.includes("--ai-only");
 const worldOnly = cliArgs.includes("--world-only");
 const deterministicSeedStart = cliArgs.includes("--seed-start")
@@ -92,6 +96,26 @@ const deterministicSeedStart = cliArgs.includes("--seed-start")
 const aiSeedBase = numericOption("--seed-base", 900_000, 1);
 const evalOutputDir = process.env.CLUE_DVD_EVAL_OUTPUT;
 const MAX_WORLD_ATTEMPTS = numericOption("--world-attempts", 240, 1);
+const PORTFOLIO_TARGET = numericOption("--portfolio", 1, 1);
+const PORTFOLIO_WINDOW = 32;
+
+function parseForcedAnswer(spec: string | undefined): Answer | null {
+  if (!spec) return null;
+  const [suspectId, itemId, locationId, timeId, ...extra] = spec.split(",").map((value) => value.trim());
+  if (extra.length > 0 || !suspectId || !itemId || !locationId || !timeId) {
+    throw new Error("--answer must be four comma-separated IDs: suspect,item,location,time.");
+  }
+  if (!SUSPECTS.some((entry) => entry.id === suspectId)) throw new Error(`Unknown suspect ID in --answer: ${suspectId}`);
+  if (!ITEMS.some((entry) => entry.id === itemId)) throw new Error(`Unknown item ID in --answer: ${itemId}`);
+  if (!LOCATIONS.some((entry) => entry.id === locationId)) throw new Error(`Unknown location ID in --answer: ${locationId}`);
+  if (!TIME_PERIODS.some((entry) => entry.id === timeId)) throw new Error(`Unknown time ID in --answer: ${timeId}`);
+  return { suspectId, itemId, locationId, timeId };
+}
+
+const forcedAnswer = parseForcedAnswer(forcedAnswerSpec);
+if (forcedOccasionFamily && !OCCASION_FAMILIES.includes(forcedOccasionFamily)) {
+  throw new Error(`Unknown --occasion-family: ${forcedOccasionFamily}`);
+}
 
 function randomAnswer(seed: number): Answer {
   const rng = new SeededRandom(seed * 7_919 + 13);
@@ -146,6 +170,7 @@ function phraseOccurrences(text: string, phrase: string): number {
  * invariants, not restrictions on clue style or ordering. */
 function briefLanguageProblems(fact: Fact): string[] {
   const problems: string[] = [];
+  if (/Occasion context to weave|Core fact:/i.test(fact.writerBrief)) problems.push("obsolete forced-theme wrapper");
   if (/\bstaff\b/i.test(fact.writerBrief)) problems.push("public use of 'staff'");
   if (fact.kind === "claim" && /[“\"]I was the\b/i.test(fact.writerBrief)) {
     problems.push("gathering label used as an activity after 'I was'");
@@ -185,12 +210,12 @@ if (worldOnly) {
 
   for (let offset = 0; offset < seedCount; offset += 1) {
     const seed = deterministicSeedStart + offset;
-    const answer = randomAnswer(seed);
+    const answer = forcedAnswer ?? randomAnswer(seed);
     const world = simulateWorld({
       seed,
       attempt: 1,
       answer,
-      occasionFamily: OCCASION_FAMILIES[(seed - 1) % OCCASION_FAMILIES.length],
+      occasionFamily: forcedOccasionFamily ?? OCCASION_FAMILIES[(seed - 1) % OCCASION_FAMILIES.length],
     });
     const facts = harvestFacts(world);
     if (world.episodes.length === 0) zeroEpisodes += 1;
@@ -261,6 +286,12 @@ const hourAuditByAnswer = new Map<string, number>();
 const hourAuditExamples: string[] = [];
 let statementGames = 0;
 let linkedEpisodeGames = 0;
+let progressionPacketGames = 0;
+let progressionPacketsDealt = 0;
+let bookkeepingEndingGames = 0;
+let repeatedBackdropGames = 0;
+const maxNarrativeLocationUseHist = new Map<number, number>();
+const maxNarrativeActivityUseHist = new Map<number, number>();
 let storyFloorFailures = 0;
 let spineOverlapFailures = 0;
 let hourAuditFailures = 0;
@@ -268,6 +299,17 @@ let featuredThief = 0;
 let expectedFeaturedThief = 0;
 let clearedMotiveGames = 0;
 let wideButlerListFailures = 0;
+let broadAnchorButlerGames = 0;
+const wideButlerExamples: string[] = [];
+const slowWorldExamples: string[] = [];
+let wideNote1Games = 0;
+let wideNote2Games = 0;
+let unlinkedNoteCount = 0;
+let inspectorImpactFailures = 0;
+const noteImpactFractions: number[] = [];
+const highImpactNoteExamples: string[] = [];
+const unlinkedNoteExamples: string[] = [];
+const bookkeepingEndingExamples: string[] = [];
 let answerThreadAppearances = 0;
 let expectedAnswerThreadAppearances = 0;
 let fogThreads = 0;
@@ -296,17 +338,23 @@ const propDominanceExamples: string[] = [];
 
 for (let offset = 0; offset < (aiOnly ? 0 : seedCount); offset += 1) {
   const seed = deterministicSeedStart + offset;
-  const answer = randomAnswer(seed);
+  const answer = forcedAnswer ?? randomAnswer(seed);
   let world: WorldState | null = null;
   let facts: Fact[] = [];
   let schedule: Schedule | null = null;
   let usedAttempt = 0;
-  for (let attempt = 1; attempt <= MAX_WORLD_ATTEMPTS && !schedule; attempt += 1) {
+  let firstValidAttempt: number | null = null;
+  const portfolio: Array<{ world: WorldState; facts: Fact[]; schedule: Schedule; attempt: number }> = [];
+  for (let attempt = 1; attempt <= MAX_WORLD_ATTEMPTS; attempt += 1) {
+    if (
+      portfolio.length >= PORTFOLIO_TARGET ||
+      (firstValidAttempt !== null && attempt > firstValidAttempt + PORTFOLIO_WINDOW)
+    ) break;
     const candidateWorld = simulateWorld({
       seed,
       attempt,
       answer,
-      occasionFamily: OCCASION_FAMILIES[(seed - 1) % OCCASION_FAMILIES.length],
+      occasionFamily: forcedOccasionFamily ?? OCCASION_FAMILIES[(seed - 1) % OCCASION_FAMILIES.length],
     });
     const candidateFacts = harvestFacts(candidateWorld);
     const candidateSchedule = scheduleMystery({
@@ -317,11 +365,14 @@ for (let offset = 0; offset < (aiOnly ? 0 : seedCount); offset += 1) {
       recentCluePatternSignatures: recentPatterns,
     });
     if (candidateSchedule) {
-      world = candidateWorld;
-      facts = candidateFacts;
-      schedule = candidateSchedule;
-      usedAttempt = attempt;
+      firstValidAttempt ??= attempt;
+      portfolio.push({ world: candidateWorld, facts: candidateFacts, schedule: candidateSchedule, attempt });
     }
+  }
+  portfolio.sort((left, right) => right.schedule.softScore - left.schedule.softScore || left.attempt - right.attempt);
+  if (portfolio[0]) {
+    ({ world, facts, schedule } = portfolio[0]);
+    usedAttempt = portfolio[0].attempt;
   }
   if (!world || !schedule) {
     console.error(`seed ${seed} exhausted ${MAX_WORLD_ATTEMPTS} worlds with recent patterns: ${recentPatterns.join(" || ") || "none"}`);
@@ -330,6 +381,7 @@ for (let offset = 0; offset < (aiOnly ? 0 : seedCount); offset += 1) {
   }
 
   bump(worldAttemptsHist, usedAttempt);
+  if (usedAttempt > 40 && slowWorldExamples.length < 8) slowWorldExamples.push(`${seed}:${usedAttempt}`);
   bump(recipeCounts, schedule.storyRecipe);
   bump(finals.suspects, schedule.finalCounts.suspects);
   bump(finals.items, schedule.finalCounts.items);
@@ -364,20 +416,23 @@ for (let offset = 0; offset < (aiOnly ? 0 : seedCount); offset += 1) {
     const precedingClueByEpisode = new Map<string, number>();
     const reveals = schedule.reveals.map((reveal) => {
       const fact = factById.get(reveal.factId)!;
-      const precedingClue = fact.episodeId ? precedingClueByEpisode.get(fact.episodeId) : undefined;
-      const firstButlerFragment = reveal.slot === "clue" && Boolean(fact.episodeId) && !precedingClue;
-      const renderedBrief = firstButlerFragment && fact.sceneTexture
+      const narrativeThreadId = fact.sceneThreadKey ?? fact.episodeId;
+      const precedingClue = narrativeThreadId ? precedingClueByEpisode.get(narrativeThreadId) : undefined;
+      const firstButlerFragment = reveal.slot === "clue" && Boolean(narrativeThreadId) && !precedingClue;
+      const renderedBrief = firstButlerFragment && fact.sceneTexture && fact.episodeRole !== "fused" && !fact.components?.length
         ? `${fact.writerBrief} Additional truth within that same scene: ${fact.sceneTexture}`
         : fact.writerBrief;
-      if (reveal.slot === "clue" && fact.episodeId && reveal.clueNumber) {
-        precedingClueByEpisode.set(fact.episodeId, reveal.clueNumber);
+      if (reveal.slot === "clue" && narrativeThreadId && reveal.clueNumber) {
+        precedingClueByEpisode.set(narrativeThreadId, reveal.clueNumber);
       }
       return {
         ...reveal,
         kind: fact.kind,
         episodeId: fact.episodeId ?? null,
+        sceneThreadKey: fact.sceneThreadKey ?? null,
         episodeRole: fact.episodeRole ?? null,
         sceneEvidenceMode: fact.sceneEvidenceMode ?? null,
+        activityKey: fact.activityKey ?? null,
         continuesClueNumber: precedingClue ?? null,
         brief: renderedBrief,
         allowedNames: [
@@ -400,6 +455,11 @@ for (let offset = 0; offset < (aiOnly ? 0 : seedCount); offset += 1) {
       featuredCast: world.featuredCast,
       episodes: world.episodes,
       storyRecipe: schedule.storyRecipe,
+      portfolio: portfolio.map((candidate) => ({
+        attempt: candidate.attempt,
+        score: candidate.schedule.softScore,
+        recipe: candidate.schedule.storyRecipe,
+      })),
       finalCandidates: schedule.finalCandidates,
       reveals,
     };
@@ -414,6 +474,25 @@ for (let offset = 0; offset < (aiOnly ? 0 : seedCount); offset += 1) {
   const butlerFacts = schedule.reveals
     .filter((reveal) => reveal.slot === "clue")
     .map((reveal) => factById.get(reveal.factId)!);
+  const narrativeButlerFacts = butlerFacts.filter(isNarrativeFact);
+  if (butlerFacts.slice(-3).every((fact) => !isNarrativeFact(fact))) {
+    bookkeepingEndingGames += 1;
+    if (bookkeepingEndingExamples.length < 8) bookkeepingEndingExamples.push(`${seed}:${butlerFacts.slice(-3).map((fact) => fact.kind).join("+")}`);
+  }
+  const packetCount = butlerFacts.filter((fact) => fact.sceneEvidenceMode === "scene_progression").length;
+  if (packetCount > 0) progressionPacketGames += 1;
+  progressionPacketsDealt += packetCount;
+  const locationUse = new Map<string, number>();
+  const activityUse = new Map<string, number>();
+  for (const fact of narrativeButlerFacts) {
+    for (const locationId of fact.locationIds) bump(locationUse, locationId);
+    if (fact.activityKey) bump(activityUse, fact.activityKey);
+  }
+  const maxLocationUse = Math.max(0, ...locationUse.values());
+  const maxActivityUse = Math.max(0, ...activityUse.values());
+  bump(maxNarrativeLocationUseHist, maxLocationUse);
+  bump(maxNarrativeActivityUseHist, maxActivityUse);
+  if (maxLocationUse > 3 || maxActivityUse > 3) repeatedBackdropGames += 1;
   const personCentered = butlerFacts.filter((fact) => fact.suspectIds.length > 0 && fact.suspectIds.length <= 5);
   const coveredSuspects = new Set(personCentered.flatMap((fact) => fact.suspectIds));
   personCenteredButlerTotal += personCentered.length;
@@ -456,9 +535,11 @@ for (let offset = 0; offset < (aiOnly ? 0 : seedCount); offset += 1) {
     .filter((reveal) => reveal.slot === "clue")
     .map((reveal) => {
       const fact = factById.get(reveal.factId)!;
-      const firstEpisodeUse = fact.episodeId && !seenEpisodeTexture.has(fact.episodeId);
-      if (fact.episodeId) seenEpisodeTexture.add(fact.episodeId);
-      return `${fact.writerBrief}${firstEpisodeUse && fact.sceneTexture ? ` ${fact.sceneTexture}` : ""}`;
+      const narrativeThreadId = fact.sceneThreadKey ?? fact.episodeId;
+      const firstEpisodeUse = narrativeThreadId && !seenEpisodeTexture.has(narrativeThreadId);
+      if (narrativeThreadId) seenEpisodeTexture.add(narrativeThreadId);
+      const mayCarryTexture = fact.episodeRole !== "fused" && !fact.components?.length;
+      return `${fact.writerBrief}${firstEpisodeUse && fact.sceneTexture && mayCarryTexture ? ` ${fact.sceneTexture}` : ""}`;
     })
     .join("\n");
   const selectedPropCounts = world.occasionSpine.setDressing
@@ -474,11 +555,50 @@ for (let offset = 0; offset < (aiOnly ? 0 : seedCount); offset += 1) {
     }
   }
   if (schedule.skeletonFactIds.length < 3 || narrativeButlerCount < 5) storyFloorFailures += 1;
-  if (schedule.reveals
+  const broadButlerFacts = schedule.reveals
     .filter((reveal) => reveal.slot === "clue")
     .map((reveal) => factById.get(reveal.factId)!)
-    .some((fact) => ["item_intact", "items_secured"].includes(fact.kind) && fact.itemIds.length > 2)
-  ) wideButlerListFailures += 1;
+    .filter((fact) => ["item_intact", "items_secured"].includes(fact.kind) && fact.itemIds.length > 2);
+  if (broadButlerFacts.some((fact) => fact.kind === "item_intact" && fact.itemIds.includes(answer.itemId))) {
+    broadAnchorButlerGames += 1;
+  }
+  const wideButlerFacts = broadButlerFacts.filter((fact) =>
+    fact.kind !== "item_intact" || !fact.itemIds.includes(answer.itemId)
+  );
+  if (wideButlerFacts.length > 0) {
+    wideButlerListFailures += 1;
+    if (wideButlerExamples.length < 8) {
+      wideButlerExamples.push(`${seed}:${wideButlerFacts.map((fact) => `${fact.id}/${fact.kind}/${fact.itemIds.length}`).join("+")}`);
+    }
+  }
+  const note1Fact = factById.get(schedule.reveals.find((reveal) => reveal.slot === "note1")!.factId)!;
+  const note2Fact = factById.get(schedule.reveals.find((reveal) => reveal.slot === "note2")!.factId)!;
+  if (note1Fact.itemIds.length > 2) wideNote1Games += 1;
+  if (note2Fact.itemIds.length > 2) wideNote2Games += 1;
+  unlinkedNoteCount += Number(schedule.noteRelatedClues.note1.length === 0) + Number(schedule.noteRelatedClues.note2.length === 0);
+  if (unlinkedNoteExamples.length < 8) {
+    if (schedule.noteRelatedClues.note1.length === 0) unlinkedNoteExamples.push(`${seed}:N1/${note1Fact.kind}`);
+    if (schedule.noteRelatedClues.note2.length === 0 && unlinkedNoteExamples.length < 8) unlinkedNoteExamples.push(`${seed}:N2/${note2Fact.kind}`);
+  }
+  for (const noteIndex of [5, 8]) {
+    const before = noteIndex === 0 ? 12_100 : schedule.trajectory[noteIndex - 1].remainingSolutions;
+    const after = schedule.trajectory[noteIndex].remainingSolutions;
+    const fraction = before > 0 ? (before - after) / before : 0;
+    noteImpactFractions.push(fraction);
+    const impactLimit = noteIndex === 5 ? 0.35 : 0.4;
+    if (fraction > impactLimit) {
+      inspectorImpactFailures += 1;
+      failures.push(seed);
+    }
+    if (fraction > 0.35 && highImpactNoteExamples.length < 8) {
+      const point = schedule.trajectory[noteIndex];
+      const deaths = Object.entries(point.newlyEliminated)
+        .filter(([, names]) => names.length > 0)
+        .map(([axis, names]) => `${axis}=${names.join("+")}`)
+        .join(",");
+      highImpactNoteExamples.push(`${seed}:${noteIndex === 5 ? "N1" : "N2"}/${(noteIndex === 5 ? note1Fact : note2Fact).kind}/${(fraction * 100).toFixed(1)}%${deaths ? `/${deaths}` : ""}`);
+    }
+  }
   if (selected.some((fact) => fact.kind === "claim" || fact.kind === "witness_account")) {
     statementGames += 1;
     bump(statementByRecipe, schedule.storyRecipe);
@@ -488,7 +608,8 @@ for (let offset = 0; offset < (aiOnly ? 0 : seedCount); offset += 1) {
   }
   const episodeCounts = new Map<string, number>();
   for (const fact of selected) {
-    if (fact.episodeId) bump(episodeCounts, fact.episodeId);
+    const narrativeThreadId = fact.sceneThreadKey ?? fact.episodeId;
+    if (narrativeThreadId) bump(episodeCounts, narrativeThreadId);
     if (fact.witnessVariant) bump(witnessVariants, fact.witnessVariant);
     if (fact.kind === "witness_account" && fact.suspectIds.includes(answer.suspectId)) thiefWitnessSpeakers += 1;
     if (["claim", "witness_account", "excuse_given"].includes(fact.kind)) textureKinds.add(fact.kind);
@@ -532,11 +653,16 @@ const ok = seedCount - new Set(failures).size;
 const maxRecipeShare = Math.max(0, ...recipeCounts.values()) / Math.max(1, ok);
 console.log(`success: ${ok}/${seedCount} (${((ok / seedCount) * 100).toFixed(1)}%) | ${((Date.now() - started) / seedCount).toFixed(1)} ms/mystery`);
 console.log(`world attempts: ${show(worldAttemptsHist)}`);
+if (slowWorldExamples.length > 0) console.log(`slow-world examples (>40 attempts): ${slowWorldExamples.join(" | ")}`);
 console.log(`recipes: ${[...recipeCounts.entries()].map(([key, value]) => `${key}:${value}`).join(" ")}`);
 console.log(`statement games by recipe: ${[...statementByRecipe.entries()].map(([key, value]) => `${key}:${value}`).join(" ")}`);
 if (missingStatementExamples.length > 0) console.log(`missing-statement examples: ${missingStatementExamples.join(" | ")}`);
 console.log(`statement-shaped games: ${statementGames}/${ok} (${((statementGames / Math.max(1, ok)) * 100).toFixed(1)}%)`);
 console.log(`multi-fragment episode games: ${linkedEpisodeGames}/${ok} (${((linkedEpisodeGames / Math.max(1, ok)) * 100).toFixed(1)}%)`);
+console.log(`scene-progression packets: ${progressionPacketsDealt} across ${progressionPacketGames}/${ok} games`);
+console.log(`bookkeeping-only final three Butler clues: ${bookkeepingEndingGames}/${ok}`);
+if (bookkeepingEndingExamples.length > 0) console.log(`bookkeeping-ending examples: ${bookkeepingEndingExamples.join(" | ")}`);
+console.log(`narrative location max-use histogram: ${show(maxNarrativeLocationUseHist)}; activity max-use histogram: ${show(maxNarrativeActivityUseHist)}; >3 backdrop games: ${repeatedBackdropGames}`);
 console.log(`person-centered Butler clues: mean ${(personCenteredButlerTotal / Math.max(1, ok)).toFixed(1)}/10; histogram ${show(personCenteredButlerHist)}`);
 console.log(`distinct named suspects in Butler clues: mean ${(distinctButlerSuspectTotal / Math.max(1, ok)).toFixed(1)}/10; histogram ${show(distinctButlerSuspectHist)}`);
 console.log(`questioned-attention games: ${questionedAttentionGames}/${ok}; 2+ different suspects: ${multiSuspectQuestionedGames}/${questionedAttentionGames}; lone suspect: ${loneQuestionedAttentionGames}`);
@@ -555,6 +681,13 @@ console.log(`cleared-with-motive games: ${clearedMotiveGames}`);
 console.log(`texture kinds seen: ${[...textureKinds].sort().join(", ")}`);
 console.log(`story-floor failures: ${storyFloorFailures}; spine-overlap failures: ${spineOverlapFailures}; houraudit failures: ${hourAuditFailures}`);
 console.log(`wide Butler inventory failures: ${wideButlerListFailures}; malformed deterministic briefs: ${briefLanguageFailures}`);
+if (wideButlerExamples.length > 0) console.log(`wide-Butler examples: ${wideButlerExamples.join(" | ")}`);
+console.log(`ambiguity-anchor inventories in Butler clues: ${broadAnchorButlerGames}`);
+console.log(`wide inventory delivery: note1=${wideNote1Games}, note2=${wideNote2Games}; unlinked notes=${unlinkedNoteCount}/${ok * 2}`);
+if (unlinkedNoteExamples.length > 0) console.log(`unlinked-note examples: ${unlinkedNoteExamples.join(" | ")}`);
+console.log(`Inspector joint-space impact: mean ${((mean(noteImpactFractions) || 0) * 100).toFixed(1)}%, max ${((Math.max(0, ...noteImpactFractions)) * 100).toFixed(1)}%`);
+console.log(`Inspector impact-limit failures: ${inspectorImpactFailures}`);
+if (highImpactNoteExamples.length > 0) console.log(`high-impact Inspector examples: ${highImpactNoteExamples.join(" | ")}`);
 if (briefLanguageExamples.length > 0) console.log(`brief-language examples: ${briefLanguageExamples.join(" | ")}`);
 if (hourAuditFailures > 0) console.log(`houraudit by answer: ${[...hourAuditByAnswer.entries()].map(([key, value]) => `${key}:${value}`).join(" ")}`);
 if (hourAuditExamples.length > 0) console.log(`houraudit examples: ${hourAuditExamples.join(" | ")}`);
@@ -568,7 +701,7 @@ const witnessTotal = [...witnessVariants.values()].reduce((sum, count) => sum + 
 const fabricatedWitnesses = (witnessVariants.get("fabricated_innocent_witness") ?? 0) +
   (witnessVariants.get("fabricated_thief_witness") ?? 0);
 const perSeedGateFailed = failures.length > 0 || storyFloorFailures > 0 || spineOverlapFailures > 0 ||
-  hourAuditFailures > 0 || wideButlerListFailures > 0 || briefLanguageFailures > 0;
+  hourAuditFailures > 0 || wideButlerListFailures > 0 || briefLanguageFailures > 0 || inspectorImpactFailures > 0;
 // Recipe balance, anti-meta symmetry, and texture/variant coverage are
 // population properties. A one-seed inspection cannot meaningfully pass or
 // fail them, so reserve those release gates for a substantial sweep.
@@ -652,11 +785,6 @@ if (aiCount > 0) {
       const propCounts = (debug.world?.occasionSpine.setDressing ?? [])
         .map((prop) => ({ prop, count: phraseOccurrences(publicText, prop) }))
         .filter((entry) => entry.count > 0);
-      const contextCounts = debug.world?.occasionTexture
-        ? [...debug.world.occasionTexture.inspectionContexts, ...debug.world.occasionTexture.observationContexts]
-          .map((context) => ({ context, count: phraseOccurrences(publicText, context) }))
-          .filter((entry) => entry.count > 0)
-        : [];
       console.log(`\n--- seed ${seed} (${((Date.now() - aiStarted) / 1000).toFixed(1)}s) ---`);
       console.log(`answer: ${JSON.stringify(answer)} worldAttempts: ${debug.schedule?.worldAttempts}`);
       console.log(`provider stages: ${([
@@ -671,7 +799,6 @@ if (aiCount > 0) {
       console.log(`narrative Butler clues: ${narrativeButler}/10; kinds: ${[...kindCounts.entries()].map(([kind, count]) => `${kind}:${count}`).join(" ")}`);
       console.log(`questioned suspects: ${questionedPeople.length > 0 ? questionedPeople.map((id) => requireSuspect(id).displayName).join(", ") : "none"}`);
       console.log(`occasion prop use: ${propCounts.map(({ prop, count }) => `${prop}:${count}`).join(" ") || "none"}`);
-      console.log(`exact dossier-context use: ${contextCounts.map(({ context, count }) => `\"${context}\":${count}`).join(" | ") || "none"}`);
       console.log(`mystery signature: ${result.mysterySignature}`);
       console.log(`clue pattern: ${result.cluePatternSignature}`);
       console.log(`opening: ${result.opening}`);

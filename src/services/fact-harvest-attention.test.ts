@@ -75,7 +75,12 @@ describe("questioned-suspect metadata", () => {
     expect(composites.length).toBeGreaterThan(0);
     for (const fact of composites) {
       expect(fact.questionedSuspectIds).toEqual(fact.components![0].questionedSuspectIds);
-      expect(fact.continuousSuspectIds).toEqual(fact.components![0].continuousSuspectIds);
+      if (fact.sceneEvidenceMode === "scene_progression") {
+        expect(fact.continuousSuspectIds?.length).toBeGreaterThanOrEqual(2);
+        expect(fact.continuousSuspectIds?.every((id) => fact.suspectIds.includes(id))).toBe(true);
+      } else {
+        expect(fact.continuousSuspectIds).toEqual(fact.components![0].continuousSuspectIds);
+      }
     }
   });
 

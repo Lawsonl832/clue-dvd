@@ -73,6 +73,10 @@ const NOTE2_POSITION = 9;
 const CHECKPOINT_A = { position: NOTE1_POSITION, min: 4 } as const;
 const CHECKPOINT_B = { position: NOTE2_POSITION, min: 3 } as const;
 const MIN_NARRATIVE_BUTLER_CLUES = 5;
+const WHOLE_SLATE_CANDIDATES = 2;
+const ORDERING_SEARCH_ROUNDS = 160;
+const FEASIBILITY_ORDERING_SEARCH_ROUNDS = 480;
+const EXTRA_ATTEMPTS_AFTER_FIRST_SLATE = 3;
 
 export const FINAL_TARGET = {
   suspects: { min: 3, max: 7 },
@@ -307,58 +311,90 @@ class VirtualEvaluator {
 // Public API
 // ---------------------------------------------------------------------------
 
-export function scheduleMystery(params: {
+type ScheduleParams = {
   facts: Fact[];
   answer: Answer;
   seed: number;
   maxAttempts?: number;
   featuredSuspectIds?: string[];
   recentCluePatternSignatures?: string[];
-}): Schedule | null {
+};
+
+type SelectionProfile = "cohesive" | "feasibility";
+
+export function scheduleMystery(params: ScheduleParams): Schedule | null {
+  // Story taste must never make a mechanically healthy world impossible.
+  // First search with the cohesion-aware selector. If that greedy path paints
+  // itself into a corner, replay the same deterministic search with a more
+  // permissive feasibility profile, then score the finished slate with the
+  // exact same whole-mystery quality function. This is a second way through
+  // the candidate pool, not a relaxation of any checkpoint or final window.
+  return scheduleMysteryWithProfile(params, "cohesive")
+    ?? scheduleMysteryWithProfile(params, "feasibility");
+}
+
+function scheduleMysteryWithProfile(params: ScheduleParams, selectionProfile: SelectionProfile): Schedule | null {
   const { facts, answer } = params;
   const rng = new SeededRandom((params.seed ^ 0x5f3759df) >>> 1);
-  if (facts.length < REVEAL_COUNT) return null;
+  // Packet candidates do not perturb the feasibility search. Once a normal
+  // fair slate exists, a separate composition pass may substitute an exact
+  // evolving-scene equivalent and refill the freed slot.
+  const schedulingFacts = facts.filter((fact) => fact.sceneEvidenceMode !== "scene_progression");
+  if (schedulingFacts.length < REVEAL_COUNT) return null;
   const killLists = buildKillLists(facts);
   const factById = new Map(facts.map((fact) => [fact.id, fact]));
   const maxAttempts = params.maxAttempts ?? 32;
   const recentPatterns = (params.recentCluePatternSignatures ?? []).slice(0, 5);
-  const availableRecipes = RECIPES.filter((recipe) => recipeHasSupply(recipe, facts));
+  const availableRecipes = RECIPES.filter((recipe) => recipeHasSupply(recipe, schedulingFacts));
   if (availableRecipes.length === 0) return null;
   const recentRecipes = new Set(recentPatterns.flatMap((signature) =>
     RECIPES.filter((recipe) => signature.startsWith(recipe))
   ));
-  const freshRecipes = availableRecipes.filter((recipe) => !recentRecipes.has(recipe));
-  const recipePool = freshRecipes.length > 0 ? freshRecipes : availableRecipes;
-  const preferredRecipe = recipePool[Math.abs(Math.trunc(params.seed)) % recipePool.length];
+  // Feasibility search is deliberately independent of recent history. Older
+  // code changed the RNG path to avoid a previous recipe, which made an easy
+  // world take a hundred retries. History is now a final composition nudge.
+  const preferredRecipe = availableRecipes[Math.abs(Math.trunc(params.seed)) % availableRecipes.length];
   const answerCell = cellIndex(
     DIMS.suspects.indexOf(answer.suspectId),
     DIMS.items.indexOf(answer.itemId),
     DIMS.locations.indexOf(answer.locationId),
     DIMS.times.indexOf(answer.timeId)
   );
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    // Hold the answer-blind recipe stable through most retries. Otherwise the
-    // easiest-to-fit recipe quietly dominates the corpus even when recipe
-    // sampling itself is uniform. The latter half may fall back to another
-    // supplied recipe rather than rejecting an otherwise excellent world.
+  let bestSchedule: Schedule | null = null;
+  let validCandidates = 0;
+  let firstValidAttempt: number | null = null;
+  attemptLoop: for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    if (firstValidAttempt !== null && attempt > firstValidAttempt + EXTRA_ATTEMPTS_AFTER_FIRST_SLATE) break;
     const preferenceRounds = Math.ceil(maxAttempts * 0.5);
     const explorationRounds = Math.floor(maxAttempts * 0.25);
     const lockedRecipe = attempt <= preferenceRounds
       ? preferredRecipe
       : attempt <= preferenceRounds + explorationRounds
         ? undefined
-        // Variety is a nudge, never a feasibility veto. The final quarter
-        // cycles every supplied recipe explicitly so recent-pattern memory
-        // cannot strand an otherwise valid world.
         : availableRecipes[(attempt - preferenceRounds - explorationRounds - 1) % availableRecipes.length];
-    const skeletonPackage = buildStorySkeleton(rng, facts, recentPatterns, lockedRecipe);
+    const skeletonPackage = buildStorySkeleton(rng, schedulingFacts, [], lockedRecipe, selectionProfile);
     if (!skeletonPackage) continue;
     let skeleton = [...skeletonPackage.facts];
     while (skeleton.length >= 3) {
-      const selected = fillAroundSkeleton(rng, facts, skeleton, killLists, answer);
+      const selected = fillAroundSkeleton(rng, schedulingFacts, skeleton, killLists, answer, selectionProfile);
       if (selected) {
-        const reveals = orderReveals(rng, selected, killLists, new Set(skeleton.map((fact) => fact.id)));
-        if (reveals) {
+        const packetRng = new SeededRandom(((Math.trunc(params.seed) ^ Math.imul(attempt, 0x45d9f3b)) >>> 0));
+        const variants: Array<SelectionVariant & { orderRng: SeededRandom }> = [
+          { facts: selected, skeletonFacts: skeleton, orderRng: rng },
+        ];
+        let acceptedSelection = false;
+        for (let variantIndex = 0; variantIndex < variants.length; variantIndex += 1) {
+          const variant = variants[variantIndex];
+          const reveals = orderReveals(
+            variant.orderRng,
+            variant.facts,
+            killLists,
+            new Set(variant.skeletonFacts.map((fact) => fact.id)),
+            variantIndex === 0
+              ? selectionProfile === "feasibility" ? FEASIBILITY_ORDERING_SEARCH_ROUNDS : ORDERING_SEARCH_ROUNDS
+              : 48
+          );
+          if (!reveals) continue;
           const grid = new JointGrid();
           const trajectory: TrajectoryPoint[] = [];
           for (const reveal of reveals) {
@@ -391,8 +427,16 @@ export function scheduleMystery(params: {
           ) {
             const aliveNames = (cells: Uint32Array, ids: readonly string[], toName: (id: string) => string): string[] =>
               ids.filter((_, index) => cells[index] > 0).map(toName);
-            const structuralPatternSignature = patternSignature(skeletonPackage.recipe, selected, skeleton);
-            return {
+            const structuralPatternSignature = patternSignature(
+              skeletonPackage.recipe,
+              variant.facts,
+              variant.skeletonFacts
+            );
+            const orderedFacts = reveals.map((reveal) => factById.get(reveal.factId)!);
+            const recurrencePenalty = recentPatterns.includes(structuralPatternSignature)
+              ? 90
+              : recentRecipes.has(skeletonPackage.recipe) ? 18 : 0;
+            const candidate: Schedule = {
               reveals,
               trajectory,
               finalCounts,
@@ -403,32 +447,44 @@ export function scheduleMystery(params: {
                 times: aliveNames(grid.timeCells, DIMS.times, (id) => requireTime(id).name),
               },
               noteRelatedClues: relatedClues(reveals, factById),
-              softScore: -orderingPenalty(reveals.map((reveal) => factById.get(reveal.factId)!)),
+              softScore:
+                slateCompositionScore(orderedFacts) -
+                noteEvidenceImpactPenalty(orderedFacts, killLists) -
+                recurrencePenalty,
               attempts: attempt,
               storyRecipe: skeletonPackage.recipe,
-              skeletonFactIds: skeleton.map((fact) => fact.id),
+              skeletonFactIds: variant.skeletonFacts.map((fact) => fact.id),
               structuralPatternSignature,
             };
+            validCandidates += 1;
+            firstValidAttempt ??= attempt;
+            acceptedSelection = true;
+            if (!bestSchedule || candidate.softScore > bestSchedule.softScore) bestSchedule = candidate;
+            if (variantIndex === 0) {
+              const packetized = buildPacketizedVariant({
+                selected,
+                skeleton,
+                allFacts: facts,
+                killLists,
+                answer,
+                rng: packetRng,
+                selectionProfile,
+              });
+              if (packetized) variants.push({ ...packetized, orderRng: packetRng });
+            }
+            // This attempt has produced one complete package. Move to a new
+            // skeleton rather than rewarding several progressively trimmed
+            // variants of the same package as independent choices.
+            if (validCandidates >= WHOLE_SLATE_CANDIDATES) break attemptLoop;
           }
         }
+        if (acceptedSelection) break;
       }
       if (skeleton.length === 3) break;
       skeleton = dropLeastConnected(skeleton);
     }
   }
-  // Recent pattern memory is cosmetic variety, never a feasibility rule. Its
-  // preferred-recipe attempts consume a different deterministic RNG path and
-  // can very rarely strand an otherwise schedulable world even though the
-  // final quarter visits every recipe. Before rejecting the world, retry with
-  // no history and a bounded half-budget. The answer, facts, fairness windows,
-  // and story floor are unchanged.
-  if (recentPatterns.length > 0) {
-    return scheduleMystery({
-      ...params,
-      maxAttempts: Math.max(1, Math.ceil(maxAttempts / 2)),
-      recentCluePatternSignatures: [],
-    });
-  }
+  if (bestSchedule) return bestSchedule;
   return null;
 }
 
@@ -475,7 +531,13 @@ function quotedStatements(fact: Fact): string[] {
 }
 
 function sourceFactIds(fact: Fact): Set<string> {
-  return new Set(fact.componentFactIds ?? [fact.id]);
+  if (fact.componentFactIds) return new Set(fact.componentFactIds);
+  if (fact.components) return new Set(fact.components.flatMap((component) => [...sourceFactIds(component)]));
+  return new Set([fact.id]);
+}
+
+function storyLinkId(fact: Fact): string | undefined {
+  return fact.sceneThreadKey ?? fact.episodeId;
 }
 
 /** Reject semantic repeats, not clue styles. A later sighting of the exact
@@ -502,6 +564,13 @@ function conflictsWithChosen(chosen: Fact[], candidate: Fact): boolean {
       sameSet(fact.suspectIds, candidate.suspectIds)
     ) return true;
     if (candidateQuotes.some((quote) => quotedStatements(fact).includes(quote))) return true;
+    const candidateStoryLink = storyLinkId(candidate);
+    const sameStoryThread = Boolean(candidateStoryLink && candidateStoryLink === storyLinkId(fact));
+    if (sameStoryThread) {
+      const factCoverage = presenceCoverage(fact);
+      const candidateCoverage = presenceCoverage(candidate);
+      if (factCoverage.length > 0 && candidateCoverage.length > 0 && sameSet(factCoverage, candidateCoverage)) return true;
+    }
     if (!fact.episodeId || fact.episodeId !== candidate.episodeId) continue;
     if (
       (fact.episodeRole === "fused" || candidate.episodeRole === "fused") &&
@@ -513,7 +582,11 @@ function conflictsWithChosen(chosen: Fact[], candidate: Fact): boolean {
     const factDeparture = fact.episodeRole === "excuse" || fact.episodeRole === "witness";
     const candidateDeparture = candidate.episodeRole === "excuse" || candidate.episodeRole === "witness";
     if (factDeparture && candidateDeparture) return true;
-    if (chosen.filter((entry) => entry.episodeId === candidate.episodeId).length >= 2) return true;
+    // Three independently useful beats can make a scene feel alive (setup,
+    // progression, testimony). A fourth would make one technical episode
+    // monopolize the ten-clue package. Semantic duplicate checks above still
+    // decide which combinations are genuinely distinct.
+    if (chosen.filter((entry) => entry.episodeId === candidate.episodeId).length >= 3) return true;
   }
   return false;
 }
@@ -522,7 +595,8 @@ function buildStorySkeleton(
   rng: SeededRandom,
   facts: Fact[],
   recentPatterns: string[],
-  lockedRecipe?: StoryRecipe
+  lockedRecipe: StoryRecipe | undefined,
+  selectionProfile: SelectionProfile
 ): SkeletonPackage | null {
   const recentlyUsed = new Set(
     recentPatterns.map((signature) => RECIPES.find((recipe) => signature.startsWith(recipe))).filter(Boolean)
@@ -549,8 +623,9 @@ function buildStorySkeleton(
         fact,
         score:
           (fact.kind === "scene_evidence" ? 30 : 0) +
+          (fact.sceneEvidenceMode === "scene_progression" ? 10 : 0) +
           (fact.episodeId ? 5 : 0) +
-          compositionVariety(fact, selected) +
+          compositionVariety(fact, selected, selectionProfile) +
           rng.next(),
       }))
       .sort((a, b) => b.score - a.score)[0]?.fact;
@@ -649,7 +724,8 @@ function fillAroundSkeleton(
   facts: Fact[],
   skeleton: Fact[],
   killLists: Map<string, Uint32Array>,
-  answer: Answer
+  answer: Answer,
+  selectionProfile: SelectionProfile
 ): Fact[] | null {
   const grid = new JointGrid();
   const evaluator = new VirtualEvaluator(grid);
@@ -694,7 +770,7 @@ function fillAroundSkeleton(
         evaluated: evaluator.evaluate(killLists.get(fact.id)!),
         score:
           storyValue(fact) +
-          compositionVariety(fact, chosen) +
+          compositionVariety(fact, chosen, selectionProfile) +
           (fact.episodeId ? (episodeCounts.get(fact.episodeId) ?? 0) * 8 : 0) +
           rng.next(),
       }))
@@ -768,7 +844,7 @@ function fillAroundSkeleton(
           const episodeConnection = fact.episodeId ? (episodeCounts.get(fact.episodeId) ?? 0) * 12 : 0;
           return {
             fact,
-            score: direct * 120 + pair * 10 + storyValue(fact) * 0.35 + compositionVariety(fact, chosen) + episodeConnection,
+            score: direct * 120 + pair * 10 + storyValue(fact) * 0.35 + compositionVariety(fact, chosen, selectionProfile) + episodeConnection,
           };
         })
         .filter((entry): entry is { fact: Fact; score: number } => Boolean(entry))
@@ -792,7 +868,7 @@ function fillAroundSkeleton(
         const evaluated = evaluator.evaluate(killLists.get(fact.id)!);
         if (!finalMinSafe(evaluated.deaths) || grid.aliveCount - evaluated.killedCells <= 1) return null;
         const episodeConnection = fact.episodeId ? (episodeCounts.get(fact.episodeId) ?? 0) * 10 : 0;
-        return { fact, score: storyValue(fact) + compositionVariety(fact, chosen) + episodeConnection + rng.next() };
+        return { fact, score: storyValue(fact) + compositionVariety(fact, chosen, selectionProfile) + episodeConnection + rng.next() };
       })
       .filter((entry): entry is { fact: Fact; score: number } => Boolean(entry))
       .sort((a, b) => b.score - a.score);
@@ -803,11 +879,72 @@ function fillAroundSkeleton(
     : null;
 }
 
+type SelectionVariant = { facts: Fact[]; skeletonFacts: Fact[] };
+
+/**
+ * Even when the main cohesion search chose two atomic observations, this pass
+ * gets one final opportunity to fuse them into an evolving scene and use the
+ * freed slot for another compatible fact. The rescue profile never depends on
+ * this pass, so a packet can improve a mystery but cannot make a world fail.
+ */
+function buildPacketizedVariant(params: {
+  selected: Fact[];
+  skeleton: Fact[];
+  allFacts: Fact[];
+  killLists: Map<string, Uint32Array>;
+  answer: Answer;
+  rng: SeededRandom;
+  selectionProfile: SelectionProfile;
+}): SelectionVariant | null {
+  const { selected, skeleton, allFacts, killLists, answer, rng, selectionProfile } = params;
+  const packets = allFacts
+    .filter((fact) => fact.sceneEvidenceMode === "scene_progression")
+    .sort((left, right) =>
+      right.timeIds.length - left.timeIds.length || right.suspectIds.length - left.suspectIds.length
+    );
+
+  for (const packet of packets) {
+    const packetSources = sourceFactIds(packet);
+    const contributors = selected.filter((fact) =>
+      [...sourceFactIds(fact)].some((sourceId) => packetSources.has(sourceId))
+    );
+    if (contributors.length < 1) continue;
+    // Never replace a selected composite with a packet that drops one of its
+    // physical observations. Enriched packets include those source IDs. It is
+    // safe for the packet to add its still-unselected continuation: the full
+    // grid is recomputed below and must pass every original ambiguity window.
+    if (contributors.some((fact) =>
+      [...sourceFactIds(fact)].some((sourceId) => !packetSources.has(sourceId))
+    )) continue;
+
+    const contributorIds = new Set(contributors.map((fact) => fact.id));
+    const initial = [
+      ...selected.filter((fact) => !contributorIds.has(fact.id)),
+      packet,
+    ];
+    const removedSkeleton = skeleton.filter((fact) => contributorIds.has(fact.id));
+    const skeletonFacts = [
+      ...skeleton.filter((fact) => !contributorIds.has(fact.id)),
+      ...(removedSkeleton.length > 0 ? [packet] : []),
+    ];
+    if (skeletonFacts.length < 3 || skeletonFacts.length > 5) continue;
+
+    const completionSupply = allFacts.filter((fact) =>
+      fact.sceneEvidenceMode !== "scene_progression" || fact.id === packet.id
+    );
+    const completed = fillAroundSkeleton(rng, completionSupply, initial, killLists, answer, selectionProfile);
+    if (!completed) continue;
+    return { facts: completed, skeletonFacts };
+  }
+  return null;
+}
+
 function orderReveals(
   rng: SeededRandom,
   selected: Fact[],
   killLists: Map<string, Uint32Array>,
-  skeletonIds: Set<string>
+  skeletonIds: Set<string>,
+  searchRounds = ORDERING_SEARCH_ROUNDS
 ): ScheduledReveal[] | null {
   // Inspector notes are delivery slots, not a fact-kind caste. Any selected
   // non-skeleton fact may be rendered as a concise factual note; suitability
@@ -816,8 +953,8 @@ function orderReveals(
   const noteCandidates = selected.filter((fact) => !skeletonIds.has(fact.id));
   if (noteCandidates.length < 2) return null;
   let best: Fact[] | null = null;
-  let bestPenalty = Number.POSITIVE_INFINITY;
-  for (let round = 0; round < 480; round += 1) {
+  let bestScore = Number.NEGATIVE_INFINITY;
+  for (let round = 0; round < searchRounds; round += 1) {
     const notes = rng.pickMultiple(noteCandidates, 2);
     const noteIds = new Set(notes.map((fact) => fact.id));
     const clues = rng.shuffle(selected.filter((fact) => !noteIds.has(fact.id)));
@@ -842,10 +979,10 @@ function orderReveals(
       if (index + 1 === CHECKPOINT_B.position) checkpointBOk = minCount(grid.counts()) >= CHECKPOINT_B.min;
     });
     if (!checkpointAOk || !checkpointBOk) continue;
-    const penalty = orderingPenalty(ordered);
-    if (penalty < bestPenalty) {
+    const score = slateCompositionScore(ordered) - noteEvidenceImpactPenalty(ordered, killLists);
+    if (score > bestScore) {
       best = ordered;
-      bestPenalty = penalty;
+      bestScore = score;
     }
   }
   if (!best) return null;
@@ -888,7 +1025,9 @@ function storyValue(fact: Fact): number {
   return (
     (isNarrativeFact(fact) ? 35 : 0) +
     (fact.kind === "scene_evidence" ? 28 : 0) +
-    (fact.episodeId ? 22 : 0) +
+    (fact.sceneEvidenceMode === "scene_progression" ? 22 : 0) +
+    (fact.kind === "object_history" ? 20 : 0) +
+    (storyLinkId(fact) ? 22 : 0) +
     (isMentionOnly(fact) ? 14 : 0) +
     (fact.suspectIds.length > 0 ? 8 : 0) +
     (fact.locationIds.length > 0 ? 3 : 0) +
@@ -925,7 +1064,8 @@ function hasQuestionedAttention(fact: Fact): boolean {
 /** A soft composition nudge, never a type cap. The first scene/evidence
  * fusion is especially valuable; later fusions must beat increasingly fresh
  * material on merit, and repeating the same coda shape costs a little more. */
-function compositionVariety(fact: Fact, chosen: Fact[]): number {
+function compositionVariety(fact: Fact, chosen: Fact[], profile: SelectionProfile): number {
+  if (profile === "feasibility") return feasibilityCompositionVariety(fact, chosen);
   const sameKind = chosen.filter((candidate) => candidate.kind === fact.kind).length;
   let score = 0;
 
@@ -948,17 +1088,58 @@ function compositionVariety(fact: Fact, chosen: Fact[]): number {
     ).length;
     score -= existing.length * 8 + sameMode * 12;
   }
+  if (storyLinkId(fact)) {
+    const duplicatesVerifiedStatement = chosen.some((candidate) =>
+      storyLinkId(candidate) === storyLinkId(fact) &&
+      (
+        fact.kind === "claim" && candidate.kind !== "claim" && fact.suspectIds.every((id) => candidate.suspectIds.includes(id)) ||
+        candidate.kind === "claim" && fact.kind !== "claim" && candidate.suspectIds.every((id) => fact.suspectIds.includes(id))
+      )
+    );
+    if (duplicatesVerifiedStatement) score -= 110;
+  }
+
+  // Location and activity are separate from clue kind. Three differently
+  // shaped clues about the same rose garden and the same misting still feel
+  // like repetition to a player, so compare the actual lived backdrop.
+  if (isNarrativeFact(fact)) {
+    const sameLocations = chosen.filter((candidate) =>
+      isNarrativeFact(candidate) &&
+      candidate.locationIds.some((locationId) => fact.locationIds.includes(locationId))
+    ).length;
+    const sameActivityFacts = fact.activityKey
+      ? chosen.filter((candidate) => candidate.activityKey === fact.activityKey)
+      : [];
+    const disconnectedActivityUses = sameActivityFacts.filter((candidate) =>
+      !storyLinkId(fact) || storyLinkId(candidate) !== storyLinkId(fact)
+    ).length;
+    score -= Math.max(0, sameLocations - 1) * 11;
+    // Repeating an activity is cohesion only when it truly returns to the
+    // same lived thread. An unrelated second "subscription list" scene is
+    // thematic wallpaper, not a callback, and should lose to fresh material.
+    score -= disconnectedActivityUses * 26;
+    score -= Math.max(0, sameActivityFacts.length - 1) * 18;
+    if (fact.itemIds.length > 0) score += 14;
+  }
 
   // Reward a fresh part of the cast instead of repeatedly spending narrative
   // attention on the same one or two people. This is a preference, not a
   // quota: a mechanically necessary repeated-person fact can still win.
   if (isPersonCentered(fact)) {
-    const alreadyFeatured = new Set(
-      chosen.filter(isPersonCentered).flatMap((candidate) => candidate.suspectIds)
-    );
-    const freshPeople = fact.suspectIds.filter((suspectId) => !alreadyFeatured.has(suspectId)).length;
-    score += freshPeople * 7;
-    if (alreadyFeatured.size === 0) score += 8;
+    const appearances = new Map<string, number>();
+    for (const candidate of chosen.filter(isPersonCentered)) {
+      for (const suspectId of candidate.suspectIds) {
+        appearances.set(suspectId, (appearances.get(suspectId) ?? 0) + 1);
+      }
+    }
+    const freshPeople = fact.suspectIds.filter((suspectId) => !appearances.has(suspectId)).length;
+    const returningPeople = fact.suspectIds.filter((suspectId) => {
+      const count = appearances.get(suspectId) ?? 0;
+      return count >= 1 && count <= 2;
+    }).length;
+    const overusedPeople = fact.suspectIds.filter((suspectId) => (appearances.get(suspectId) ?? 0) >= 3).length;
+    score += freshPeople * 4 + returningPeople * 7 - overusedPeople * 9;
+    if (appearances.size === 0) score += 8;
   }
 
   // A single conspicuous departure is an accidental structural finger-point:
@@ -979,6 +1160,186 @@ function compositionVariety(fact: Fact, chosen: Fact[]): number {
   return score;
 }
 
+/**
+ * Broad candidate exploration used only after the cohesion-aware greedy has
+ * failed to find any fair slate. It deliberately knows less about recurring
+ * activities and story links, which gives mechanically useful combinations a
+ * second route into consideration. The completed package is still judged by
+ * `slateCompositionScore`, and every normal fairness check remains identical.
+ */
+function feasibilityCompositionVariety(fact: Fact, chosen: Fact[]): number {
+  const sameKind = chosen.filter((candidate) => candidate.kind === fact.kind).length;
+  let score = 0;
+  if (sameKind > 0) score -= sameKind * (fact.kind === "gathering" ? 22 : isNarrativeFact(fact) ? 5 : 9);
+  if (BOOKKEEPING_KINDS.has(fact.kind)) {
+    const sameAxisBookkeeping = chosen.filter((candidate) =>
+      BOOKKEEPING_KINDS.has(candidate.kind) && candidate.primaryAxis === fact.primaryAxis
+    ).length;
+    score -= sameAxisBookkeeping * 5;
+    if (fact.kind === "item_home") score -= 8;
+  }
+  if (fact.kind === "scene_evidence") {
+    const existing = chosen.filter((candidate) => candidate.kind === "scene_evidence");
+    const sameMode = existing.filter((candidate) =>
+      candidate.sceneEvidenceMode && candidate.sceneEvidenceMode === fact.sceneEvidenceMode
+    ).length;
+    score -= existing.length * 8 + sameMode * 12;
+  }
+  if (isPersonCentered(fact)) {
+    const alreadyFeatured = new Set(
+      chosen.filter(isPersonCentered).flatMap((candidate) => candidate.suspectIds)
+    );
+    const freshPeople = fact.suspectIds.filter((suspectId) => !alreadyFeatured.has(suspectId)).length;
+    score += freshPeople * 7;
+    if (alreadyFeatured.size === 0) score += 8;
+  }
+  if (hasQuestionedAttention(fact)) {
+    const existing = chosen.filter(hasQuestionedAttention);
+    const existingPeople = new Set(existing.flatMap(questionedAttentionSuspectIds));
+    const bringsAnotherPerson = questionedAttentionSuspectIds(fact)
+      .some((suspectId) => !existingPeople.has(suspectId));
+    if (existing.length === 0) score += 14;
+    else if (existing.length === 1 && bringsAnotherPerson) score += 44;
+    else if (!bringsAnotherPerson) score -= existing.length * 8;
+  }
+  return score;
+}
+
+/**
+ * Scores the mystery as a complete reading experience. Every candidate has
+ * already passed the exact deduction windows; this layer therefore compares
+ * coherence, changing scenes, cast use, and pacing without weakening a
+ * single fair-play invariant or assigning clue kinds to fixed positions.
+ */
+export function slateCompositionScore(ordered: Fact[]): number {
+  const noteIndexes = new Set([NOTE1_POSITION - 1, NOTE2_POSITION - 1]);
+  const butlerFacts = ordered.filter((_, index) => !noteIndexes.has(index));
+  const narrative = butlerFacts.filter(isNarrativeFact);
+  let score = narrative.reduce((sum, fact) => sum + storyValue(fact), 0);
+
+  score += narrative.length * 16;
+  score += Math.min(8, new Set(narrative.flatMap((fact) => fact.suspectIds)).size) * 7;
+  score += Math.min(6, narrative.filter(isPersonCentered).length) * 7;
+  score += narrative.filter((fact) => fact.itemIds.length > 0).length * 15;
+
+  const textureShapes = new Set(narrative.flatMap((fact) => {
+    if (fact.kind === "claim" || fact.kind === "witness_account" || fact.kind === "excuse_given") return [fact.kind];
+    if (fact.threadId === "MOTIVE" || fact.threadId === "FOG") return [fact.threadId];
+    return [];
+  }));
+  score += textureShapes.size * 13;
+
+  const episodeGroups = new Map<string, Fact[]>();
+  for (const fact of narrative) {
+    const linkId = storyLinkId(fact);
+    if (!linkId) continue;
+    const group = episodeGroups.get(linkId) ?? [];
+    group.push(fact);
+    episodeGroups.set(linkId, group);
+  }
+  for (const group of episodeGroups.values()) {
+    if (group.length >= 2) score += 26 + Math.min(2, group.length - 2) * 6;
+    if (new Set(group.map((fact) => fact.episodeRole).filter(Boolean)).size >= 2) score += 10;
+  }
+  score += narrative.filter((fact) => fact.sceneEvidenceMode === "scene_progression").length * 24;
+
+  // A cohesive case is not one enormous scene; it is a handful of trails.
+  // Reward each public fact for having at least one meaningful companion
+  // through a person, object, place, hour, thread, or continuing scene. This
+  // is the deterministic "story sorter": isolated atoms lose to evidence
+  // that another clue can set up, complicate, or pay off.
+  for (const fact of butlerFacts) {
+    const strongestLink = Math.max(0, ...butlerFacts
+      .filter((candidate) => candidate.id !== fact.id)
+      .map((candidate) => evidenceConnectionStrength(fact, candidate)));
+    if (strongestLink >= 10) score += 18;
+    else if (strongestLink >= 5) score += 10;
+    else if (strongestLink > 0) score += 3;
+    else score -= 12;
+  }
+
+  for (const claim of narrative.filter((fact) => fact.kind === "claim" && storyLinkId(fact))) {
+    const independentlyVerified = narrative.some((fact) =>
+      fact.id !== claim.id &&
+      fact.kind !== "claim" &&
+      storyLinkId(fact) === storyLinkId(claim) &&
+      claim.suspectIds.every((id) => fact.suspectIds.includes(id))
+    );
+    if (independentlyVerified) score -= 140;
+  }
+
+  // Recurring people make a case feel connected; monopolizing the entire
+  // slate makes the same person look mechanically special. Reward the middle.
+  const personAppearances = new Map<string, number>();
+  for (const fact of narrative.filter(isPersonCentered)) {
+    for (const suspectId of fact.suspectIds) {
+      personAppearances.set(suspectId, (personAppearances.get(suspectId) ?? 0) + 1);
+    }
+  }
+  for (const count of personAppearances.values()) {
+    if (count === 2) score += 8;
+    else if (count === 3) score += 11;
+    else if (count > 3) score -= (count - 3) * 15;
+  }
+
+  // Diminishing returns are based on what the player hears, not internal fact
+  // kind. This directly catches the Rose Garden/misting repetition in
+  // ai-last-11 even though those clues used three different structures.
+  const locationCounts = countKeys(narrative.flatMap((fact) => fact.locationIds));
+  const activityCounts = countKeys(narrative.map((fact) => fact.activityKey).filter((key): key is string => Boolean(key)));
+  const timeCounts = countKeys(butlerFacts.flatMap((fact) => fact.mentions.times));
+  for (const count of locationCounts.values()) score -= Math.max(0, count - 2) * 28;
+  for (const count of activityCounts.values()) score -= Math.max(0, count - 2) * 34;
+  for (const count of timeCounts.values()) score -= Math.max(0, count - 2) * 26;
+
+  const activityGroups = new Map<string, Fact[]>();
+  for (const fact of narrative) {
+    if (!fact.activityKey) continue;
+    const group = activityGroups.get(fact.activityKey) ?? [];
+    group.push(fact);
+    activityGroups.set(fact.activityKey, group);
+  }
+  for (const group of activityGroups.values()) {
+    for (let left = 0; left < group.length; left += 1) {
+      for (let right = left + 1; right < group.length; right += 1) {
+        const leftLink = storyLinkId(group[left]);
+        const rightLink = storyLinkId(group[right]);
+        if (!leftLink || leftLink !== rightLink) score -= 22;
+      }
+    }
+  }
+
+  const openingNarrative = ordered.slice(0, 5).filter(isNarrativeFact);
+  const openingLocations = countKeys(openingNarrative.flatMap((fact) => fact.locationIds));
+  for (const count of openingLocations.values()) score -= Math.max(0, count - 2) * 24;
+
+  const bookkeepingRunPenalty = (facts: Fact[]): number => {
+    let run = 0;
+    let penalty = 0;
+    for (const fact of facts) {
+      if (isNarrativeFact(fact)) {
+        run = 0;
+        continue;
+      }
+      run += 1;
+      if (run >= 2) penalty += (run - 1) * 16;
+    }
+    return penalty;
+  };
+  score -= bookkeepingRunPenalty(butlerFacts);
+  const endingBookkeeping = butlerFacts.slice(-3).filter((fact) => !isNarrativeFact(fact)).length;
+  score -= Math.max(0, endingBookkeeping - 1) * 110;
+  if (endingBookkeeping === 3) score -= 400;
+
+  return score - orderingPenalty(ordered);
+}
+
+function countKeys(values: string[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return counts;
+}
+
 function orderingPenalty(ordered: Fact[]): number {
   let penalty = 0;
   for (let index = 1; index < ordered.length; index += 1) {
@@ -986,8 +1347,9 @@ function orderingPenalty(ordered: Fact[]): number {
     if (ordered[index].kind === ordered[index - 1].kind) penalty += 3;
   }
   for (const fact of ordered) {
-    if (!fact.episodeId) continue;
-    const peers = ordered.filter((candidate) => candidate.id !== fact.id && candidate.episodeId === fact.episodeId);
+    const linkId = storyLinkId(fact);
+    if (!linkId) continue;
+    const peers = ordered.filter((candidate) => candidate.id !== fact.id && storyLinkId(candidate) === linkId);
     if (peers.length > 0) {
       const index = ordered.indexOf(fact);
       const distance = Math.min(...peers.map((peer) => Math.abs(index - ordered.indexOf(peer))));
@@ -995,14 +1357,27 @@ function orderingPenalty(ordered: Fact[]): number {
     }
   }
   for (const noteIndex of [NOTE1_POSITION - 1, NOTE2_POSITION - 1]) {
-    if (isNarrativeFact(ordered[noteIndex])) penalty += 8;
+    const note = ordered[noteIndex];
+    penalty += inspectorNotePenalty(note, noteIndex === NOTE1_POSITION - 1 ? "note1" : "note2");
+    if (note.suspectIds.length === DIMS.suspects.length) penalty += 90;
+    const priorClues = ordered.slice(0, noteIndex).filter((_, index) =>
+      index !== NOTE1_POSITION - 1 && index !== NOTE2_POSITION - 1
+    );
+    const strongestPriorLink = Math.max(0, ...priorClues.map((fact) => evidenceConnectionStrength(note, fact)));
+    if (strongestPriorLink === 0) penalty += 300;
+    else penalty -= Math.min(24, strongestPriorLink * 2);
   }
   const noteIndexes = new Set([NOTE1_POSITION - 1, NOTE2_POSITION - 1]);
   const butlerFacts = ordered.filter((_, index) => !noteIndexes.has(index));
   const bookkeepingCounts = new Map<Fact["kind"], number>();
   const bookkeepingAxes = new Map<Fact["primaryAxis"], number>();
   for (const fact of butlerFacts) {
-    if (fact.itemIds.length > 2 && ["item_intact", "items_secured"].includes(fact.kind)) penalty += 40;
+    // A broad inventory is occasionally required to make a late theft
+    // playable, but reading six card names as Butler testimony is exactly the
+    // flat list-clue failure this engine is trying to avoid. Reserve that
+    // compact bookkeeping for the later Inspector slot; Butler recollections
+    // may still mention one or two objects naturally inside a scene.
+    if (fact.itemIds.length > 2 && ["item_intact", "items_secured"].includes(fact.kind)) penalty += 280;
     if (isNarrativeFact(fact)) continue;
     bookkeepingCounts.set(fact.kind, (bookkeepingCounts.get(fact.kind) ?? 0) + 1);
     bookkeepingAxes.set(fact.primaryAxis, (bookkeepingAxes.get(fact.primaryAxis) ?? 0) + 1);
@@ -1016,6 +1391,61 @@ function orderingPenalty(ordered: Fact[]): number {
     noteFacts[0].primaryAxis === noteFacts[1].primaryAxis &&
     (noteFacts[0].primaryAxis === "item" || noteFacts[0].primaryAxis === "location")
   ) penalty += 5;
+  return penalty;
+}
+
+function evidenceConnectionStrength(left: Fact, right: Fact): number {
+  let strength = 0;
+  const leftLink = storyLinkId(left);
+  if (leftLink && leftLink === storyLinkId(right)) strength += 12;
+  if (left.threadId && right.threadId && left.threadId === right.threadId) strength += 8;
+  strength += Math.min(6, left.suspectIds.filter((id) => right.suspectIds.includes(id)).length * 2);
+  if (left.itemIds.some((id) => right.itemIds.includes(id))) strength += 5;
+  if (left.locationIds.some((id) => right.locationIds.includes(id))) strength += 4;
+  if (left.timeIds.some((id) => right.timeIds.includes(id))) strength += 3;
+  return strength;
+}
+
+function inspectorNotePenalty(fact: Fact, slot: "note1" | "note2"): number {
+  let penalty = 0;
+  // Notes should add one crisp bridge, not swallow a lived scene or recite a
+  // catalogue. Mention-only human evidence is welcome; dense composites and
+  // broad lists remain available to Butler clues where they have room.
+  if (fact.components?.length) penalty += 90;
+  if (fact.sceneThreadKey || fact.episodeId) penalty += 30;
+  if (!fact.noteSuitable) penalty += 8;
+  if (isMentionOnly(fact)) penalty -= 18;
+  if (fact.threadId === "MOTIVE" || fact.threadId === "FOG" || fact.threadId === "LIE") penalty -= 12;
+  // Note 1 is a light bridge after five clues. A mechanically necessary broad
+  // late-day inventory belongs, if anywhere, in Note 2 after seven clues.
+  // This is delivery economics, not a clue-kind quota: short human evidence
+  // and one/two-card observations remain equally eligible in either slot.
+  penalty += Math.max(0, fact.itemIds.length - 2) * (slot === "note1" ? 120 : 8);
+  penalty += Math.max(0, fact.locationIds.length - 1) * 35;
+  penalty += Math.max(0, fact.suspectIds.length - 4) * 16;
+  penalty += Math.max(0, fact.mentions.times.length - 1) * 18;
+  penalty += Math.max(0, fact.writerBrief.trim().split(/\s+/).length - 32) * 2;
+  return penalty;
+}
+
+/** Penalize a note that does a disproportionate share of the joint-space
+ * deduction at once. The curve rises sharply after 35% so a compact bridge
+ * beats a dramatic late inventory whenever either can support the same fair
+ * slate. This compares truthful evidence only and is entirely answer-blind;
+ * it changes composition taste, never the hard checkpoints. */
+function noteEvidenceImpactPenalty(ordered: Fact[], killLists: Map<string, Uint32Array>): number {
+  const grid = new JointGrid();
+  let penalty = 0;
+  ordered.forEach((fact, index) => {
+    const before = grid.aliveCount;
+    const newly = grid.apply(killLists.get(fact.id)!);
+    if (index !== NOTE1_POSITION - 1 && index !== NOTE2_POSITION - 1) return;
+    const fraction = before > 0 ? (before - grid.aliveCount) / before : 0;
+    penalty += Math.max(0, fraction - 0.15) * 700;
+    if (fraction > 0.35) penalty += 160 + (fraction - 0.35) * 1_400;
+    const directCardDeaths = newly.suspects.length + newly.items.length + newly.locations.length + newly.times.length;
+    penalty += directCardDeaths * (index === NOTE1_POSITION - 1 ? 48 : 28);
+  });
   return penalty;
 }
 
@@ -1037,7 +1467,7 @@ function dropLeastConnected(skeleton: Fact[]): Fact[] {
       // A two-fragment episode is the smallest actual story arc. Preserve
       // that relationship when feasibility trims a larger skeleton; the
       // ideal three-piece remainder is the pair plus one human statement.
-      skeleton.filter((candidate) => fact.episodeId && candidate.id !== fact.id && candidate.episodeId === fact.episodeId).length * 40 +
+      skeleton.filter((candidate) => storyLinkId(fact) && candidate.id !== fact.id && storyLinkId(candidate) === storyLinkId(fact)).length * 40 +
       skeleton.filter((candidate) => fact.threadId && candidate.id !== fact.id && candidate.threadId === fact.threadId).length * 2,
   }));
   scored.sort((a, b) => a.score - b.score);
@@ -1071,7 +1501,7 @@ function relatedClues(
 ): { note1: number[]; note2: number[] } {
   const clueReveals = reveals.filter((reveal) => reveal.slot === "clue");
   const overlap = (a: Fact, b: Fact): boolean =>
-    Boolean(a.episodeId && a.episodeId === b.episodeId) ||
+    Boolean(storyLinkId(a) && storyLinkId(a) === storyLinkId(b)) ||
     a.suspectIds.some((id) => b.suspectIds.includes(id)) ||
     a.itemIds.some((id) => b.itemIds.includes(id)) ||
     a.locationIds.some((id) => b.locationIds.includes(id)) ||
@@ -1079,13 +1509,17 @@ function relatedClues(
 
   const forNote = (slot: RevealSlot): number[] => {
     const noteReveal = reveals.find((reveal) => reveal.slot === slot);
-    if (!noteReveal) return [1];
+    if (!noteReveal) return [];
     const noteFact = factById.get(noteReveal.factId)!;
     const related = clueReveals
+      // Inspector notes are revealed after clues 5 and 7. They may connect
+      // evidence the players have already heard, never cite a future clue as
+      // retroactive justification.
+      .filter((reveal) => reveal.position < noteReveal.position)
       .filter((reveal) => overlap(factById.get(reveal.factId)!, noteFact))
       .map((reveal) => reveal.clueNumber!)
       .slice(0, 3);
-    return related.length > 0 ? related : [1];
+    return related;
   };
 
   return { note1: forNote("note1"), note2: forNote("note2") };

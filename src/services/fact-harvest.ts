@@ -14,7 +14,7 @@
  */
 
 import { ITEMS, LOCATIONS, SUSPECTS, TIME_PERIODS } from "../data/game-elements";
-import { beatPhrasesForTime } from "../data/occasion-catalog";
+import { composeScenePackets } from "./scene-packet-composer";
 import { SeededRandom } from "./seeded-random";
 import type { Answer } from "./ai-mystery-schemas";
 import {
@@ -84,6 +84,10 @@ export type Fact = {
   noteSuitable: boolean;
   threadId?: string;
   episodeId?: string;
+  /** Narrative identity shared by technical episodes that continue the same
+   * occasion activity in the same place. World simulation may split those
+   * episodes for movement bookkeeping; the player should hear one story. */
+  sceneThreadKey?: string;
   episodeRole?: "setup" | "continuation" | "excuse" | "witness" | "claim" | "fused";
   /** Optional character undercurrent for the first public fragment from an
    * episode. The engine adds it once, never to every fragment. Episode facts
@@ -91,7 +95,16 @@ export type Fact = {
    * the human preoccupation without repeating the same set dressing. */
   sceneTexture?: string;
   /** Private composition hint used to diversify lived-scene/evidence fusions. */
-  sceneEvidenceMode?: "same_hour_item" | "clearing_coda" | "inspection_coda" | "material_handover";
+  sceneEvidenceMode?:
+    | "same_hour_item"
+    | "clearing_coda"
+    | "inspection_coda"
+    | "material_handover"
+    | "scene_progression";
+  /** Stable occasion activity carried by a lived scene. Unlike prose, this
+   * is safe for the scheduler to compare when deciding whether a slate has
+   * spent too many reveals on the same backdrop. */
+  activityKey?: string;
   /** Exact people whose uncertain movement or suspicious action draws
    * attention in this fact. This is intentionally narrower than suspectIds:
    * in a three-person handoff, only the person who stepped away belongs here.
@@ -107,8 +120,9 @@ export type Fact = {
   continuousSuspectIds?: string[];
   /** Private diagnostics only; never sent to the renderer. */
   witnessVariant?: import("./world-sim").WitnessAccountVariant;
-  /** A composite clue carries the union of two already-truthful facts. Base
-   * facts never contain components, so this remains shallow and acyclic. */
+  /** A composite clue carries the union of already-truthful facts. Packet
+   * composition may nest an older two-part scene/evidence fusion, but source
+   * IDs are flattened and the graph remains acyclic. */
   components?: Fact[];
   componentFactIds?: string[];
 };
@@ -125,30 +139,6 @@ export const DIMS = {
 } as const;
 
 const TIME_ORDER = new Map(TIME_PERIODS.map((t) => [t.id, t.order]));
-
-/**
- * Noun-phrase stand-ins for the ANSWER hour, so the theft hour is described
- * by the day's rhythm instead of being named over and over ("Night" five
- * times told everyone the answer). They slot anywhere a time name does:
- * "during the lull after lunch", "as late as the tail of the evening".
- * Lowercase daypart words are invisible to the card-name verifier, and the
- * fact's license carries no time card, so the renderer cannot sharpen them.
- */
-const HOUR_STANDINS: Record<number, string[]> = {
-  1: ["the grey hour before breakfast", "first light, before the house was up"],
-  2: ["the first meal of the day", "when the household first sat down"],
-  3: ["the stretch between breakfast and lunch", "the middle of the morning"],
-  4: ["the midday meal", "the luncheon hour"],
-  5: ["the lull after lunch", "the early stretch of the afternoon"],
-  6: ["the deep of the afternoon", "the refreshment hour"],
-  7: ["the hour before dinner, as the light failed", "the dressing hour"],
-  8: ["the evening meal", "when the company sat down again"],
-  9: ["the tail of the evening, after dinner", "the stretch before the house went up to bed"],
-  // Midnight can still contain truthful movement when the theft itself falls
-  // there. Never imply the whole house has retired merely because the printed
-  // card is late; use neutral night language that remains true in both worlds.
-  10: ["the final stretch of the night", "the deep of the night"],
-};
 
 /**
  * Returns true when the fact rules out the cell (s, i, l, t).
@@ -256,8 +246,6 @@ export function harvestFacts(world: WorldState): Fact[] {
   // vocabulary cannot alter mention licenses, fact order, or any semantics.
   const textureRng = new SeededRandom(hashLocal(world.seed, world.attempt, 303));
   const textureCycles = new Map<string, number[]>();
-  const answerHourId = world.answer.timeId;
-  const beatCycles = new Map<string, string[]>();
   type TimeReference = { point: string; clause: string; mention: string | null };
   const temporalPoint = (text: string): string => {
     const trimmed = text.trim();
@@ -286,67 +274,19 @@ export function harvestFacts(world: WorldState): Fact[] {
     mention,
   });
   const capitalize = (value: string): string => value.length > 0 ? value[0].toUpperCase() + value.slice(1) : value;
-  const unnamedPhrases = (timeId: string, includeOccasionBeats = true): string[] => {
-    const printedName = requireTime(timeId).name;
-    const patternFor = (name: string): RegExp =>
-      new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+")}\\b`, "i");
-    const ownPattern = patternFor(printedName);
-    const answerPattern = patternFor(requireTime(answerHourId).name);
-    const order = requireTime(timeId).order;
-    const candidates = [
-      ...(includeOccasionBeats ? beatPhrasesForTime(world.occasionSpine, timeId) : []),
-      ...HOUR_STANDINS[order],
-    ]
-      .filter((phrase) => !ownPattern.test(phrase) && !answerPattern.test(phrase));
-    return candidates.length > 0 ? candidates : ["that part of the day's programme"];
-  };
-  const nextVaguePhrase = (timeId: string, includeOccasionBeats = true): string => {
-    const cycleKey = `${timeId}:${includeOccasionBeats ? "beat" : "clock"}`;
-    let cycle = beatCycles.get(cycleKey);
-    if (!cycle || cycle.length === 0) {
-      cycle = phraseRng.shuffle([...unnamedPhrases(timeId, includeOccasionBeats)]);
-      beatCycles.set(cycleKey, cycle);
-    }
-    return cycle.shift()!;
-  };
   /**
-   * How a brief refers to an hour. Every hour keeps its card name EXCEPT the
-   * theft hour, which gets a rhythm-of-the-day stand-in and no time card in
-   * the license — the writer physically cannot name it.
-  */
-  const refName = (timeId: string, includeOccasionBeats = true): TimeReference => {
-    if (timeId !== answerHourId) {
-      // Vague timing must be the HOUSE STYLE, not a fingerprint: if rhythm
-      // phrases only ever marked the theft hour, the phrasing itself would
-      // become the tell. So innocent hours speak through occasion beats or
-      // the day's rhythm too, about forty percent of the time.
-      if (phraseRng.nextBool(0.4)) {
-        return timeReference(nextVaguePhrase(timeId, includeOccasionBeats), null);
-      }
-      const name = requireTime(timeId).name;
-      return timeReference(name, name);
-    }
-    return timeReference(nextVaguePhrase(timeId, includeOccasionBeats), null);
-  };
-  const beatRef = (timeId: string): TimeReference => {
-    return timeReference(nextVaguePhrase(timeId), null);
+   * Every ordinary timed fact names the exact printed card time represented
+   * by its solver semantics. The former answer-hour stand-ins made a clue
+   * sound broad while code applied it to one hidden slot. A vague occasion
+   * alias may return only as an explicit paired cipher whose key is another
+   * dealt clue; no unkeyed alias is licensed here.
+   */
+  const refName = (timeId: string, _includeOccasionBeats = true): TimeReference => {
+    const name = requireTime(timeId).name;
+    return timeReference(name, name);
   };
   const spanPhrase = (timeIds: string[], firstRef: TimeReference, lastRef: TimeReference): string => {
-    const sharedBeat = world.occasionSpine.beats.find((beat) =>
-      timeIds.every((timeId) => beat.timeIds.includes(timeId))
-    );
-    if (sharedBeat) {
-      const firstIndex = sharedBeat.timeIds.indexOf(timeIds[0]);
-      const lastIndex = sharedBeat.timeIds.indexOf(timeIds[timeIds.length - 1]);
-      const coversWholeBeat = firstIndex === 0 && lastIndex === sharedBeat.timeIds.length - 1;
-      if (coversWholeBeat) return `throughout ${sharedBeat.name}`;
-      if (firstIndex === 0 && lastIndex > firstIndex) {
-        return `from the opening through the height of ${sharedBeat.name}`;
-      }
-      if (lastIndex === sharedBeat.timeIds.length - 1 && firstIndex < lastIndex) {
-        return `from the height of ${sharedBeat.name} through its close`;
-      }
-    }
+    if (timeIds.length === 1) return firstRef.clause;
     return `from ${firstRef.point} through ${lastRef.point}`;
   };
   const phraseCycles = new Map<string, number[]>();
@@ -373,7 +313,7 @@ export function harvestFacts(world: WorldState): Fact[] {
     ? { subject: "she", object: "her", possessive: "her" }
     : { subject: "he", object: "him", possessive: "his" };
   const texture = (
-    field: "gatheringDetails" | "inspectionContexts" | "observationContexts",
+    field: "gatheringDetails",
     _salt: number
   ): string | null => {
     const values = world.occasionTexture?.[field] ?? [];
@@ -396,10 +336,25 @@ export function harvestFacts(world: WorldState): Fact[] {
   // prefixing a gerund to an item or room sentence creates dangling modifiers
   // ("While counting ribbons, the Pocket Watch was kept..."). The renderer
   // can now fuse agent + observation naturally without changing either truth.
-  const withThemedContext = (detail: string | null, sentence: string): string =>
-    detail
-      ? `Occasion context to weave into this recollection: Ashe was ${detail}. Core fact: ${sentence}`
-      : sentence;
+  // Pure room/item bookkeeping should be clean evidence, not a forced themed
+  // parenthetical. Occasion activity belongs to lived scenes and linked
+  // episodes; bolting a cosmetic chore onto every check produced dense clues
+  // whose decorations did not connect to anything else.
+  const withThemedContext = (_detail: string | null, sentence: string): string => sentence;
+  const episodeThreadKeyById = buildEpisodeThreadKeys(world);
+  const sceneThreadKeyFor = (
+    locationId: string,
+    activity: string,
+    episodeId?: string,
+    timeIds: string[] = []
+  ): string => {
+    const known = episodeId ? episodeThreadKeyById.get(episodeId) : undefined;
+    if (known) return known;
+    const firstOrder = timeIds.length > 0
+      ? Math.min(...timeIds.map((timeId) => requireTime(timeId).order))
+      : 0;
+    return `${locationId}::${activity.trim().toLowerCase()}::${episodeId ?? firstOrder}`;
+  };
   const episodeFor = (locationId: string, timeIds: string[], suspectIds: string[]): string | undefined =>
     world.episodes.find((episode) =>
       episode.locationId === locationId &&
@@ -657,6 +612,8 @@ export function harvestFacts(world: WorldState): Fact[] {
       threadId: isLieContradiction ? "LIE" : resumedTransition ? "CONTINUITY_RETURN" : undefined,
       episodeId,
       episodeRole: episodeId ? "setup" : undefined,
+      activityKey: group.activity,
+      sceneThreadKey: sceneThreadKeyFor(group.locationId, group.activity, episodeId, group.timeIds),
       sceneTexture: sceneTextureFor(episodeId, group.members),
     });
   }
@@ -742,6 +699,8 @@ export function harvestFacts(world: WorldState): Fact[] {
       // one N1-style scene. It must never be dealt beside smaller fragments
       // from the same episode, or the later clues merely repeat it.
       episodeRole: episodeId ? "fused" : undefined,
+      activityKey: first.activity,
+      sceneThreadKey: sceneThreadKeyFor(first.locationId, first.activity, episodeId, allTimes),
       sceneTexture: sceneTextureFor(episodeId, allSuspects),
       questionedSuspectIds: firstOnly.length > 0 ? [...firstOnly] : undefined,
       questionedMovementPairs: firstOnly.length > 0
@@ -829,7 +788,7 @@ export function harvestFacts(world: WorldState): Fact[] {
       timeIds: [],
       mentions: { suspects: [], items: [item.nameUS], locations: [names.location(state.homeLocationId)], times: [] },
       writerBrief: withThemedContext(
-        texture("observationContexts", 450 + Number(item.id.slice(1))),
+        null,
         state.displayedForOccasion
           ? `For the occasion, the ${item.nameUS} had been set out in the ${names.location(state.homeLocationId)} where everyone could admire it.`
           : `The ${item.nameUS} was kept in the ${names.location(state.homeLocationId)}, as it always is.`
@@ -871,7 +830,7 @@ export function harvestFacts(world: WorldState): Fact[] {
           times: sightingRef.mention ? [sightingRef.mention] : [],
         },
         writerBrief: withThemedContext(
-          texture("observationContexts", 500 + Number(item.id.slice(1))),
+          null,
           isAnswerAnchor && bundledIds.length > 1
             ? `As late as ${sightingRef.point}, the ${listNames(bundledNames)} were all still where they belonged — ${sighting.witness === "staff" ? "Mrs. White is certain of it from her rounds" : "the display check plainly recorded each one"}.`
             : `As late as ${sightingRef.point}, the ${item.nameUS} was still sitting in its place in the ${names.location(state.homeLocationId)} — ${sighting.witness === "staff" ? "Mrs. White saw it during her rounds" : "it was plainly seen there"}.`
@@ -990,7 +949,7 @@ export function harvestFacts(world: WorldState): Fact[] {
       timeIds: [],
       mentions: { suspects: [], items: [], locations: [location.name], times: [] },
       writerBrief: withThemedContext(
-        texture("inspectionContexts", 600 + Number(location.id.slice(1))),
+        null,
         pickPhrase("room-single", [
           `The ${location.name} was gone over carefully afterward: nothing out of place, nothing missing, nothing so much as nudged.`,
           `Inspector Brown's later pass through the ${location.name} found the ${placeNoun} exactly as arranged, with nothing disturbed or gone.`,
@@ -1014,7 +973,7 @@ export function harvestFacts(world: WorldState): Fact[] {
       timeIds: [],
       mentions: { suspects: [], items: [], locations: bundle.map((location) => location.name), times: [] },
       writerBrief: withThemedContext(
-        texture("inspectionContexts", 650 + Number(bundle[0].id.slice(1))),
+        null,
         pickPhrase("room-bundle", [
           `The ${listNames(bundle.map((location) => location.name))} were each gone over carefully afterward: nothing out of place in any of them, and nothing missing.`,
           `Inspector Brown's inspection of the ${listNames(bundle.map((location) => location.name))} found everything accounted for, with nothing amiss in either place.`,
@@ -1066,7 +1025,7 @@ export function harvestFacts(world: WorldState): Fact[] {
         times: roundRef.mention ? [roundRef.mention] : [],
       },
       writerBrief: withThemedContext(
-        texture("observationContexts", 700 + roundTime.order),
+        null,
         pickPhrase("item-sweep", [
           singularBundle
             ? `${capitalize(roundRef.clause)}, the ${bundleNames} was still in its proper place — present and accounted for at that hour.`
@@ -1102,7 +1061,7 @@ export function harvestFacts(world: WorldState): Fact[] {
           times: repeatRef.mention ? [repeatRef.mention] : [],
         },
         writerBrief: withThemedContext(
-          texture("observationContexts", 750 + roundTime.order),
+          null,
           pickPhrase("night-repeat", [
             singularBundle
               ? `${capitalize(repeatRef.clause)}, the last look round found the ${bundleNames} exactly where it belonged, accounted for before the house went quiet.`
@@ -1133,7 +1092,7 @@ export function harvestFacts(world: WorldState): Fact[] {
       cutoffOrder: requireTime(world.discovery.timeId).order,
       mentions: { suspects: [], items: [], locations: [], times: discoveryRef.mention ? [discoveryRef.mention] : [] },
       writerBrief: withThemedContext(
-        texture("inspectionContexts", 850 + requireTime(world.discovery.timeId).order),
+        null,
         `${capitalize(discoveryRef.clause)}, ${world.discovery.noticedBy} first noticed something was missing — so whatever happened had already happened by then.`
       ),
       noteSuitable: true,
@@ -1166,14 +1125,14 @@ export function harvestFacts(world: WorldState): Fact[] {
     const threadTimeRef = thread.timeId ? refName(thread.timeId) : null;
     const mentionTimes = threadTimeRef?.mention ? [threadTimeRef.mention] : [];
     const where = thread.locationId ? ` in the ${names.location(thread.locationId)}` : "";
-    const when = threadTimeRef ? ` around ${threadTimeRef.point}` : "";
+    const when = threadTimeRef ? ` at ${threadTimeRef.point}` : "";
     let brief: string;
     if (thread.kind === "foggy_memory") {
-      const foggyWhen = threadTimeRef?.point ?? "some point in the day";
+      const foggyWhen = threadTimeRef?.point ?? "an uncertain point in the day";
       const pronouns = pronounsFor(thread.suspectIds[0]);
       brief = pickPhrase("foggy", [
-        `${mentionSuspects[0]} thinks ${pronouns.subject} noticed ${thread.cause} somewhere around ${foggyWhen}, but couldn't swear to it.`,
-        `${mentionSuspects[0]} keeps coming back to something half-remembered: ${thread.cause}, around ${foggyWhen}, perhaps.`,
+        `At ${foggyWhen}, ${mentionSuspects[0]} thinks ${pronouns.subject} noticed ${thread.cause}, but couldn't swear to what ${pronouns.subject} saw.`,
+        `${mentionSuspects[0]} fixes the time at ${foggyWhen}, yet remembers the observation itself only imperfectly: ${thread.cause}.`,
       ]);
     } else if (thread.kind === "private_exchange") {
       brief = pickPhrase("private-exchange", [
@@ -1272,7 +1231,10 @@ export function harvestFacts(world: WorldState): Fact[] {
         suspectIds: [statement.suspectId],
         itemIds: [],
         locationIds: [statement.locationId],
-        timeIds: [],
+        // Statements remain mention-only, but the exact printed hour is
+        // retained as public metadata so prose and diagnostics can never
+        // imply a broader interval than the claim actually concerns.
+        timeIds: [statement.timeId],
         mentions: {
           suspects: [who],
           items: [],
@@ -1284,6 +1246,10 @@ export function harvestFacts(world: WorldState): Fact[] {
         threadId: statement.lie ? "LIE" : undefined,
         episodeId: claimedSceneId,
         episodeRole: claimedSceneId ? "claim" : undefined,
+        activityKey: claimedSceneId ? claimedActivity : undefined,
+        sceneThreadKey: claimedSceneId
+          ? sceneThreadKeyFor(statement.locationId, claimedActivity, claimedSceneId, [statement.timeId])
+          : undefined,
       });
     }
   }
@@ -1326,12 +1292,14 @@ export function harvestFacts(world: WorldState): Fact[] {
       noteSuitable: false,
       episodeId: episode.id,
       episodeRole: "continuation",
+      activityKey: episode.activity,
+      sceneThreadKey: sceneThreadKeyFor(episode.locationId, episode.activity, episode.id, episode.timeIds),
       sceneTexture: sceneTextureFor(episode.id, episode.continuousParticipantIds),
     });
 
     if (episode.stepAway && episode.stepAway.absentFromTimeId !== world.answer.timeId) {
       const step = episode.stepAway;
-      const stepRef = beatRef(step.absentFromTimeId);
+      const stepRef = refName(step.absentFromTimeId);
       const who = names.suspect(step.suspectId);
       facts.push({
         id: nextId(),
@@ -1345,12 +1313,14 @@ export function harvestFacts(world: WorldState): Fact[] {
           suspects: [who],
           items: [],
           locations: [roomName],
-          times: [],
+          times: stepRef.mention ? [stepRef.mention] : [],
         },
         writerBrief: `${capitalize(stepRef.clause)}, while ${episode.activity} continued around ${episode.prop} in the ${roomName}, ${who} stepped out after saying, “${step.excuse}.”`,
         noteSuitable: false,
         episodeId: episode.id,
         episodeRole: "excuse",
+        activityKey: episode.activity,
+        sceneThreadKey: sceneThreadKeyFor(episode.locationId, episode.activity, episode.id, episode.timeIds),
         sceneTexture: sceneTextureFor(episode.id, [step.suspectId]),
         questionedSuspectIds: [step.suspectId],
         questionedMovementPairs: [{ suspectId: step.suspectId, timeId: step.absentFromTimeId }],
@@ -1363,7 +1333,7 @@ export function harvestFacts(world: WorldState): Fact[] {
     if (!episode) continue;
     const witness = names.suspect(account.witnessId);
     const roomName = names.location(episode.locationId);
-    const accountRef = beatRef(account.timeId);
+    const accountRef = refName(account.timeId);
     facts.push({
       id: nextId(),
       kind: "witness_account",
@@ -1372,7 +1342,7 @@ export function harvestFacts(world: WorldState): Fact[] {
       itemIds: [],
       locationIds: [episode.locationId],
       timeIds: [account.timeId],
-      mentions: { suspects: [witness], items: [], locations: [roomName], times: [] },
+      mentions: { suspects: [witness], items: [], locations: [roomName], times: accountRef.mention ? [accountRef.mention] : [] },
       writerBrief: pickPhrase("witness-account", [
         `${capitalize(accountRef.clause)}, ${witness} says an unidentified guest broke away from ${episode.activity} in the ${roomName}, offering “${account.excuse}” by way of explanation. ${capitalize(account.anonymityDevice)} kept the person's identity from being clear.`,
         `${witness}'s account places an unnamed figure slipping away from ${episode.activity} in the ${roomName} ${accountRef.clause} with the words, “${account.excuse}.” In the confusion of ${account.anonymityDevice}, the witness could not say who it was.`,
@@ -1381,6 +1351,8 @@ export function harvestFacts(world: WorldState): Fact[] {
       noteSuitable: false,
       episodeId: account.episodeId,
       episodeRole: "witness",
+      activityKey: episode.activity,
+      sceneThreadKey: sceneThreadKeyFor(episode.locationId, episode.activity, episode.id, episode.timeIds),
       witnessVariant: account.variant,
       sceneTexture: sceneTextureFor(account.episodeId, [account.witnessId]),
     });
@@ -1421,6 +1393,11 @@ export function harvestFacts(world: WorldState): Fact[] {
     ["group_presence", "scene_continuation", "solo_presence"].includes(fact.kind) &&
     Boolean(fact.episodeId) &&
     fact.locationIds.length === 1 &&
+    // A continuing scene plus one compatible physical observation is the
+    // engine's key evidence economy: several related truths become one
+    // chronological trail instead of unrelated atoms. Density is controlled
+    // at rendering (concise clauses, no cosmetic chore, no extra subplot),
+    // not by deleting this truthful and often necessary clue shape.
     fact.suspectIds.length <= 5
   );
   const sceneSources = [...new Set(candidateSceneSources.map((fact) => fact.episodeId!))]
@@ -1463,11 +1440,13 @@ export function harvestFacts(world: WorldState): Fact[] {
       locationIds: [...new Set([...scene.locationIds, ...evidence.locationIds])],
       timeIds: [...new Set([...scene.timeIds, ...evidence.timeIds])],
       mentions: mergeLicense(scene.mentions, evidence.mentions),
-      writerBrief: `Render these as ONE connected lived recollection, with the social action in the foreground and the physical observation arising naturally from it. Scene: ${scene.writerBrief} ${relationship}: ${evidenceRendering}`,
+      writerBrief: `Tell this as one concise chronological recollection. ${scene.writerBrief} ${relationship}: ${evidenceRendering}`,
       noteSuitable: false,
       threadId: scene.threadId,
       episodeId: scene.episodeId,
       episodeRole: scene.episodeRole,
+      activityKey: scene.activityKey,
+      sceneThreadKey: scene.sceneThreadKey,
       // A fused changing-group scene already carries setup, departure, and
       // continuation. Adding a private subplot on top would make the brief
       // four facts wide and force bloated prose; simpler scenes receive it.
@@ -1486,17 +1465,17 @@ export function harvestFacts(world: WorldState): Fact[] {
   const roomModes = [
     {
       mode: "clearing_coda" as const,
-      relationship: "As the activity ended, Ashe's ordinary clearing-up made the setting's condition a natural coda",
+      relationship: "At the close of the activity",
       evidence: (room: string) => `While removing the occasion materials, Ashe found the ${room} exactly as arranged, with nothing disturbed or missing.`,
     },
     {
       mode: "inspection_coda" as const,
-      relationship: "After the company moved on, Inspector Brown's pass through the same place quietly completed the recollection",
+      relationship: "After the company moved on",
       evidence: (room: string) => `Inspector Brown's check found the ${room} untouched, with every furnishing and display still where it belonged.`,
     },
     {
       mode: "material_handover" as const,
-      relationship: "The counting and putting-away of that activity's own materials supplied the physical observation inside the scene",
+      relationship: "While the activity's materials were put away",
       evidence: (room: string) => `Ashe's count at the close showed the ${room} undisturbed and nothing there missing.`,
     },
   ];
@@ -1516,7 +1495,7 @@ export function harvestFacts(world: WorldState): Fact[] {
       addComposite(
         scene,
         itemSighting,
-        "Let the valuable be noticed inside that same action and hour — as part of the lived scene, not as a second inventory report",
+        "During that same action and hour, include this brief physical observation",
         "same_hour_item"
       );
     } else if (roomCheck) {
@@ -1532,11 +1511,58 @@ export function harvestFacts(world: WorldState): Fact[] {
     }
   });
 
+  // A scene packet is a richer candidate, not an extra truth. It combines a
+  // setup with its later continuation so the scheduler can spend one Butler
+  // slot on an evolving social moment instead of selecting two repetitive
+  // location atoms. The original source facts stay available and compete on
+  // equal terms; source IDs prevent both versions being dealt together.
+  facts.push(...composeScenePackets(facts));
+
   assertFactsSpareAnswer(facts, world.answer);
   return facts;
 }
 
 const TIME_ORDER_LOOKUP = new Map(TIME_PERIODS.map((t) => [t.id, t.order]));
+
+function buildEpisodeThreadKeys(world: WorldState): Map<string, string> {
+  const episodes = [...world.episodes].sort((left, right) => left.id.localeCompare(right.id));
+  const unassigned = new Set(episodes.map((episode) => episode.id));
+  const keys = new Map<string, string>();
+  const touches = (left: (typeof episodes)[number], right: (typeof episodes)[number]): boolean => {
+    if (left.locationId !== right.locationId || left.activity !== right.activity) return false;
+    const sharedPeople = left.participantIds.filter((id) => right.participantIds.includes(id)).length;
+    if (sharedPeople < 2) return false;
+    const leftOrders = left.timeIds.map((id) => requireTime(id).order);
+    const rightOrders = right.timeIds.map((id) => requireTime(id).order);
+    const leftStart = Math.min(...leftOrders);
+    const leftEnd = Math.max(...leftOrders);
+    const rightStart = Math.min(...rightOrders);
+    const rightEnd = Math.max(...rightOrders);
+    // A single intervening beat (often a whole-house gathering) pauses a
+    // scene without ending its story. If the same activity resumes in the
+    // same place with at least two of the same people, link the fragments so
+    // later testimony can call back to it. This is narrative identity only;
+    // each fact keeps its exact, non-continuous time semantics.
+    return leftStart <= rightEnd + 2 && rightStart <= leftEnd + 2;
+  };
+
+  for (const start of episodes) {
+    if (!unassigned.has(start.id)) continue;
+    const component = [start];
+    unassigned.delete(start.id);
+    for (let index = 0; index < component.length; index += 1) {
+      const current = component[index];
+      for (const candidate of episodes) {
+        if (!unassigned.has(candidate.id) || !touches(current, candidate)) continue;
+        unassigned.delete(candidate.id);
+        component.push(candidate);
+      }
+    }
+    const key = `SCENE:${component.map((episode) => episode.id).sort().join("+")}`;
+    for (const episode of component) keys.set(episode.id, key);
+  }
+  return keys;
+}
 
 function isConsecutive(previousTimeId: string, nextTimeId: string): boolean {
   return (TIME_ORDER_LOOKUP.get(nextTimeId) ?? 0) - (TIME_ORDER_LOOKUP.get(previousTimeId) ?? 0) === 1;

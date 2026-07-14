@@ -21,6 +21,14 @@ const answerNames = {
   time: requireTime(setup.solution.timeId).name,
 };
 
+// Most orchestration tests do not exercise portfolio ranking. Keeping them on
+// one valid world makes the suite fast while production retains its five-day
+// comparison and the dedicated portfolio test below covers that path.
+const FAST_WORLD_SEARCH = {
+  worldPortfolioTarget: 1,
+  worldPortfolioWindow: 0,
+} as const;
+
 type ProviderParams = Parameters<typeof callStructured>[0];
 
 /**
@@ -50,8 +58,6 @@ function buildMockProvider(overrides?: {
         mysterySignature: "memorial subscription | old debts | garden weather",
         occasionTexture: {
           gatheringDetails: ["reading out the newest pledges"],
-          inspectionContexts: ["collecting discarded subscription forms"],
-          observationContexts: ["putting the pledge cards back in order"],
         },
       };
     } else if (params.toolName === "submit_rendered_mystery") {
@@ -147,6 +153,7 @@ describe("world-first AI mystery engine V3", () => {
     const result = await generateMysteryV2("test-key", {
       setup,
       provider,
+      ...FAST_WORLD_SEARCH,
       onProgress: (event) => { progress.push(event.stage); },
     });
     expect(calls).toHaveLength(3);
@@ -157,7 +164,9 @@ describe("world-first AI mystery engine V3", () => {
     ]);
     expect(result.butlerClues).toHaveLength(10);
     expect(result.inspectorNotes).toHaveLength(2);
-    expect(result.inspectorNotes[0].relatedClues.length).toBeGreaterThan(0);
+    expect(result.inspectorNotes[0].relatedClues).toEqual(
+      getLastMysteryEngineDebug()!.schedule!.noteRelatedClues.note1
+    );
     expect(result.mysterySignature).toContain("memorial subscription");
     expect(result.cluePatternSignature).toContain("openers:");
     expect(result.closing).toContain(answerNames.suspect);
@@ -175,6 +184,7 @@ describe("world-first AI mystery engine V3", () => {
     await generateMysteryV2(runtime, {
       setup,
       provider,
+      ...FAST_WORLD_SEARCH,
       recentCluePatternSignatures: ["pattern-one", "pattern-two"],
     });
 
@@ -191,7 +201,7 @@ describe("world-first AI mystery engine V3", () => {
 
   it("keeps the dossier and render prompts answer-blind", async () => {
     const { provider } = buildMockProvider();
-    await generateMysteryV2("test-key", { setup, provider });
+    await generateMysteryV2("test-key", { setup, provider, ...FAST_WORLD_SEARCH });
     const debug = getLastMysteryEngineDebug()!;
 
     for (const stage of [debug.dossier!, debug.render!]) {
@@ -206,11 +216,15 @@ describe("world-first AI mystery engine V3", () => {
     const closingText = debug.closing!.prompt;
     expect(closingText).toContain(answerNames.suspect);
     expect(closingText).toContain(answerNames.item);
+    expect(closingText).toContain("Evidence the detectives actually heard");
+    expect(closingText).toContain("Butler testimony");
+    expect(closingText).not.toContain("Possibilities still standing:");
+    expect(closingText).not.toContain("Final candidate counts:");
   });
 
   it("builds factual clue briefs from the authored spine before the dossier call", async () => {
     const { provider, calls } = buildMockProvider();
-    await generateMysteryV2("test-key", { setup, provider });
+    await generateMysteryV2("test-key", { setup, provider, ...FAST_WORLD_SEARCH });
     const debug = getLastMysteryEngineDebug()!;
 
     expect(calls.map((call) => call.toolName)).toEqual([
@@ -218,7 +232,7 @@ describe("world-first AI mystery engine V3", () => {
       "submit_rendered_mystery",
       "submit_case_closing",
     ]);
-    expect(debug.world!.occasionTexture?.inspectionContexts).toContain("collecting discarded subscription forms");
+    expect(debug.world!.occasionTexture?.gatheringDetails).toContain("reading out the newest pledges");
     const spinePhrases = [
       debug.setup.occasionSpine.mainEvent,
       ...debug.setup.occasionSpine.groupActivities,
@@ -238,6 +252,10 @@ describe("world-first AI mystery engine V3", () => {
     expect(trajectory).toHaveLength(12);
     expect(debug.schedule!.worldAttempts).toBeGreaterThanOrEqual(1);
     expect(debug.schedule!.worldAttempts).toBeLessThanOrEqual(240);
+    expect(debug.worldPortfolio!.length).toBeGreaterThanOrEqual(1);
+    expect(debug.worldPortfolio!.length).toBeLessThanOrEqual(5);
+    expect(debug.schedule!.softScore).toBe(Math.max(...debug.worldPortfolio!.map((candidate) => candidate.score)));
+    expect(debug.schedule!.selectedWorldAttempt).toBe(debug.world!.attempt);
     expect(debug.schedule!.skeletonFactIds.length).toBeGreaterThanOrEqual(3);
     expect(debug.schedule!.structuralPatternSignature).toContain(debug.schedule!.storyRecipe);
     let previous = 12_100;
@@ -246,18 +264,18 @@ describe("world-first AI mystery engine V3", () => {
       expect(point.remainingSolutions).toBeGreaterThan(1);
       previous = point.remainingSolutions;
     }
-  });
+  }, 15_000);
 
   it("preserves continuing-scene context without duplicating a fused scene", async () => {
     const { provider } = buildMockProvider();
-    await generateMysteryV2("test-key", { setup, provider });
+    await generateMysteryV2("test-key", { setup, provider, ...FAST_WORLD_SEARCH });
     const debug = getLastMysteryEngineDebug()!;
     const continuingSeeds = debug.storySeeds!.filter((seed) => seed.continuesClueNumber);
     for (const seed of continuingSeeds) {
       expect(seed.continuesClueNumber).toBeLessThan(seed.clueNumber!);
       expect(debug.render!.prompt).toContain(seed.episodeRole === "claim"
         ? `This attributed statement refers back to the lived scene in Testimony ${seed.continuesClueNumber}`
-        : `This continues the lived scene in Testimony ${seed.continuesClueNumber}`
+        : `This returns to the lived story thread first heard in Testimony ${seed.continuesClueNumber}`
       );
     }
     if (continuingSeeds.length === 0) {
@@ -270,7 +288,7 @@ describe("world-first AI mystery engine V3", () => {
 
   it("repairs a single clue that breaks card-name discipline", async () => {
     const { provider, calls } = buildMockProvider({ breakClueNumber: 2 });
-    const result = await generateMysteryV2("test-key", { setup, provider });
+    const result = await generateMysteryV2("test-key", { setup, provider, ...FAST_WORLD_SEARCH });
 
     const repairCalls = calls.filter((call) => call.toolName === "submit_repaired_text");
     expect(repairCalls.length).toBeGreaterThanOrEqual(1);
@@ -283,7 +301,7 @@ describe("world-first AI mystery engine V3", () => {
 
   it("records style advisories without repairing or rejecting a valid mystery", async () => {
     const { provider, calls } = buildMockProvider({ styleWarningsOnly: true });
-    const result = await generateMysteryV2("test-key", { setup, provider });
+    const result = await generateMysteryV2("test-key", { setup, provider, ...FAST_WORLD_SEARCH });
 
     expect(result.butlerClues).toHaveLength(10);
     expect(calls.filter((call) => call.toolName === "submit_repaired_text")).toHaveLength(0);
@@ -296,7 +314,7 @@ describe("world-first AI mystery engine V3", () => {
 
   it("retries the closing when it fails to name the full solution", async () => {
     const { provider, calls } = buildMockProvider({ breakClosingOnce: true });
-    const result = await generateMysteryV2("test-key", { setup, provider });
+    const result = await generateMysteryV2("test-key", { setup, provider, ...FAST_WORLD_SEARCH });
 
     const closingCalls = calls.filter((call) => call.toolName === "submit_case_closing");
     expect(closingCalls.length).toBe(2);
@@ -305,11 +323,11 @@ describe("world-first AI mystery engine V3", () => {
 
   it("is deterministic: same seed, same schedule and story seeds", async () => {
     const first = buildMockProvider();
-    await generateMysteryV2("test-key", { setup, provider: first.provider });
+    await generateMysteryV2("test-key", { setup, provider: first.provider, ...FAST_WORLD_SEARCH });
     const firstSeeds = getLastMysteryEngineDebug()!.storySeeds!.map((seed) => seed.brief);
 
     const second = buildMockProvider();
-    await generateMysteryV2("test-key", { setup, provider: second.provider });
+    await generateMysteryV2("test-key", { setup, provider: second.provider, ...FAST_WORLD_SEARCH });
     const secondSeeds = getLastMysteryEngineDebug()!.storySeeds!.map((seed) => seed.brief);
 
     expect(secondSeeds).toEqual(firstSeeds);

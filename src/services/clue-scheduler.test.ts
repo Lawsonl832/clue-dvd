@@ -141,7 +141,7 @@ describe("clue scheduler fair-play guarantees (seed sweep)", () => {
   });
 
   it("emits 12 reveals with notes at positions 6 and 9 and clues numbered 1-10", () => {
-    for (const { schedule } of results) {
+    for (const { schedule, factIds } of results) {
       expect(schedule.reveals).toHaveLength(12);
       const note1 = schedule.reveals.find((reveal) => reveal.slot === "note1")!;
       const note2 = schedule.reveals.find((reveal) => reveal.slot === "note2")!;
@@ -151,6 +151,34 @@ describe("clue scheduler fair-play guarantees (seed sweep)", () => {
         .filter((reveal) => reveal.slot === "clue")
         .map((reveal) => reveal.clueNumber);
       expect(clueNumbers).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+
+      const overlaps = (left: ReturnType<typeof harvestFacts>[number], right: ReturnType<typeof harvestFacts>[number]): boolean =>
+        Boolean((left.sceneThreadKey ?? left.episodeId) && (left.sceneThreadKey ?? left.episodeId) === (right.sceneThreadKey ?? right.episodeId)) ||
+        left.suspectIds.some((id) => right.suspectIds.includes(id)) ||
+        left.itemIds.some((id) => right.itemIds.includes(id)) ||
+        left.locationIds.some((id) => right.locationIds.includes(id)) ||
+        left.timeIds.some((id) => right.timeIds.includes(id));
+      for (const [slot, latestClue] of [["note1", 5], ["note2", 7]] as const) {
+        const noteReveal = schedule.reveals.find((reveal) => reveal.slot === slot)!;
+        const noteFact = factIds.get(noteReveal.factId)!;
+        for (const clueNumber of schedule.noteRelatedClues[slot]) {
+          expect(clueNumber).toBeLessThanOrEqual(latestClue);
+          const clueReveal = schedule.reveals.find((reveal) => reveal.clueNumber === clueNumber)!;
+          expect(clueReveal.position).toBeLessThan(noteReveal.position);
+          expect(overlaps(noteFact, factIds.get(clueReveal.factId)!)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("keeps Inspector notes directional rather than deduction-dominating", () => {
+    for (const { schedule } of results) {
+      for (const [trajectoryIndex, limit] of [[5, 0.35], [8, 0.4]] as const) {
+        const before = schedule.trajectory[trajectoryIndex - 1].remainingSolutions;
+        const after = schedule.trajectory[trajectoryIndex].remainingSolutions;
+        const marginalImpact = before > 0 ? (before - after) / before : 0;
+        expect(marginalImpact).toBeLessThanOrEqual(limit);
+      }
     }
   });
 
@@ -245,7 +273,7 @@ describe("clue scheduler fair-play guarantees (seed sweep)", () => {
       }
       if ([...episodeGroups.values()].some((group) => group.length >= 2)) linkedEpisodeGames += 1;
       for (const group of episodeGroups.values()) {
-        expect(group.length).toBeLessThanOrEqual(2);
+        expect(group.length).toBeLessThanOrEqual(3);
         if (group.some((fact) => fact.episodeRole === "fused") && group.length > 1) {
           expect(group.filter((fact) => fact.episodeRole !== "fused").every((fact) => fact.kind === "claim")).toBe(true);
         }
@@ -427,7 +455,8 @@ describe("world simulation invariants (seed sweep)", () => {
         const fact = witnessFacts[accountIndex];
         expect(fact.witnessVariant).toBe(account.variant);
         expect(fact.episodeId).toBe(account.episodeId);
-        expect(fact.mentions.times).toEqual([]);
+        expect(fact.mentions.times).toEqual([requireTime(account.timeId).name]);
+        expect(fact.writerBrief).toContain(requireTime(account.timeId).name);
         if (account.actualDeparterId) {
           expect(fact.writerBrief).not.toContain(requireSuspect(account.actualDeparterId).displayName);
         }
@@ -538,8 +567,6 @@ describe("world simulation invariants (seed sweep)", () => {
         "comparing notes on the afternoon's closest contests",
         ...Array.from({ length: Math.max(0, beatCount - 1) }, () => "comparing the newly issued instructions"),
       ],
-      inspectionContexts: ["collecting abandoned scorecards"],
-      observationContexts: ["putting the match board in order"],
     });
 
     expect(world.occasionTexture!.gatheringDetails).toHaveLength(beatCount);
@@ -557,16 +584,11 @@ describe("world simulation invariants (seed sweep)", () => {
     const world = simulateWorld({ seed: 91, attempt: 1, answer, occasionFamily: "reunion of old acquaintances" });
     applyOccasionTexture(world, {
       gatheringDetails: [],
-      inspectionContexts: [],
-      observationContexts: [],
     });
 
     expect(world.occasionTexture!.gatheringDetails).toEqual(
       world.occasionSpine.beats.map((beat) => beat.gatheringLabel)
     );
-    expect(world.occasionTexture!.inspectionContexts.join(" ")).toContain(world.occasionSpine.setDressing[0]);
-    expect(world.occasionTexture!.observationContexts.join(" ")).not.toMatch(/programmes|occasion's papers/i);
-
     const facts = harvestFacts(world);
     expect(facts.every((fact) => !/several guests (?:remember )?admir/i.test(fact.writerBrief))).toBe(true);
     expect(facts.every((fact) => !/without leaving the room/i.test(fact.sceneTexture ?? ""))).toBe(true);
@@ -622,12 +644,14 @@ describe("world simulation invariants (seed sweep)", () => {
       }
       // Harvest asserts internally that no fact can rule out the answer.
       const facts = harvestFacts(world);
-      const answerHourName = requireTime(answer.timeId).name;
-      const escapedHour = answerHourName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+");
-      const answerHourPattern = new RegExp(`\\b${escapedHour}\\b`, "i");
       for (const fact of facts) {
-        expect(fact.mentions.times).not.toContain(answerHourName);
-        expect(answerHourPattern.test(fact.writerBrief)).toBe(false);
+        if (fact.timeIds.length > 0) expect(fact.mentions.times.length).toBeGreaterThan(0);
+        for (const timeName of fact.mentions.times) {
+          const represented = TIME_PERIODS.find((time) => time.name === timeName);
+          expect(represented).toBeDefined();
+          expect(fact.timeIds).toContain(represented!.id);
+          expect(fact.writerBrief).toContain(timeName);
+        }
       }
       expect(facts.some((fact) =>
         fact.kind === "solo_presence" &&

@@ -22,8 +22,6 @@ export const DossierSchema = z.object({
   mysterySignature: z.string().min(1),
   occasionTexture: z.object({
     gatheringDetails: z.array(z.string()),
-    inspectionContexts: z.array(z.string()),
-    observationContexts: z.array(z.string()),
   }),
 });
 

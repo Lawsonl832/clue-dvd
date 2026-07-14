@@ -212,8 +212,6 @@ export type WorldState = {
 
 const DEFAULT_OCCASION_TEXTURE: OccasionTexture = {
   gatheringDetails: ["discussing the next part of the programme", "comparing impressions of the occasion"],
-  inspectionContexts: ["collecting the abandoned programmes", "putting the occasion's materials in order"],
-  observationContexts: ["clearing away the occasion's papers", "making the usual household rounds"],
 };
 
 /**
@@ -1561,37 +1559,6 @@ function normalizeOccasionTexture(proposed: OccasionTexture, occasionSpine: Occa
     if (forbidden.some((name) => cleaned.toLowerCase().includes(name))) return null;
     return cleaned;
   };
-  const props = occasionSpine.setDressing.length > 0
-    ? occasionSpine.setDressing
-    : ["the occasion materials"];
-  const clean = (values: string[] | undefined, fallback: string[]): string[] => {
-    const accepted = [...new Set((values ?? [])
-      .map(cleanOne)
-      .filter((value): value is string => Boolean(value)))];
-    const representedProps = new Set(
-      props.filter((prop) => accepted.some((entry) => entry.toLowerCase().includes(prop.toLowerCase())))
-    );
-    const orderedFallback = fallback
-      .map((entry, index) => ({ entry, prop: props[index] }))
-      .sort((left, right) =>
-        Number(representedProps.has(left.prop)) - Number(representedProps.has(right.prop))
-      )
-      .map(({ entry }) => entry);
-    const combined = [...accepted];
-    for (const entry of orderedFallback) {
-      if (combined.length >= 6) break;
-      if (!combined.some((existing) => existing.toLowerCase() === entry.toLowerCase())) combined.push(entry);
-    }
-    return combined.slice(0, 6);
-  };
-  // The model occasionally chooses empty arrays rather than risk inventing
-  // world truth. Falling back to generic "programmes" would sever the clues
-  // from the opening, so derive every fallback from the already-authored,
-  // answer-blind spine instead. These remain cosmetic and cannot alter facts.
-  const spineFallback = {
-    inspectionContexts: props.map((prop) => `putting ${prop} back in order`),
-    observationContexts: props.map((prop) => `checking the arrangement of ${prop}`),
-  };
   const timeAnchors: Array<{ pattern: RegExp; timeIds: string[] }> = [
     { pattern: /\bdawn\b/i, timeIds: ["T01"] },
     { pattern: /\bbreakfast\b/i, timeIds: ["T02"] },
@@ -1622,14 +1589,7 @@ function normalizeOccasionTexture(proposed: OccasionTexture, occasionSpine: Occa
       ? candidate
       : beat.gatheringLabel || DEFAULT_OCCASION_TEXTURE.gatheringDetails[index % DEFAULT_OCCASION_TEXTURE.gatheringDetails.length];
   });
-  const stageNeutralObservationContexts = (proposed?.observationContexts ?? []).filter(
-    (value) => !/\b(?:after|before|back|return(?:ed|ing)?|last|final|finish(?:ed|ing)?|ended|over|left\s+behind|abandoned|closing)\b/i.test(value)
-  );
-  return {
-    gatheringDetails,
-    inspectionContexts: clean(proposed?.inspectionContexts, spineFallback.inspectionContexts),
-    observationContexts: clean(stageNeutralObservationContexts, spineFallback.observationContexts),
-  };
+  return { gatheringDetails };
 }
 
 export function presentSuspects(

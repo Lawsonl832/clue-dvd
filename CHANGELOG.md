@@ -1,3 +1,23 @@
+07/13/26 (9)
+- Added answer-blind scene packets and whole-slate story composition
+        - Added a deterministic scene-packet composer that can fuse compatible setup and continuation observations into one evolving occasion scene without inventing truth or changing exact deduction semantics
+        - Linked technical episodes through a narrative scene identity when the same activity resumes in the same place with at least two shared participants after no more than one intervening beat; exact time coverage remains non-continuous
+        - Kept packet candidates out of core feasibility search; after an ordinary slate passes every fair-play gate they may preserve an existing physical coda, add a later social observation, and refill a freed slot only if the recomputed grid still passes
+        - Replaced first-valid-slate acceptance with comparison of complete valid packages, rewarding cast coverage, connected scenes, object participation, recurring human threads, and paced narrative clues while penalizing repeated backdrops and bookkeeping runs
+        - Added an independent feasibility-rescue selector after the cohesion-first greedy path; both retain identical answer safety, checkpoints, final windows, and whole-slate scoring, preventing aesthetic preference from stranding a healthy world
+        - Added a production portfolio that compares up to five independently simulated valid days before any AI call; deterministic tests can request one for speed
+        - Separated recent-pattern variety from scheduling RNG and feasibility; recent games now influence final taste only
+        - Allowed a third semantically distinct beat from one technical episode while retaining source-overlap, duplicate-coverage, fused-scene, duplicate-departure, and four-beat protections
+        - Replaced all ordinary vague time stand-ins with exact printed time names, including claims, fog, excuses, witnesses, and spans; vague-time ciphers remain deferred until they can be represented by a separately dealt key
+        - Removed the dossier's inspection/observation context arrays, forced theme wrappers, and occasion-context balancer so plain room/item evidence no longer begins with unrelated subscription-list, lantern, or cleanup business
+        - Tightened prose direction toward concise chronology: 18-38 words for ordinary clues, one short physical coda for composites, no parenthetical theme commentary, stacked asides, decorative third beat, or rewritten printed time
+        - Rebalanced Inspector delivery around marginal evidence impact: broad inventory anchors are strongly discouraged from Note 1, direct candidate deaths cost more early, and note links may refer only to overlapping clues already heard
+        - Added release limits of 35% marginal joint-space impact for Note 1 and 40% for Note 2; the final 120-seed sweep averages 15.7%, peaks at 36.8%, and has zero breaches
+        - Added exact replay flags (`--answer`, `--occasion-family`, `--portfolio`) to the deterministic evaluator so large saved seeds reproduce their real setup without floating-point answer drift
+        - Rebuilt the closing prompt around player-facing rendered evidence and motive provenance instead of candidate counts and category bookkeeping
+        - Added scene-packet semantics, enriched-coda union checks, chronology, exact-time licensing, note-timing, leakage, counterfactual-attention, portfolio, and closing-provenance tests
+        - Final deterministic audit: 120/120 schedules, 93.3% statement-shaped games, 77.5% linked story threads, 17 progression packets, and zero bookkeeping-only endings, wide Butler inventories, vague-time leaks, malformed briefs, Inspector-impact failures, or fair-play failures
+
 07/13/26 (8)
 - Separated evidence integrity from nonblocking prose style
         - Switched the active direct and Cloudflare mystery model identifiers to Claude Fable 5 for owner testing
