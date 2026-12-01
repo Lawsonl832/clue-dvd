@@ -220,9 +220,12 @@ export function answerNameSet(answer: Answer): Set<string> {
   ]);
 }
 
-/** Throws if any single fact would rule out the answer cell. */
+/** Throws if a harvested fact violates a non-negotiable public invariant. */
 export function assertFactsSpareAnswer(facts: Fact[], answer: Answer): void {
   for (const fact of facts) {
+    if (fact.kind === "item_intact" && fact.itemIds.length > 3) {
+      throw new Error(`Fact ${fact.id} (${fact.kind}) exceeds the three-item public inventory ceiling.`);
+    }
     if (factKillsCell(fact, answer.suspectId, answer.itemId, answer.locationId, answer.timeId)) {
       throw new Error(`Fact ${fact.id} (${fact.kind}) rules out the answer — world/harvest bug.`);
     }
@@ -797,45 +800,52 @@ export function harvestFacts(world: WorldState): Fact[] {
     });
 
     // Latest useful intact sighting. For the ANSWER item this becomes the
-    // classic last-seen-together anchor: it is bundled with the decoy items
-    // ("the pen, the snuffbox and the hairpin were all still there at Dusk"),
-    // which lets the item chain close every earlier hour while the decoys
-    // keep the item question honestly open at the theft hour itself.
+    // classic last-seen-together anchor, paired with one or two decoy items
+    // ("the pen and the hairpin were both still there at Dusk"). Three names
+    // is the hard ceiling; the larger decoy field must not be flattened into
+    // one five-card inventory clue merely to make late-theft scheduling easy.
     const sighting = [...state.intactSightings].sort(
       (a, b) => requireTime(b.timeId).order - requireTime(a.timeId).order
     )[0];
     if (sighting) {
       const isAnswerAnchor = item.id === world.answer.itemId;
-      const bundledIds = isAnswerAnchor ? [item.id, ...world.decoyItemIds] : [item.id];
-      const bundledNames = bundledIds.map(names.item);
-      const distributedBundle = isAnswerAnchor && bundledIds.length > 1;
       const sightingRef = refName(sighting.timeId);
-      facts.push({
-        id: nextId(),
-        kind: "item_intact",
-        primaryAxis: "item",
-        suspectIds: [],
-        itemIds: bundledIds,
-        // A bundled anchor says each piece was in its own proper place. The
-        // answer item's home room is not the location of every decoy, so it
-        // must not be licensed beside the whole bundle or the renderer may
-        // falsely put all six objects in one room.
-        locationIds: distributedBundle ? [] : [state.homeLocationId],
-        timeIds: [sighting.timeId],
-        cutoffOrder: requireTime(sighting.timeId).order,
-        mentions: {
-          suspects: sighting.witness === "staff" ? ["Mrs. White"] : [],
-          items: bundledNames,
-          locations: distributedBundle ? [] : [names.location(state.homeLocationId)],
-          times: sightingRef.mention ? [sightingRef.mention] : [],
-        },
-        writerBrief: withThemedContext(
-          null,
-          isAnswerAnchor && bundledIds.length > 1
-            ? `As late as ${sightingRef.point}, the ${listNames(bundledNames)} were all still where they belonged — ${sighting.witness === "staff" ? "Mrs. White is certain of it from her rounds" : "the display check plainly recorded each one"}.`
-            : `As late as ${sightingRef.point}, the ${item.nameUS} was still sitting in its place in the ${names.location(state.homeLocationId)} — ${sighting.witness === "staff" ? "Mrs. White saw it during her rounds" : "it was plainly seen there"}.`
-        ),
-        noteSuitable: true,
+      const anchorBundles = isAnswerAnchor
+        ? partitionItemBundles([item.id, ...world.decoyItemIds])
+        : [[item.id]];
+      anchorBundles.forEach((bundledIds, bundleIndex) => {
+        const bundledNames = bundledIds.map(names.item);
+        const distributedBundle = bundledIds.length > 1;
+        const bundledList = listNames(bundledNames);
+        const bundledBrief = bundleIndex === 0
+          ? `As late as ${sightingRef.point}, the ${bundledList} were all still where they belonged — ${sighting.witness === "staff" ? "Mrs. White is certain of it from her rounds" : "the display check plainly recorded each one"}.`
+          : `${capitalize(sightingRef.clause)}, a separate pass also accounted for the ${bundledList}, each still undisturbed in its proper place.`;
+        facts.push({
+          id: nextId(),
+          kind: "item_intact",
+          primaryAxis: "item",
+          suspectIds: [],
+          itemIds: bundledIds,
+          // A bundled anchor says each piece was in its own proper place. The
+          // answer item's home room is not the location of every decoy, so it
+          // must not license one room beside the whole bundle.
+          locationIds: distributedBundle ? [] : [state.homeLocationId],
+          timeIds: [sighting.timeId],
+          cutoffOrder: requireTime(sighting.timeId).order,
+          mentions: {
+            suspects: sighting.witness === "staff" ? ["Mrs. White"] : [],
+            items: bundledNames,
+            locations: distributedBundle ? [] : [names.location(state.homeLocationId)],
+            times: sightingRef.mention ? [sightingRef.mention] : [],
+          },
+          writerBrief: withThemedContext(
+            null,
+            isAnswerAnchor && distributedBundle
+              ? bundledBrief
+              : `As late as ${sightingRef.point}, the ${item.nameUS} was still sitting in its place in the ${names.location(state.homeLocationId)} — ${sighting.witness === "staff" ? "Mrs. White saw it during her rounds" : "it was plainly seen there"}.`
+          ),
+          noteSuitable: true,
+        });
       });
     }
   }
@@ -995,14 +1005,15 @@ export function harvestFacts(world: WorldState): Fact[] {
   );
   const roundItems = bundleRng.shuffle([...roundCandidates]);
   const roundTimes = [6, 7, 9].map((order) => TIME_PERIODS.find((slot) => slot.order === order)!);
+  const roundCount = Math.min(roundTimes.length, Math.ceil(roundItems.length / 3));
   let roundIndex = 0;
   const nightRound = TIME_PERIODS.find((slot) => slot.order === 9)!;
-  while (roundItems.length > 0 && roundIndex < roundTimes.length) {
+  while (roundItems.length > 0 && roundIndex < roundCount) {
     // Spread ALL eligible items across the rounds — an item nobody vouches
-    // for late in the day would keep early times alive forever. Each round
-    // names at most two pieces: short lists read as recollection, long ones
-    // as inventory.
-    const size = Math.min(2, Math.ceil(roundItems.length / (roundTimes.length - roundIndex)));
+    // for late in the day would keep early times alive forever. Balance the
+    // bundles so pairs remain common and a third name is used only when it
+    // avoids an extra bookkeeping clue. Three is the absolute public ceiling.
+    const size = Math.min(3, Math.ceil(roundItems.length / (roundCount - roundIndex)));
     const bundle = roundItems.splice(0, size);
     const roundTime = roundTimes[roundIndex];
     roundIndex += 1;
@@ -1579,4 +1590,22 @@ export function listNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? "";
   if (names.length === 2) return `${names[0]} and ${names[1]}`;
   return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
+}
+
+/** Split an inventory into the fewest truthful public observations while
+ * keeping every observation at three names or fewer. Balanced partitioning
+ * yields pairs whenever possible: 4 -> 2+2, 5 -> 3+2, 6 -> 3+3. */
+function partitionItemBundles(itemIds: string[]): string[][] {
+  if (itemIds.length <= 3) return [[...itemIds]];
+  const bundleCount = Math.ceil(itemIds.length / 3);
+  const baseSize = Math.floor(itemIds.length / bundleCount);
+  const largerBundles = itemIds.length % bundleCount;
+  const bundles: string[][] = [];
+  let offset = 0;
+  for (let index = 0; index < bundleCount; index += 1) {
+    const size = baseSize + (index < largerBundles ? 1 : 0);
+    bundles.push(itemIds.slice(offset, offset + size));
+    offset += size;
+  }
+  return bundles;
 }

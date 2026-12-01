@@ -973,12 +973,19 @@ function orderReveals(
     const grid = new JointGrid();
     let checkpointAOk = false;
     let checkpointBOk = false;
+    let inspectorImpactOk = true;
     ordered.forEach((fact, index) => {
+      const before = grid.aliveCount;
       grid.apply(killLists.get(fact.id)!);
+      if (index === NOTE1_POSITION - 1 || index === NOTE2_POSITION - 1) {
+        const impact = before > 0 ? (before - grid.aliveCount) / before : 0;
+        const limit = index === NOTE1_POSITION - 1 ? 0.35 : 0.4;
+        if (impact > limit) inspectorImpactOk = false;
+      }
       if (index + 1 === CHECKPOINT_A.position) checkpointAOk = minCount(grid.counts()) >= CHECKPOINT_A.min;
       if (index + 1 === CHECKPOINT_B.position) checkpointBOk = minCount(grid.counts()) >= CHECKPOINT_B.min;
     });
-    if (!checkpointAOk || !checkpointBOk) continue;
+    if (!checkpointAOk || !checkpointBOk || !inspectorImpactOk) continue;
     const score = slateCompositionScore(ordered) - noteEvidenceImpactPenalty(ordered, killLists);
     if (score > bestScore) {
       best = ordered;

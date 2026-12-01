@@ -299,7 +299,7 @@ let featuredThief = 0;
 let expectedFeaturedThief = 0;
 let clearedMotiveGames = 0;
 let wideButlerListFailures = 0;
-let broadAnchorButlerGames = 0;
+let threeItemButlerGames = 0;
 const wideButlerExamples: string[] = [];
 const slowWorldExamples: string[] = [];
 let wideNote1Games = 0;
@@ -559,12 +559,8 @@ for (let offset = 0; offset < (aiOnly ? 0 : seedCount); offset += 1) {
     .filter((reveal) => reveal.slot === "clue")
     .map((reveal) => factById.get(reveal.factId)!)
     .filter((fact) => ["item_intact", "items_secured"].includes(fact.kind) && fact.itemIds.length > 2);
-  if (broadButlerFacts.some((fact) => fact.kind === "item_intact" && fact.itemIds.includes(answer.itemId))) {
-    broadAnchorButlerGames += 1;
-  }
-  const wideButlerFacts = broadButlerFacts.filter((fact) =>
-    fact.kind !== "item_intact" || !fact.itemIds.includes(answer.itemId)
-  );
+  if (broadButlerFacts.some((fact) => fact.itemIds.length === 3)) threeItemButlerGames += 1;
+  const wideButlerFacts = broadButlerFacts.filter((fact) => fact.itemIds.length > 3);
   if (wideButlerFacts.length > 0) {
     wideButlerListFailures += 1;
     if (wideButlerExamples.length < 8) {
@@ -682,7 +678,7 @@ console.log(`texture kinds seen: ${[...textureKinds].sort().join(", ")}`);
 console.log(`story-floor failures: ${storyFloorFailures}; spine-overlap failures: ${spineOverlapFailures}; houraudit failures: ${hourAuditFailures}`);
 console.log(`wide Butler inventory failures: ${wideButlerListFailures}; malformed deterministic briefs: ${briefLanguageFailures}`);
 if (wideButlerExamples.length > 0) console.log(`wide-Butler examples: ${wideButlerExamples.join(" | ")}`);
-console.log(`ambiguity-anchor inventories in Butler clues: ${broadAnchorButlerGames}`);
+console.log(`three-item Butler inventories (allowed ceiling, two preferred): ${threeItemButlerGames}`);
 console.log(`wide inventory delivery: note1=${wideNote1Games}, note2=${wideNote2Games}; unlinked notes=${unlinkedNoteCount}/${ok * 2}`);
 if (unlinkedNoteExamples.length > 0) console.log(`unlinked-note examples: ${unlinkedNoteExamples.join(" | ")}`);
 console.log(`Inspector joint-space impact: mean ${((mean(noteImpactFractions) || 0) * 100).toFixed(1)}%, max ${((Math.max(0, ...noteImpactFractions)) * 100).toFixed(1)}%`);

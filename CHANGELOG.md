@@ -146,7 +146,7 @@
 - Polish from the best playtest yet:
         - The liar lies freely: removed the pairing rule that guaranteed a contradicting clue - uncertain wording marks statements, and the players' hands are the truth baseline (claims now appear in ~half of games)
         - Foggy memories read plain ("thinks they noticed") - the player decides the emphasis
-        - List-shaped clues eliminate at most TWO things each (item sweeps, room checks, secured pairs); the answer-anchor may run wider since it eliminates no item outright
+        - Item observations prefer pairs and now have a hard three-name ceiling; room checks and secured pairs remain capped at two, and the late-theft answer anchor is split instead of enumerating every decoy
         - Answer-hour naming audit: 0 strays across 80 seeds; 110/110 scheduling; engine mocks 12/12
 
 07/12/26

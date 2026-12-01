@@ -578,10 +578,24 @@ export function simulateWorld(params: {
   // --- Discovery ------------------------------------------------------------
   let discovery: WorldState["discovery"] = null;
   if (answerTime.order < 10) {
-    const gatheringAfter = gatherings.find((gathering) => requireTime(gathering.timeId).order > answerTime.order);
-    const discoveryOrder = gatheringAfter
-      ? requireTime(gatheringAfter.timeId).order
-      : Math.min(10, answerTime.order + rng.nextInt(1, 2));
+    // The discovery clue eliminates every time slot from the discovery hour
+    // onward, so a discovery close on the heels of the theft is far too
+    // strong (e.g. theft at Late Morning, discovered by Lunch wipes out 7 of
+    // 10 slots). Rule: discovery must be at least MIN_DISCOVERY_GAP slots
+    // after the theft — Midnight (order 10) is always an allowed fallback.
+    const MIN_DISCOVERY_GAP = 4;
+    const earliestOrder = answerTime.order + MIN_DISCOVERY_GAP;
+    let discoveryOrder: number;
+    if (earliestOrder > 10) {
+      discoveryOrder = 10; // late theft: only Midnight qualifies
+    } else {
+      const gatheringAfter = gatherings.find(
+        (gathering) => requireTime(gathering.timeId).order >= earliestOrder
+      );
+      discoveryOrder = gatheringAfter
+        ? requireTime(gatheringAfter.timeId).order
+        : Math.min(10, earliestOrder + rng.nextInt(0, 1));
+    }
     discovery = {
       timeId: timeAtOrder(discoveryOrder).id,
       noticedBy: rng.nextBool(0.5) ? "Ashe" : "Mr. Boddy",

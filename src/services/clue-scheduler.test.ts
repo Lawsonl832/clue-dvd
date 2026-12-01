@@ -119,14 +119,20 @@ describe("clue scheduler fair-play guarantees (seed sweep)", () => {
     }
   });
 
-  it("keeps every list-shaped clue to at most two eliminations", () => {
-    for (const { schedule, answer, factIds } of results) {
+  it("keeps every public list compact", () => {
+    for (const { schedule, factIds } of results) {
+      for (const fact of factIds.values()) {
+        if (fact.kind === "item_intact") {
+          expect(fact.itemIds.length).toBeLessThanOrEqual(3);
+        }
+      }
       for (const reveal of schedule.reveals) {
         const fact = factIds.get(reveal.factId)!;
-        // Item sweeps name at most two pieces (the answer-anchor bundle may
-        // be wider, but it eliminates no item outright — the answer is in it).
-        if (fact.kind === "item_intact" && !fact.itemIds.includes(answer.itemId)) {
-          expect(fact.itemIds.length).toBeLessThanOrEqual(2);
+        // Item sweeps and late-theft anchors prefer pairs and use a third name
+        // only to preserve evidence economy. No Butler clue may turn into a
+        // four- or five-card inventory.
+        if (fact.kind === "item_intact") {
+          expect(fact.itemIds.length).toBeLessThanOrEqual(3);
         }
         if (fact.kind === "room_undisturbed") {
           expect(fact.locationIds.length).toBeLessThanOrEqual(2);
