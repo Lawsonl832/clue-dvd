@@ -11,16 +11,19 @@ ROOT = Path(__file__).resolve().parent.parent / "public" / "images" / "cards"
 BANK = ROOT / "bank"
 # Per suspect: centre x, centre y (fractions of card width/height) and circle diameter (fraction of card width).
 FACES = {
-    "S01": (0.53, 0.425, 0.92),  # Miss Scarlet
-    "S02": (0.52, 0.42, 0.92),   # Colonel Mustard
-    "S03": (0.50, 0.43, 0.86),   # Mrs. White
-    "S04": (0.50, 0.41, 0.84),   # Mr. Green
-    "S05": (0.50, 0.42, 0.86),   # Mrs. Peacock
-    "S06": (0.47, 0.42, 0.94),   # Professor Plum
-    "S07": (0.50, 0.42, 0.90),   # Mrs. Meadow-Brook
-    "S08": (0.50, 0.435, 0.86),  # Prince Azure
-    "S09": (0.52, 0.42, 0.90),   # Lady Lavender
-    "S10": (0.49, 0.42, 0.88),   # Rusty
+    # Framing rule (Mr. Green is the owner-approved reference): the NOSE sits just below the centre, centred left-right for
+    # front-facing suspects and nudged a little toward where a three-quarter face is looking, so the face, not the hair,
+    # is the middle of the medallion.
+    "S01": (0.547, 0.513, 0.90),  # Miss Scarlet (faces left, big hair right)
+    "S02": (0.534, 0.40, 0.92),   # Colonel Mustard
+    "S03": (0.50, 0.518, 0.86),   # Mrs. White
+    "S04": (0.50, 0.41, 0.84),    # Mr. Green (reference)
+    "S05": (0.546, 0.515, 0.86),  # Mrs. Peacock
+    "S06": (0.56, 0.486, 0.80),   # Professor Plum (faces right, hair left)
+    "S07": (0.463, 0.502, 0.90),  # Mrs. Meadow-Brook (faces left)
+    "S08": (0.50, 0.444, 0.86),   # Prince Azure
+    "S09": (0.45, 0.506, 0.90),   # Lady Lavender
+    "S10": (0.49, 0.48, 0.88),    # Rusty
 }
 # Frame geometry measured from the existing art: (canvas size, inner face radius).
 FRAMES = {"medallion": (640, 268), "pawn": (384, 132)}
