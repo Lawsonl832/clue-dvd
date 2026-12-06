@@ -91,7 +91,7 @@
 .ui-sheet-scrim { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 110%, rgba(13, 5, 17, .5), rgba(11, 4, 14, .84));
   -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); animation: ui-fade var(--motion) var(--ease-out) both; }
 .ui-sheet { position: relative; width: min(100%, 560px); max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; outline: none;
-  padding: 6px max(18px, env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  padding: 6px max(18px, var(--safe-r)) calc(20px + env(safe-area-inset-bottom)) max(18px, var(--safe-l));
   border-radius: 24px 24px 0 0; background: linear-gradient(180deg, #23112e, #130a19 70%); color: var(--color-cream);
   border: 1px solid rgba(242, 194, 48, .42); border-bottom: 0;
   box-shadow: 0 -24px 60px rgba(0, 0, 0, .65), inset 0 1px rgba(243, 211, 130, .2);
@@ -876,3 +876,17 @@ html:has([aria-modal="true"]) .table-dock:not(.table-dock-staged) { z-index: 0; 
    with black bars on the accusation reveal. Backs fill their frame instead (a sliver is trimmed from the sides). */
 .table-reveal-back, .table-reveal-back img, img[src*="/cards/back-"] { object-fit: cover !important; }
 .table-phone .phone-header[data-has-action] .phone-turn-beacon { right: 52px !important; bottom: 10px; }
+
+/* 113: the hand stays hidden behind full-screen card moments (a card shown to you, the accusation reveal). */
+html:has(.table-flight-received, .table-reveal) .table-dock { visibility: hidden; }
+/* 114: a Submit button in the top-right of the suggestion/accusation panel, live once the picks are complete. */
+.table-picker-head { position: relative; }
+.table-picker-quick { position: absolute; top: 0; right: 0; min-height: 36px; padding: 0 16px; border-radius: 999px; cursor: pointer;
+  font: .72rem var(--font-display); letter-spacing: .18em; text-transform: uppercase; color: rgba(243, 211, 130, .45);
+  background: rgba(20, 9, 26, .6); border: 1px solid rgba(242, 194, 48, .25); transition: all .25s ease; }
+.table-picker-quick.ready { color: #2a1405; border-color: #ffdf84; background: linear-gradient(135deg, #f6dc87, #d4a93f);
+  box-shadow: 0 0 16px rgba(242, 194, 48, .4); }
+.table-picker-quick:disabled { cursor: default; }
+.table-picker-quick.ready:active { transform: scale(.96); }
+/* Keep the kicker and title clear of the button on narrow screens. */
+@media (max-width: 520px) { .table-picker-head .table-picker-kicker, .table-picker-head h3 { padding-inline: 74px; } }

@@ -77,6 +77,9 @@ export function CardPicker({ mode, room, noWhere = false, hand, disabled, onSubm
       <header className="table-picker-head">
         <span className="table-picker-kicker">{accusing ? "The Evidence Room" : noWhere ? "Suggestion · no room" : `Suggestion · ${cardNames[room]}`}</span>
         <h3>{accusing ? "Make your accusation" : "Make a suggestion"}</h3>
+        {/* Owner item 114: submit from the top too, without scrolling past the card rows. */}
+        {!confirming && <button type="button" className={`table-picker-quick${complete ? " ready" : ""}`} disabled={!complete || disabled}
+          onClick={submit} aria-label={accusing ? "Accuse" : "Submit suggestion"}>{accusing ? "Accuse" : "Submit"}</button>}
         <p>{accusing ? "Name who stole what, from where, and when. A wrong guess costs you cards."
           : noWhere ? "Name three: who, when and what."
             : "Your room is named for you. Pick who and when; tap Add back on What to name an item instead."}</p>

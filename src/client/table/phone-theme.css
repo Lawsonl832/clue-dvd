@@ -30,8 +30,8 @@ html.phone-mode:has(.table-phone, .lux-join), html.phone-mode:has(.table-phone, 
 /* Corner fans: a fixed filigree frame on the screen edge (inside the safe area) */
 .phone-shell > .lux-frame.phone-fans {
   position: fixed; z-index: 0;
-  inset: calc(env(safe-area-inset-top) + 4px) calc(env(safe-area-inset-right) + 4px)
-    calc(env(safe-area-inset-bottom) + 4px) calc(env(safe-area-inset-left) + 4px);
+  inset: calc(env(safe-area-inset-top) + 4px) calc(var(--safe-r) + 4px)
+    calc(env(safe-area-inset-bottom) + 4px) calc(var(--safe-l) + 4px);
   border-color: rgba(242, 194, 48, .16);
   border-radius: 4px;
   opacity: .8;
@@ -218,11 +218,11 @@ html.phone-mode:has(.table-phone, .lux-join, .phone-shell) body { overflow: visi
 /* 59: content centred on the whole screen. A side cutout or status column pads both sides equally (this beats the iOS
    app's injected one-sided padding), and the corner frame keeps clear of the status bar. */
 html body .phone-shell.phone-shell {
-  padding-left: max(16px, env(safe-area-inset-left), env(safe-area-inset-right)) !important;
-  padding-right: max(16px, env(safe-area-inset-left), env(safe-area-inset-right)) !important; }
+  padding-left: max(16px, var(--safe-l), var(--safe-r)) !important;
+  padding-right: max(16px, var(--safe-l), var(--safe-r)) !important; }
 .phone-shell > .lux-frame.phone-fans {
-  left: calc(max(env(safe-area-inset-left), env(safe-area-inset-right)) + 4px);
-  right: calc(max(env(safe-area-inset-left), env(safe-area-inset-right)) + 4px); }
+  left: calc(max(var(--safe-l), var(--safe-r)) + 4px);
+  right: calc(max(var(--safe-l), var(--safe-r)) + 4px); }
 html.phone-join-mode .phone-shell > .lux-frame.phone-fans { top: calc(env(safe-area-inset-top) + 64px); }
 html.phone-join-mode .phone-shell > .phone-top-deco { top: calc(env(safe-area-inset-top) + 58px); }
 
@@ -255,18 +255,18 @@ html.phone-join-mode .phone-shell > .phone-top-deco { top: calc(env(safe-area-in
    content stays centred (item 59). */
 .phone-shell > .lux-frame.phone-fans,
 html.phone-join-mode .phone-shell > .lux-frame.phone-fans {
-  top: calc(env(safe-area-inset-top) + 4px); right: calc(env(safe-area-inset-right) + 4px);
-  bottom: calc(env(safe-area-inset-bottom) + 4px); left: calc(env(safe-area-inset-left) + 4px); }
+  top: calc(env(safe-area-inset-top) + 4px); right: calc(var(--safe-r) + 4px);
+  bottom: calc(env(safe-area-inset-bottom) + 4px); left: calc(var(--safe-l) + 4px); }
 /* Content is centred inside that frame, i.e. within the safe area. Padding both sides by the larger inset (item 59)
    cost a Duo outer screen 84 pt of its 466 and left the content off-centre inside the frame. */
 html body .phone-shell.phone-shell {
-  padding-left: calc(env(safe-area-inset-left) + 16px) !important;
-  padding-right: calc(env(safe-area-inset-right) + 16px) !important; }
+  padding-left: calc(var(--safe-l) + 16px) !important;
+  padding-right: calc(var(--safe-r) + 16px) !important; }
 /* Grid and field columns may shrink below an input's natural width (a 6-letter code box overflowed narrow cards). */
 .phone-shell .phone-stack, .phone-shell .phone-field { grid-template-columns: minmax(0, 1fr); }
 .phone-shell .phone-input { min-width: 0; }
 html.phone-join-mode .phone-shell > .phone-top-deco {
-  top: calc(env(safe-area-inset-top) + 1px); left: calc(env(safe-area-inset-left) + 52px); right: calc(env(safe-area-inset-right) + 52px); }
+  top: calc(env(safe-area-inset-top) + 1px); left: calc(var(--safe-l) + 52px); right: calc(var(--safe-r) + 52px); }
 
 /* The code page fills exactly one screen: the still on top, the hero and code card anchored to the bottom.
    min-height (not height) plus an auto top margin, so a rare extra card (Resume) can still scroll instead of clipping. */
