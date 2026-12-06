@@ -29,18 +29,20 @@ export function HandedItem({ cardId, onDone, fromPassage = false }: { cardId: st
     const target = document.querySelector<HTMLElement>(`.table-dock-card[data-card="${cardId}"]`);
     if (!element || reduced) { done.current(); return; }
     const from = element.getBoundingClientRect();
-    let dx = 0, dy = window.innerHeight, scale = .4;
+    let dx = 0, dy = window.innerHeight, scale = .4, angle = 0;
     if (target) {
       const to = target.getBoundingClientRect();
       dx = to.left + to.width / 2 - (from.left + from.width / 2);
       dy = to.top + to.height / 2 - (from.top + from.height / 2);
       scale = target.offsetWidth / from.width;
+      // Land at the card's own tilt in the fan, so the hand-off has no straight-then-tilted snap (owner item 123).
+      angle = parseFloat(getComputedStyle(target).getPropertyValue("--r")) || 0;
       target.style.opacity = "0"; // the real card takes over where the flight lands
     }
     const flight = element.animate([
       { transform: "none" },
-      { transform: `translate(${dx * .5}px, ${dy * .35 - 24}px) scale(${(1 + scale) / 2 + .08})`, offset: .45 },
-      { transform: `translate(${dx}px, ${dy}px) scale(${scale})` },
+      { transform: `translate(${dx * .5}px, ${dy * .35 - 24}px) scale(${(1 + scale) / 2 + .08}) rotate(${angle * .5}deg)`, offset: .45 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${scale}) rotate(${angle}deg)` },
     ], { duration: FLY_MS, easing: "cubic-bezier(.45, 0, .2, 1)", fill: "forwards" });
     const finish = () => { if (target) target.style.opacity = ""; done.current(); };
     flight.addEventListener("finish", finish);
