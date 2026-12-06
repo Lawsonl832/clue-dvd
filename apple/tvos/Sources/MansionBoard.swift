@@ -429,7 +429,7 @@ struct MansionBoard: View {
                         .transition(.opacity)
                     } else if flight == nil,
                               let suggestion = table.activeSuggestion,
-                              let step = table.activeDisproofStep {
+                              let step = table.visibleDisproofStep {
                         DisproofSequenceOverlay(
                             table: table,
                             suggestion: suggestion,
@@ -501,6 +501,17 @@ struct MansionBoard: View {
                 ForEach(BoardLayoutConfig.roomOrder, id: \.self) { roomId in
                     if let spec = layout.rooms[roomId] {
                         roomLayer(roomId: roomId, spec: spec, size: size)
+                        if table.turnIn?.roomId == roomId {
+                            RoundedRectangle(cornerRadius: spec.isGrounds ? 24 : 10)
+                                .fill(Manor.lightGold.opacity(0.22))
+                                .overlay { RoundedRectangle(cornerRadius: spec.isGrounds ? 24 : 10)
+                                    .strokeBorder(Manor.lightGold, lineWidth: 4) }
+                                .shadow(color: Manor.gold, radius: 18)
+                                .frame(width: spec.w / 100 * size.width, height: spec.h / 100 * size.height)
+                                .position(stagePoint(CGPoint(x: spec.x, y: spec.y), in: size))
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
                     }
                 }
 
@@ -524,12 +535,15 @@ struct MansionBoard: View {
                         let point = stagePoint(normalized, in: size)
                         let isMoving = flight?.move.suspectId == player.suspectId && !reduceMotion
                         let active = player.id == table.turn?.playerId
+                        let called = table.turnIn?.playerIds?.contains(player.id) == true
                         pawnFace(player, active: active, roomId: roomId, crowd: roommates.count, size: size)
+                            .shadow(color: called ? Manor.lightGold : .clear, radius: 10)
+                            .shadow(color: called ? Manor.gold : .clear, radius: 18)
                             .scaleEffect(settledSuspectId == player.suspectId ? 1.12 : 1)
                             .animation(.spring(response: 0.42, dampingFraction: 0.62), value: settledSuspectId)
                             .opacity(isMoving ? 0 : 1)
                             .position(point)
-                            .zIndex(active ? 4 : 3)
+                            .zIndex(called ? 5 : active ? 4 : 3)
                     }
                 }
 

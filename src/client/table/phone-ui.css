@@ -1014,4 +1014,4 @@ html:has(.turn-takeover) .table-dock { visibility: hidden; }
    its edge (the art keeps its own rounded clip inside .cb). */
 .table-picker-card:has(.table-picker-circled) { overflow: visible; z-index: 1; }
 .table-picker-card:has(.table-picker-circled) > .cb { overflow: hidden; border-radius: inherit; }
-.table-picker-card:has(.table-picker-circled)::after { inset: -14px -11px; }
+.table-picker-card:has(.table-picker-circled)::after { inset: calc(-12px - 5%) calc(-9px - 6%); }

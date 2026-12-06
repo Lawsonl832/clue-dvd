@@ -86,7 +86,7 @@ import Observation
     }
 
     /// Starts reading `text`; pressed again it pauses, then resumes.
-    func toggleNarration(_ text: String, role: Role?, session: HostSession?) {
+    func toggleNarration(_ text: String, role: Role?, session: HostSession?, code: String? = nil) {
         switch narration {
         case .speaking:
             if let recording { recording.pause() } else { synthesizer.pauseSpeaking(at: .word) }
@@ -102,7 +102,7 @@ import Observation
             narration = .loading
             request = Task { [weak self] in
                 let api = TableAPI(origin: Self.speechOrigin(session.origin))
-                let data = try? await api.speech(text, role: role.rawValue, code: session.code, token: token)
+                let data = try? await api.speech(text, role: role.rawValue, code: code ?? session.code, token: token)
                 guard !Task.isCancelled, let self else { return }
                 if let data, self.play(data) { return }
                 self.speak(text)

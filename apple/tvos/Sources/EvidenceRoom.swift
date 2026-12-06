@@ -44,6 +44,7 @@ struct TurnInBanner: View {
         switch announcement.scope {
         case .mostCards: "Most Cards"
         case .everyone: "All Detectives"
+        case .location: announcement.roomId.map(Cards.name) ?? "Room Detectives"
         }
     }
 
@@ -168,7 +169,8 @@ struct TurnInBanner: View {
             }
             return ("sparkles", "Investigating")
         case .disprove:
-            return ("text.bubble.fill", table.activeDisproofStep != nil ? "Checking" : "Disproof")
+            let matched = table.visibleDisproofStep?.canDisprove == true || table.activeSuggestion?.responderId != nil
+            return ("text.bubble.fill", matched ? "Can Prove Wrong" : "Checking")
         case .observation:
             return ("eye.fill", "Observation")
         case .surrender:
@@ -181,15 +183,15 @@ struct TurnInBanner: View {
     var body: some View {
         let accent = Manor.ringAccent(player.suspectId)
         let meta = actionMeta
-        let medallionSize: CGFloat = compact ? 50 : 60
+        let medallionSize: CGFloat = compact ? 84 : 104  // item 141: whose turn it is, big enough for the room
 
-        HStack(alignment: .center, spacing: 13) {
+        HStack(alignment: .center, spacing: 20) {
             ZStack(alignment: .bottomTrailing) {
                 DetectiveMedallion(suspectId: player.suspectId, diameter: medallionSize, active: true, pulse: true)
                 Image(systemName: meta.icon)
-                    .font(.system(size: compact ? 11 : 13, weight: .bold))
+                    .font(.system(size: compact ? 15 : 18, weight: .bold))
                     .foregroundStyle(Manor.black)
-                    .frame(width: compact ? 22 : 26, height: compact ? 22 : 26)
+                    .frame(width: compact ? 30 : 36, height: compact ? 30 : 36)
                     .background(Manor.metal, in: Circle())
                     .overlay { Circle().strokeBorder(Manor.black, lineWidth: 1.8) }
                     .offset(x: 3, y: 3)
@@ -215,21 +217,18 @@ struct TurnInBanner: View {
                         .overlay { Capsule().strokeBorder(Manor.gold.opacity(0.42), lineWidth: 1) }
                 }
 
+                Text(player.name)
+                    .font(Manor.display(compact ? 40 : 50))
+                    .foregroundStyle(Manor.cream)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .shadow(color: accent.opacity(0.45), radius: 14)
                 HStack(spacing: 8) {
                     Text(suspectName)
-                        .font(Manor.display(compact ? 23 : 26))
-                        .foregroundStyle(Manor.cream)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    Text("·")
-                        .font(Manor.prose(22))
-                        .foregroundStyle(Manor.muted)
-                        .accessibilityHidden(true)
-                    Text(player.name)
-                        .font(Manor.prose(compact ? 21 : 23))
+                        .font(Manor.prose(compact ? 22 : 25))
                         .foregroundStyle(Manor.secondary)
                         .lineLimit(1)
-                        .truncationMode(.tail)
+                        .minimumScaleFactor(0.75)
                     Spacer(minLength: 6)
                     HStack(spacing: 5) {
                         Image(systemName: "mappin.and.ellipse")
@@ -256,8 +255,8 @@ struct TurnInBanner: View {
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, compact ? 9 : 11)
+        .padding(.horizontal, 18)
+        .padding(.vertical, compact ? 12 : 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 16)
@@ -305,11 +304,11 @@ struct TurnInBanner: View {
     }
 
     private var statusBadgeText: String {
-        if let step = table.activeDisproofStep, step.suggestionId == suggestion.id {
-            return step.canDisprove ? "CAN DISPROVE" : "CHECKING"
+        if let step = table.visibleDisproofStep, step.suggestionId == suggestion.id {
+            return step.canDisprove ? "CAN PROVE WRONG" : "CHECKING"
         }
         switch suggestion.status {
-        case .awaitingDisproof: return "CHECKING"
+        case .awaitingDisproof: return suggestion.responderId != nil ? "CAN PROVE WRONG" : "CHECKING"
         case .disproved: return "DISPROVED"
         case .undisproved: return "UNCHALLENGED"
         }
@@ -320,7 +319,7 @@ struct TurnInBanner: View {
         let cardW: CGFloat = compact ? 54 : 88
         let cardH: CGFloat = compact ? 79 : 130
         let steps = table.activeDisproofSteps
-        let activeStep = table.activeDisproofStep
+        let activeStep = table.visibleDisproofStep
 
         VStack(alignment: .leading, spacing: compact ? 5 : 8) {
             HStack(spacing: 10) {
@@ -534,10 +533,10 @@ struct TurnInBanner: View {
         let activeName = table.playerName(currentStep.playerId)
         let activeAccent = activePlayer.map { Manor.ringAccent($0.suspectId) } ?? Manor.lightGold
         let headline = currentStep.canDisprove
-            ? "\(activeName) can disprove!"
+            ? "\(activeName) can prove \(table.playerName(suggestion.playerId)) wrong"
             : "\(activeName) cannot disprove"
-        let subline = currentStep.canDisprove
-            ? "Preparing to show \(table.playerName(suggestion.playerId)) a card privately…"
+        let subline: String? = currentStep.canDisprove
+            ? nil
             : "Passing clockwise around the table…"
 
         ZStack {
@@ -584,8 +583,8 @@ struct TurnInBanner: View {
                                 let isCurrent = seat.id == currentStep.playerId
                                 let seatAccent = Manor.ringAccent(seat.suspectId)
                                 let verdict: String = {
-                                    guard let step else { return "Waiting" }
-                                    return step.canDisprove ? "Can disprove" : "Cannot disprove"
+                                    guard let step else { return "—" }
+                                    return step.canDisprove ? "Can prove wrong" : "Cannot disprove"
                                 }()
 
                                 VStack(spacing: 8) {
@@ -670,9 +669,11 @@ struct TurnInBanner: View {
                             .tracking(1.6)
                             .foregroundStyle(currentStep.canDisprove ? Manor.green : Manor.cream)
                             .accessibilityIdentifier("disproof-step-banner")
-                        Text(subline)
-                            .font(Manor.quote(23))
-                            .foregroundStyle(Manor.secondary)
+                        if let subline {
+                            Text(subline)
+                                .font(Manor.quote(23))
+                                .foregroundStyle(Manor.secondary)
+                        }
                     }
                     Spacer(minLength: 10)
                     if currentStep.canDisprove {
@@ -724,7 +725,7 @@ struct TurnInBanner: View {
             .filter { !hiddenEventIDs.contains($0.id) }
             .flatMap { event in
                 event.cards.enumerated().map { idx, card in
-                    let owner: String? = (event.type == .longGameTurnIn || event.type == .surrender)
+                    let owner: String? = (event.type == .longGameTurnIn || event.type == .surrender || event.type == .passageDrop)
                         ? table.optionalPlayerName(card.playerId)
                         : nil
                     return StripItem(id: "\(event.id)-\(card.cardId)-\(idx)", cardId: card.cardId, owner: owner)
@@ -885,7 +886,7 @@ struct EvidenceRoomPanel: View {
         events.flatMap { event in
             let cap = table.caption(for: event)
             return event.cards.enumerated().map { idx, card in
-                let owner: String? = (event.type == .longGameTurnIn || event.type == .surrender)
+                let owner: String? = (event.type == .longGameTurnIn || event.type == .surrender || event.type == .passageDrop)
                     ? table.optionalPlayerName(card.playerId)
                     : nil
                 return DisplayItem(
@@ -1043,7 +1044,7 @@ struct PublicCardRevealOverlay: View {
         let cardHeight: CGFloat = total <= 4 ? 242 : (total == 5 ? 218 : (total <= 10 ? 192 : 154))
         let hSpacing: CGFloat = total <= 4 ? 20 : 12
         let distinctOwners = Set(event.cards.compactMap(\.playerId))
-        let showPerCardOwner = total <= 10 && !(event.type == .surrender && distinctOwners.count <= 1)
+        let showPerCardOwner = total <= 10 && !((event.type == .surrender || event.type == .passageDrop) && distinctOwners.count <= 1)
 
         ZStack {
             RadialGradient(
@@ -1214,7 +1215,7 @@ struct EvidenceRoomGallery: View {
         for event in table.resolvedPublicCardEvents {
             let cap = table.caption(for: event)
             let distinctOwners = Set(event.cards.compactMap(\.playerId))
-            let showOwners = event.type == .longGameTurnIn || (event.type == .surrender && distinctOwners.count > 1)
+            let showOwners = event.type == .longGameTurnIn || ((event.type == .surrender || event.type == .passageDrop) && distinctOwners.count > 1)
             let totalInEvent = event.cards.count
             var start = 0
             while start < totalInEvent {
@@ -1333,5 +1334,44 @@ struct EvidenceRoomGallery: View {
         .frame(width: 1540)
         .manorPanel()
         .focusSection()
+    }
+}
+
+
+/// Item 141 (owner): turn order is just the players' medallions in order, no box. Whoever's turn it is lights up.
+/// Disproof results still show as a small badge on each face.
+@MainActor struct TurnOrderMedallions: View {
+    let table: PublicTable
+    let ordered: [PublicTable.Player]
+
+    var body: some View {
+        let activeStep = table.visibleDisproofStep
+        HStack(spacing: ordered.count > 6 ? 10 : 16) {
+            ForEach(ordered) { player in
+                let isTurn = player.id == table.turn?.playerId
+                let spotlight = activeStep?.playerId == player.id
+                let step = table.activeDisproofSteps.first { $0.playerId == player.id }
+                ZStack(alignment: .bottomTrailing) {
+                    DetectiveMedallion(suspectId: player.suspectId, diameter: 44, active: isTurn || spotlight)
+                        .scaleEffect(isTurn ? 1.22 : 1)
+                        .shadow(color: isTurn ? Manor.lightGold.opacity(0.75) : .clear, radius: isTurn ? 14 : 0)
+                        .opacity(player.retired ? 0.32 : (isTurn || spotlight ? 1 : 0.62))
+                    if let step, activeStep != nil {
+                        Image(systemName: step.canDisprove ? "checkmark.circle.fill" : "xmark.circle.fill")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(step.canDisprove ? Manor.green : Manor.red)
+                            .background(Manor.black, in: Circle())
+                            .offset(x: 4, y: 4)
+                    }
+                }
+                .frame(width: 54, height: 56)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(player.name)\(isTurn ? ", current turn" : "")\(player.retired ? ", out" : "")")
+                .accessibilityIdentifier("order-\(player.suspectId)")
+                .animation(.spring(response: 0.5, dampingFraction: 0.8), value: isTurn)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 2)
     }
 }

@@ -146,6 +146,7 @@ struct PublicTable: Decodable {
             case dealLeftovers = "deal-leftovers"
             case surrender = "surrender"
             case longGameTurnIn = "long-game-turn-in"
+            case passageDrop = "passage-drop"
             case legacyEvidence = "legacy-evidence"
             case unknown
 
@@ -166,9 +167,11 @@ struct PublicTable: Decodable {
         let turn: Int
         let scope: Scope
         let message: String
-        let interruptionCount: Int
+        let interruptionCount: Int?
+        let roomId: String?
+        let playerIds: [String]?
 
-        enum Scope: String, Decodable { case mostCards = "most-cards", everyone }
+        enum Scope: String, Decodable { case mostCards = "most-cards", everyone, location }
     }
 
     struct Announcement: Decodable, Identifiable, Equatable {
@@ -179,6 +182,52 @@ struct PublicTable: Decodable {
         let roomIds: [String]?
         let noteId: String?
         let affectedSuspects: [String]?
+    }
+
+    struct ServerMoment: Decodable, Identifiable, Equatable {
+        enum Kind: String, Decodable, Equatable {
+            case butler, announcement, inspector, suggestion, passage
+            case turnIn = "turn-in"
+            case accusation
+            case unknown
+
+            init(from decoder: Decoder) throws {
+                let raw = try decoder.singleValueContainer().decode(String.self)
+                self = Kind(rawValue: raw) ?? .unknown
+            }
+        }
+
+        enum PassageOutcome: String, Decodable, Equatable {
+            case clear
+            case peek
+            case droppedEvidence = "dropped-evidence"
+            case foundItem = "found-item"
+            case lost
+            case unknown
+
+            init(from decoder: Decoder) throws {
+                let raw = try decoder.singleValueContainer().decode(String.self)
+                self = PassageOutcome(rawValue: raw) ?? .unknown
+            }
+        }
+
+        let id: String
+        let kind: Kind
+        let turn: Int
+        let title: String
+        let message: String
+        let announcementType: String?
+        let turnInId: String?
+        let scope: TurnInAnnouncement.Scope?
+        let playerId: String?
+        let targetPlayerId: String?
+        let outcome: PassageOutcome?
+        let suspectId: String?
+        let correctCount: Int?
+        let surrenderCount: Int?
+        let roomId: String?
+        let expiresAt: Double?
+        let durationMs: Double?
     }
 
     struct CaseSettings: Decodable, Equatable {
@@ -221,6 +270,8 @@ struct PublicTable: Decodable {
     let nextInterruptionAt: Double?
     let lockedRooms: [String]?
     let announcements: [Announcement]?
+    let moments: [ServerMoment]?
+    let clockPaused: Bool?
     let inspectorNoteIds: [String]
     let itemRooms: [String]?
     let turn: Turn?
@@ -238,6 +289,8 @@ struct PublicTable: Decodable {
     var activePlayer: Player? { players.first { $0.id == turn?.playerId } }
     var winner: Player? { players.first { $0.id == winnerPlayerId } }
     var hasServerClock: Bool { caseSettings != nil || startedAt != nil || nextInterruptionAt != nil }
+    var serverMoments: [ServerMoment] { status == .active ? (moments ?? []) : [] }
+    var isClockPaused: Bool { clockPaused == true || !serverMoments.isEmpty || turnIn != nil }
 
     var orderedPlayers: [Player] {
         guard let turnOrder, !turnOrder.isEmpty else { return players }
@@ -273,6 +326,17 @@ struct PublicTable: Decodable {
               let step = currentDisproofStep,
               step.suggestionId == suggestion.id else { return nil }
         return step
+    }
+
+    /// Disproof step held on screen: follows server pacing and keeps the positive
+    /// "<X> can prove <Y> wrong" beat visible until the private card is sent (Item 98).
+    var visibleDisproofStep: DisproofStep? {
+        if let step = activeDisproofStep { return step }
+        guard let suggestion = activeSuggestion,
+              suggestion.status == .awaitingDisproof,
+              let responderId = suggestion.responderId else { return nil }
+        return activeDisproofSteps.last(where: { $0.canDisprove })
+            ?? DisproofStep(suggestionId: suggestion.id, index: activeDisproofSteps.count, playerId: responderId, canDisprove: true)
     }
 
     /// Persistent public reveals, synthesizing a legacy group for older snapshots without `publicCardEvents`.
@@ -312,6 +376,10 @@ struct PublicTable: Decodable {
             return "Surrendered by \(names.isEmpty ? "a detective" : names.joined(separator: ", "))"
         case .longGameTurnIn:
             return "Turned in for Inspector Brown"
+        case .passageDrop:
+            var seen: Set<String> = []
+            let names = event.cards.compactMap { optionalPlayerName($0.playerId) }.filter { seen.insert($0).inserted }
+            return "Dropped in the secret passage by \(names.isEmpty ? "a detective" : names.joined(separator: ", "))"
         case .legacyEvidence, .unknown:
             return "In the Evidence Room"
         }
@@ -446,6 +514,10 @@ struct TableAPI {
         try await request("/api/table/sessions/\(code)/start", body: ["themeId": theme], token: token, timeout: 900)
     }
 
+    func rotateCode(_ code: String, token: String) async throws -> TableEnvelope {
+        try await request("/api/table/sessions/\(code)/rotate-code", body: [:], token: token)
+    }
+
     func addBot(_ code: String, token: String) async throws -> TableEnvelope {
         try await request("/api/table/sessions/\(code)/add-bot", body: [:], token: token)
     }
@@ -465,6 +537,10 @@ struct TableAPI {
                 "nextAtMinutes": nextAtMinutes,
             ],
         ], token: token)
+    }
+
+    func continueMoment(_ code: String, token: String, momentId: String) async throws -> TableEnvelope {
+        try await request("/api/table/sessions/\(code)/continue-moment", body: ["momentId": momentId], token: token)
     }
 
     func close(_ code: String, token: String) async throws -> TableEnvelope {

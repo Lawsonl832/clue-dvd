@@ -95,7 +95,7 @@ struct HostSession: Codable, Equatable {
 
 struct PublicMoment: Identifiable {
     enum Tone { case gold, alert, violet }
-    enum Kind { case move, suggestion, butler, inspector, accusation, evidence, opening }
+    enum Kind { case move, suggestion, butler, inspector, accusation, evidence, opening, turnIn, passage }
 
     let id: String
     let title: String
@@ -106,23 +106,27 @@ struct PublicMoment: Identifiable {
     var turn: Int? = nil
     var kind: Kind = .inspector
     var suspectId: String? = nil
+    var playerName: String? = nil
+    var targetSuspectId: String? = nil
+    var targetPlayerName: String? = nil
+    var passageOutcome: PublicTable.ServerMoment.PassageOutcome? = nil
+    var leadQuote: String? = nil
     var cardIds: [String] = []
     var correctCount: Int? = nil
     var disprovedPrivately: Bool = false
+    var scopeLabel: String? = nil
+    var footerNote: String? = nil
+    var roomId: String? = nil
+    var expiresAt: Date? = nil
+    var readingDuration: TimeInterval? = nil
 
-    /// Reading time before the moment continues by itself (matches the web host's momentReadMs):
-    /// nobody may be holding the remote during a phone-driven game.
-    var readSeconds: Double {
-        let words = detail.split(whereSeparator: { $0.isWhitespace }).count
-        let base: Double = kind == .accusation ? 9 : 7
-        return min(kind == .opening ? 45 : 24, max(9, base + Double(words) * 0.38))
-    }
+    var requiresContinue: Bool { kind == .turnIn }
 
     /// Whose server voice reads this announcement.
     var voice: TableAudio.Role? {
         switch art {
         case "Butler Image": .butler
-        case "Inspector screen": .inspector
+        case "Inspector screen", "Inspector Brown": .inspector
         default: nil
         }
     }
@@ -149,7 +153,11 @@ struct PublicMoment: Identifiable {
     private var publicReveals: [PublicTable.PublicCardEvent] = []
     var activePublicReveal: PublicTable.PublicCardEvent? { publicReveals.first }
     var pendingPublicRevealIDs: Set<String> { Set(publicReveals.map(\.id)) }
-    private(set) var moments: [PublicMoment] = []
+    var moments: [PublicMoment] {
+        guard let table else { return [] }
+        return table.serverMoments.map { Self.mapServerMoment($0, table: table) }
+    }
+    private(set) var continuingMomentId: String?
     private(set) var history: [PublicMoment] = []
     private(set) var online = false
     private(set) var busy = false
@@ -168,7 +176,7 @@ struct PublicMoment: Identifiable {
 
     var joinURL: URL? {
         guard let session else { return nil }
-        return TableAPI.joinURL(for: session.origin, code: session.code, override: joinAddress, lanIP: detectedLANIP)
+        return TableAPI.joinURL(for: session.origin, code: table?.code ?? session.code, override: joinAddress, lanIP: detectedLANIP)
     }
 
     var resolvedPhoneOriginPreview: String? {
@@ -326,7 +334,7 @@ struct PublicMoment: Identifiable {
         hasPublicEventBaseline = false
         seenAnnouncementIDs = []
         hasAnnouncementBaseline = false
-        moments = []
+        continuingMomentId = nil
         history = []
         online = false
         connectionTerminated = false
@@ -334,9 +342,36 @@ struct PublicMoment: Identifiable {
     }
 
     func cancelSetup() { showingSetup = false }
-    func dismissMoment() { if !moments.isEmpty { moments.removeFirst() } }
     func dismissPublicReveal() { if !publicReveals.isEmpty { publicReveals.removeFirst() } }
     func skipMove() { move = nil }
+
+    var hasHostToken: Bool {
+        guard let session else { return false }
+        if session.read("host") != nil { return true }
+        #if DEBUG && targetEnvironment(simulator)
+        if let envToken = ProcessInfo.processInfo.environment["CLUE_TEST_HOST_TOKEN"], !envToken.isEmpty {
+            return true
+        }
+        #endif
+        return false
+    }
+
+    func continueCurrentMoment() async {
+        guard let session, let current = moments.first, current.requiresContinue, continuingMomentId != current.id else { return }
+        guard let token = hostToken(for: session) else { return }
+        continuingMomentId = current.id
+        defer {
+            if continuingMomentId == current.id { continuingMomentId = nil }
+        }
+        let api = TableAPI(origin: session.origin)
+        do {
+            let response = try await api.continueMoment(session.code, token: token, momentId: current.id)
+            guard self.session == session, let updated = response.table else { return }
+            accept(updated, live: true)
+        } catch {
+            await refreshAfterFailure(api, session: session, error: error)
+        }
+    }
 
     func handleBackground() {
         // Clear transient animations and immediately abort live socket while backgrounded
@@ -368,7 +403,7 @@ struct PublicMoment: Identifiable {
     private func reconcileForegroundSnapshot(for target: HostSession) async {
         let api = TableAPI(origin: target.origin)
         do {
-            let latest = try await api.get(target.code)
+            let latest = try await api.get(target.code, token: target.read("host"))
             guard session == target, let current = latest.table else { return }
             let missedUpdates = table.map { current.version > $0.version } ?? true
             accept(current, live: false)
@@ -416,6 +451,22 @@ struct PublicMoment: Identifiable {
               table.players.count >= table.rules.minPlayers,
               table.players.contains(where: { !$0.isBot }) else { return }
         showingSetup = true
+    }
+
+    func rotateCode() async {
+        guard !busy, let table, table.status == .lobby,
+              let session, let token = hostToken(for: session) else { return }
+        error = nil
+        busy = true
+        defer { busy = false }
+        let api = TableAPI(origin: session.origin)
+        do {
+            let response = try await api.rotateCode(table.code, token: token)
+            guard self.session == session, let updated = response.table else { return }
+            accept(updated, live: true)
+        } catch {
+            await refreshAfterFailure(api, session: session, error: error)
+        }
     }
 
     func addBot() async {
@@ -479,15 +530,18 @@ struct PublicMoment: Identifiable {
     }
 
     private func hostToken(for session: HostSession) -> String? {
-        guard let token = session.read("host") else {
-            error = "The host key is unavailable on this Apple TV."
-            return nil
+        if let token = session.read("host") { return token }
+        #if DEBUG && targetEnvironment(simulator)
+        if let envToken = ProcessInfo.processInfo.environment["CLUE_TEST_HOST_TOKEN"], !envToken.isEmpty {
+            return envToken
         }
-        return token
+        #endif
+        error = "The host key is unavailable on this Apple TV."
+        return nil
     }
 
     private func refreshAfterFailure(_ api: TableAPI, session: HostSession, error: any Error) async {
-        let refreshed = try? await api.get(session.code)
+        let refreshed = try? await api.get(session.code, token: session.read("host"))
         guard self.session == session else { return }
         if let current = refreshed?.table { accept(current) }
         self.error = error.localizedDescription
@@ -568,7 +622,6 @@ struct PublicMoment: Identifiable {
         _ socket: URLSessionWebSocketTask, session: HostSession, connected: () -> Void
     ) async throws {
         try await withTaskCancellationHandler {
-            // Public subscription by design. Host authorization is only used for HTTP mutations.
             defer { (socket as URLSessionTask).cancel() }
             var lastServerActivity = Date.now
             let heartbeat = Task {
@@ -587,7 +640,10 @@ struct PublicMoment: Identifiable {
                 }
             }
             defer { heartbeat.cancel() }
-            try await socket.send(.string(#"{"type":"subscribe"}"#))
+            var subscription = ["type": "subscribe"]
+            if let token = session.read("host") { subscription["token"] = token }
+            let payload = try JSONEncoder().encode(subscription)
+            try await socket.send(.string(String(decoding: payload, as: UTF8.self)))
             while !Task.isCancelled, self.session == session {
                 let frame = try await socket.receive()
                 lastServerActivity = Date.now
@@ -600,7 +656,7 @@ struct PublicMoment: Identifiable {
                 let message = try JSONDecoder().decode(TableEnvelope.self, from: data)
                 guard !Task.isCancelled, self.session == session else { return }
                 if message.type == "pong" { continue }
-                guard let current = message.table, current.code == session.code else { continue }
+                guard let current = message.table else { continue }
                 if message.type == "snapshot" {
                     if table.map({ current.version >= $0.version }) ?? true {
                         move = nil
@@ -716,9 +772,9 @@ struct PublicMoment: Identifiable {
         table = next
         if next.status != .active {
             move = nil
-        lastMove = nil
+            lastMove = nil
             publicReveals = []
-            moments = []
+            continuingMomentId = nil
         }
         syncPublicCardEvents(next, live: live)
         syncAnnouncements(next, live: live)
@@ -795,7 +851,8 @@ struct PublicMoment: Identifiable {
         guard let session, table.status == .active, let token = session.read("host") else { return }
         let clockKey = "ClueTableClock.\(session.storageKey)"
         var clock = loadClock(forKey: clockKey) ?? InspectorSchedule.Clock(startedAt: initialClockDate, count: 0, pending: nil)
-        if let delivered = table.lastTurnIn?.interruptionCount, delivered > clock.count {
+        let delivered = table.turnInHistory?.compactMap(\.interruptionCount).last ?? table.lastTurnIn?.interruptionCount
+        if let delivered, delivered > clock.count {
             clock.count = delivered
             if let pending = clock.pending, pending.interruptionCount <= delivered {
                 clock.pending = nil
@@ -869,18 +926,190 @@ struct PublicMoment: Identifiable {
         }
     }
 
-    private func record(_ moment: PublicMoment, announce: Bool = true) {
+    private static func mapServerMoment(_ moment: PublicTable.ServerMoment, table: PublicTable) -> PublicMoment {
+        var mapped = describeServerMoment(moment, table: table)
+        mapped.expiresAt = moment.expiresAt.map { Date(timeIntervalSince1970: $0 / 1000) }
+        mapped.readingDuration = moment.durationMs.map { $0 / 1000 }
+        return mapped
+    }
+
+    private static func describeServerMoment(_ moment: PublicTable.ServerMoment, table: PublicTable) -> PublicMoment {
+        switch moment.kind {
+        case .suggestion:
+            return PublicMoment(id: moment.id, title: moment.title, detail: moment.message,
+                                icon: "person.2", turn: moment.turn, kind: .suggestion)
+        case .butler:
+            return PublicMoment(
+                id: moment.id,
+                title: moment.title,
+                detail: moment.message,
+                icon: "bell.fill",
+                art: "Butler Image",
+                tone: .gold,
+                turn: moment.turn,
+                kind: .butler
+            )
+        case .announcement:
+            let icon: String
+            switch moment.announcementType {
+            case "unlock_rooms": icon = "lock.open.fill"
+            case "dramatic_event": icon = "sparkles"
+            default: icon = "magnifyingglass"
+            }
+            return PublicMoment(
+                id: moment.id,
+                title: moment.title,
+                detail: moment.message,
+                icon: icon,
+                art: "Inspector screen",
+                tone: moment.announcementType == "dramatic_event" ? .violet : .gold,
+                turn: moment.turn,
+                kind: .inspector
+            )
+        case .inspector:
+            return PublicMoment(
+                id: moment.id,
+                title: moment.title,
+                detail: moment.message,
+                icon: "magnifyingglass",
+                art: "Inspector screen",
+                tone: .gold,
+                turn: moment.turn,
+                kind: .inspector
+            )
+        case .turnIn:
+            let scopeLabel = moment.roomId.map(Cards.name) ?? (moment.scope == .mostCards ? "Most Cards" : "All Detectives")
+            return PublicMoment(
+                id: moment.id,
+                title: moment.title,
+                detail: moment.message,
+                icon: "magnifyingglass",
+                art: "Inspector Brown",
+                tone: .gold,
+                turn: moment.turn,
+                kind: .turnIn,
+                scopeLabel: scopeLabel,
+                footerNote: "Detectives are choosing a card on their phones.",
+                roomId: moment.roomId
+            )
+        case .accusation:
+            return PublicMoment(
+                id: moment.id,
+                title: moment.title,
+                detail: moment.message,
+                icon: "xmark.seal.fill",
+                art: nil,
+                tone: .alert,
+                turn: moment.turn,
+                kind: .accusation,
+                suspectId: moment.suspectId,
+                correctCount: moment.correctCount
+            )
+        case .passage:
+            let outcome = moment.outcome ?? .clear
+            let actor = table.players.first { $0.id == moment.playerId }
+            let target = moment.targetPlayerId.flatMap { targetId in
+                table.players.first { $0.id == targetId }
+            }
+            let title: String
+            let icon: String
+            let tone: PublicMoment.Tone
+            let leadQuote: String
+            let scopeLabel: String
+            let footerNote: String
+            switch outcome {
+            case .clear, .unknown:
+                title = "Clear Passage"
+                icon = "door.left.hand.open"
+                tone = .gold
+                leadQuote = "Silent footsteps along the hidden stair…"
+                scopeLabel = "Safe Passage"
+                footerNote = "Continue the turn as normal."
+            case .peek:
+                if target != nil {
+                    title = "Secret Peek"
+                    icon = "eye.fill"
+                    tone = .violet
+                    leadQuote = "A glimpse through a crack in the paneling…"
+                    scopeLabel = "Private Peek"
+                    footerNote = "The peeked card stays private."
+                } else {
+                    title = "Empty Shadows"
+                    icon = "eye.slash.fill"
+                    tone = .violet
+                    leadQuote = "No lantern burns beyond the wall…"
+                    scopeLabel = "No Cards to Peek"
+                    footerNote = "Continue the turn as normal."
+                }
+            case .droppedEvidence:
+                let mustDrop = !moment.message.localizedCaseInsensitiveContains("no evidence")
+                title = "Dropped Evidence"
+                icon = "rectangle.stack.fill"
+                tone = .alert
+                leadQuote = "Something slipped loose in the dark…"
+                scopeLabel = mustDrop ? "Leave 1 Card Behind" : "No Cards Held"
+                footerNote = mustDrop
+                    ? "Choosing a card on their phone to place face up in the Evidence Room."
+                    : "Continue the turn as normal."
+            case .foundItem:
+                title = "Found in the Passage"
+                icon = "sparkles"
+                tone = .gold
+                leadQuote = "Glinting beneath a loose floorboard…"
+                scopeLabel = "Butler’s Pantry"
+                footerNote = "Added privately into their hand."
+            case .lost:
+                title = "Lost in the Dark"
+                icon = "flame.fill"
+                tone = .violet
+                leadQuote = "A draft blows out your candle…"
+                scopeLabel = "Turn Ended"
+                footerNote = "Arrived safely, but the turn ends with no action."
+            }
+            return PublicMoment(
+                id: moment.id,
+                title: title,
+                detail: moment.message,
+                icon: icon,
+                art: nil,
+                tone: tone,
+                turn: moment.turn,
+                kind: .passage,
+                suspectId: actor?.suspectId,
+                playerName: actor?.name,
+                targetSuspectId: target?.suspectId,
+                targetPlayerName: target?.name,
+                passageOutcome: outcome,
+                leadQuote: leadQuote,
+                scopeLabel: scopeLabel,
+                footerNote: footerNote
+            )
+        case .unknown:
+            return PublicMoment(
+                id: moment.id,
+                title: moment.title,
+                detail: moment.message,
+                icon: "sparkles",
+                art: "Inspector screen",
+                tone: .gold,
+                turn: moment.turn,
+                kind: .inspector
+            )
+        }
+    }
+
+    private func record(_ moment: PublicMoment, announce _: Bool = true) {
         if history.contains(where: { $0.id == moment.id }) { return }
         history.insert(moment, at: 0)
         if history.count > 25 { history.removeLast() }
-        if announce { moments.append(moment) }
     }
 }
 
 func suggestionStatus(_ suggestion: PublicTable.Suggestion, table: PublicTable) -> String {
+    let suggester = table.playerName(suggestion.playerId)
     if let step = table.activeDisproofStep, step.suggestionId == suggestion.id {
         let stepName = table.playerName(step.playerId)
-        return step.canDisprove ? "\(stepName) can disprove." : "\(stepName) cannot disprove."
+        return step.canDisprove ? "\(stepName) can prove \(suggester) wrong." : "\(stepName) cannot disprove."
     }
     let name = table.playerName(suggestion.responderId)
     switch suggestion.status {
@@ -888,7 +1117,7 @@ func suggestionStatus(_ suggestion: PublicTable.Suggestion, table: PublicTable) 
         if suggestion.responderId == nil {
             return "Checking detectives around the table…"
         }
-        return "Waiting for \(name) to show a card."
+        return "\(name) can prove \(suggester) wrong."
     case .disproved: return "\(name) showed a card privately."
     case .undisproved: return "No detective could disprove the suggestion."
     }

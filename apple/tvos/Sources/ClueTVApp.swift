@@ -943,51 +943,7 @@ struct HostScreen: View {
                     )
                 }
 
-                VStack(alignment: .leading, spacing: denseSidebar ? 4 : 6) {
-                    HStack {
-                        HStack(spacing: 7) {
-                            Text("❖")
-                                .font(.system(size: 13))
-                                .foregroundStyle(Manor.gold)
-                                .accessibilityHidden(true)
-                            Text("TURN ORDER")
-                                .font(Manor.display(21))
-                                .tracking(1.8)
-                                .foregroundStyle(Manor.lightGold)
-                        }
-                        Spacer()
-                        Text("\(ordered.count) DETECTIVES")
-                            .font(Manor.display(16))
-                            .tracking(1.4)
-                            .foregroundStyle(Manor.secondary)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 3)
-                            .background(Manor.velvetDeep.opacity(0.85), in: Capsule())
-                            .overlay { Capsule().strokeBorder(Manor.borderBrass, lineWidth: 1) }
-                    }
-                    if ordered.count <= 3 {
-                        HStack(spacing: 10) {
-                            ForEach(ordered) { turnOrderRow($0, table: table, size: 25, compact: denseSidebar) }
-                        }
-                    } else {
-                        let half = (ordered.count + 1) / 2
-                        HStack(alignment: .top, spacing: 12) {
-                            VStack(spacing: denseSidebar ? 2 : 4) {
-                                ForEach(ordered.prefix(half)) { turnOrderRow($0, table: table, size: denseSidebar ? 22 : 24, compact: denseSidebar) }
-                            }
-                            VStack(spacing: denseSidebar ? 2 : 4) {
-                                ForEach(ordered.dropFirst(half)) { turnOrderRow($0, table: table, size: denseSidebar ? 22 : 24, compact: denseSidebar) }
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, denseSidebar ? 7 : 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background {
-                    RoundedRectangle(cornerRadius: 16).fill(Manor.velvetCard)
-                }
-                .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Manor.borderBrass, lineWidth: 1.1) }
+                TurnOrderMedallions(table: table, ordered: ordered)
 
                 if !locked.isEmpty {
                     HStack(spacing: 10) {
