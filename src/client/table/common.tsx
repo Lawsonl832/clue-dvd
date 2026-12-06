@@ -36,7 +36,22 @@ export function PhoneFrame({ children, title = "Detective Notebook", subtitle, s
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(header);
-    return () => { observer.disconnect(); root.style.removeProperty("--phone-header-h"); };
+    // Folding/unfolding a Duo or rotating can change the header without a resize callback reaching us: re-measure
+    // on every viewport change and once the fonts land (owner item 109).
+    const later = () => requestAnimationFrame(measure);
+    window.addEventListener("resize", later);
+    window.addEventListener("orientationchange", later);
+    window.visualViewport?.addEventListener("resize", later);
+    document.addEventListener("visibilitychange", later);
+    void document.fonts?.ready.then(later);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", later);
+      window.removeEventListener("orientationchange", later);
+      window.visualViewport?.removeEventListener("resize", later);
+      document.removeEventListener("visibilitychange", later);
+      root.style.removeProperty("--phone-header-h");
+    };
   }, []);
   const accent = suspectId ? pawnColors[suspectId] : undefined;
   const accentStyle = accent ? {

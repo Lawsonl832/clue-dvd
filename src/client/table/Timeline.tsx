@@ -64,11 +64,12 @@ const filters: { id: TimelineFilter; label: string }[] = [
   { id: "all", label: "All" }, { id: "suggestions", label: "Suggestions" }, { id: "clues", label: "Clues" },
 ];
 
-function EventRow({ event, fresh, onCard }: { event: TimelineEvent; fresh: boolean; onCard: (cardId: string) => void }) {
+function EventRow({ event, fresh, onCard, col, above }: { event: TimelineEvent; fresh: boolean; onCard: (cardId: string) => void; col: number; above: boolean }) {
   const color = event.suspectId ? pawnColors[event.suspectId] : undefined;
-  const style = color ? { "--who": color } as CSSProperties : undefined;
+  // Owner item 108: entries alternate above and below one axis line, each drawn to its marker on the line.
+  const style = { ...(color ? { "--who": color } : {}), "--col": col } as CSSProperties;
   return (
-    <li className={`tl-event tl-${event.icon}${event.private ? " tl-private" : ""}${fresh ? " ui-enter" : ""}${event.group === "moves" ? " tl-quiet" : ""}`}
+    <li className={`tl-event ${above ? "tlh-above" : "tlh-below"} tl-${event.icon}${event.private ? " tl-private" : ""}${fresh ? " ui-enter" : ""}${event.group === "moves" ? " tl-quiet" : ""}`}
       style={style}>
       <span className={`tl-icon${color ? " tl-icon-who" : ""}`}><Icon name={event.icon} size={17} /></span>
       <div className="tl-body">
@@ -95,6 +96,7 @@ export function CaseFile({ events, currentTurn }: { events: TimelineEvent[]; cur
   const zoomed = zoom ?? lastZoom.current;
   const shown = filterTimeline(events, filter);
   const groups = groupByTurn(shown);
+  const placed = placeOnAxis(groups);
   const known = useRef<Set<string> | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLOListElement>(null);
@@ -146,10 +148,12 @@ export function CaseFile({ events, currentTurn }: { events: TimelineEvent[]; cur
       </div> : <div className="tlh-scroll" ref={scroller} tabIndex={0} role="region" aria-label="Case File timeline, swipe sideways; newest on the right"
         onScroll={(event) => { const el = event.currentTarget; pinned.current = el.scrollWidth - el.scrollLeft - el.clientWidth < 90; }}>
         <ol className="tl-turns tlh-track" ref={track}>
-        {groups.map(({ turn, events: list }) => (
+        <li className="tlh-axis" aria-hidden="true" style={{ "--cols": placed.cols } as CSSProperties} />
+        {groups.map(({ turn, events: list }, groupIndex) => (
           <li key={`${turn}-${list[0].key}`} className={`tl-turn${turn === currentTurn ? " tl-turn-now" : ""}`}>
-            <h3 className="tl-turn-head"><span>{turn ? `Turn ${turn}` : "Earlier"}</span>{turn === currentTurn && <em>Now</em>}</h3>
-            <ol className="tl-events">{list.map((event) => <EventRow key={event.key} event={event} fresh={fresh(event.key)} onCard={setZoom} />)}</ol>
+            <h3 className="tl-turn-head" style={{ "--col": placed.heads[groupIndex] } as CSSProperties}><span>{turn ? `Turn ${turn}` : "Earlier"}</span>{turn === currentTurn && <em>Now</em>}</h3>
+            <ol className="tl-events">{list.map((event) => <EventRow key={event.key} event={event} fresh={fresh(event.key)} onCard={setZoom}
+              col={placed.events.get(event.key)!.col} above={placed.events.get(event.key)!.above} />)}</ol>
           </li>
         ))}
         </ol>
@@ -159,4 +163,16 @@ export function CaseFile({ events, currentTurn }: { events: TimelineEvent[]; cur
       </Sheet>
     </section>
   );
+}
+
+/** Grid columns along the axis: each turn label takes one column, then its entries, alternating above and below the line. */
+function placeOnAxis(groups: { events: TimelineEvent[] }[]) {
+  const heads: number[] = [];
+  const events = new Map<string, { col: number; above: boolean }>();
+  let col = 1, index = 0;
+  for (const group of groups) {
+    heads.push(col++);
+    for (const event of group.events) events.set(event.key, { col: col++, above: index++ % 2 === 0 });
+  }
+  return { heads, events, cols: col };
 }
