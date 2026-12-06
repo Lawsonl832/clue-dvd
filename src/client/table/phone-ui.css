@@ -920,3 +920,6 @@ html:has(.table-flight-received, .table-reveal) .table-dock { visibility: hidden
 .table-picker-head p { margin-inline: -82px; }
 .table-picker-head h3 { font-size: clamp(.76rem, 3.4vw, 1.05rem); letter-spacing: .06em; white-space: normal; line-height: 1.2; }
 .table-picker-back, .table-picker-quick { padding: 0 11px; letter-spacing: .1em; }
+/* 121 (owner photo): zoom the room art in so it fills the card frame on the "Your turn" panel (no cream margins). */
+.turn-hero.turn-hero-mine .turn-hero-room img { object-fit: cover !important; transform: scale(1.32); transform-origin: 50% 50%; }
+.turn-hero.turn-hero-mine .turn-hero-room img { transform: scale(1.55); transform-origin: 50% 52%; }
