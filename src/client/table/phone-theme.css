@@ -378,3 +378,7 @@ html.phone-join-mode .phone-shell > .phone-top-deco { top: 1px; left: 52px; righ
 @media (orientation: portrait) {
   html body .phone-shell.phone-shell { padding-left: 16px !important; padding-right: 16px !important; }
 }
+
+/* Owner item 106 (Dec 6): rounded corners on every character-select portrait, not only the chosen one. */
+.table-join-cardframe { overflow: hidden !important; border-radius: 10px !important; }
+.table-join-cardframe > *, .table-join-cardframe img { border-radius: inherit; }
