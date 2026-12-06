@@ -1025,3 +1025,11 @@ html:has(.turn-takeover) .table-dock { visibility: hidden; }
   border: 1px solid rgba(243, 211, 130, .5); background: #0f0813; box-shadow: 0 8px 18px rgba(0, 0, 0, .45); cursor: zoom-in; }
 .tl-evidence-card:active { transform: scale(.97); }
 .tl-evidence small { font: italic .72rem var(--font-body, Georgia, serif); color: rgba(243, 211, 130, .8); text-align: center; }
+
+/* Item 148 (owner): the turn-box room card is no longer over-zoomed. The art fills the card by itself now (item 131),
+   so the old 1.55 zoom from the contain era is dropped in every orientation. */
+.turn-hero.turn-hero-mine .turn-hero-room img { transform: none !important; }
+/* Item 149 (owner): the dashed connector reaches the timeline on phones. The axis sits in the middle of a 34px row, so
+   the line must run the gap plus half that row (it stopped ~17px short). */
+.tlh-track .tlh-above .tl-body::after { bottom: calc(-1 * var(--tlh-gap) - 17px); }
+.tlh-track .tlh-below .tl-body::after { top: calc(-1 * var(--tlh-gap) - 17px); }
