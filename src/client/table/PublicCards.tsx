@@ -36,7 +36,7 @@ export function CardCategoryIcon({ kind, size = 11 }: { kind: CardThemeKind; siz
   }
 }
 
-function eventsOf(table: PublicTable): PublicCardEvent[] {
+export function eventsOf(table: PublicTable): PublicCardEvent[] {
   if (table.publicCardEvents) return table.publicCardEvents;
   return table.evidence.length
     ? [{ id: "evidence", turn: 0, type: "legacy-evidence", cards: table.evidence.map((cardId) => ({ cardId, playerId: null })) }]

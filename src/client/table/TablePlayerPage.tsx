@@ -307,7 +307,7 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
       style={{ "--dir": tabMotion } as CSSProperties}>
       {selectedTab === "Turn" && table.status === "active" && <TurnActions key={table.turn?.number} me={me} table={table} scanUrl={scanUrl}
         disabled={busy || !online} command={command} suggesterName={suggester?.name} />}
-      {selectedTab === "Case File" && <CaseFile events={events} currentTurn={table.status === "active" ? table.turn?.number : undefined} />}
+      {selectedTab === "Case File" && <CaseFile events={events} table={table} currentTurn={table.status === "active" ? table.turn?.number : undefined} />}
       {selectedTab === "Cluepad" && <Cluepad me={me} table={table} onSave={(pad) => command({ type: "pad", ...pad })} />}
       {selectedTab === "Notes" && <PrivateNotes me={me} turn={table.turn?.number} onSave={saveNotes} />}
     </div>

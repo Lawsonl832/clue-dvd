@@ -1015,3 +1015,13 @@ html:has(.turn-takeover) .table-dock { visibility: hidden; }
 .table-picker-card:has(.table-picker-circled) { overflow: visible; z-index: 1; }
 .table-picker-card:has(.table-picker-circled) > .cb { overflow: hidden; border-radius: inherit; }
 .table-picker-card:has(.table-picker-circled)::after { inset: calc(-12px - 5%) calc(-9px - 6%); }
+
+/* Item 146: Case File > Evidence, every face-up card on one screen. */
+.tl-evidence { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(30%, 96px), 1fr)); }
+@media (min-width: 700px) { .tl-evidence { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 16px 14px; } }
+.tl-evidence li { display: grid; gap: 5px; justify-items: center; }
+.tl-evidence-card { display: block; width: 100%; aspect-ratio: 640 / 942; padding: 0; border-radius: 8px; overflow: hidden;
+  border: 1px solid rgba(243, 211, 130, .5); background: #0f0813; box-shadow: 0 8px 18px rgba(0, 0, 0, .45); cursor: zoom-in; }
+.tl-evidence-card:active { transform: scale(.97); }
+.tl-evidence small { font: italic .72rem var(--font-body, Georgia, serif); color: rgba(243, 211, 130, .8); text-align: center; }

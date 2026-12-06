@@ -4,6 +4,7 @@ import type { PlayerView, PublicTable } from "./api";
 import { Card } from "./Card";
 import { cardNames, pawnColors } from "./data";
 import { Icon } from "./icons";
+import { eventsOf } from "./PublicCards";
 import { Sheet } from "./Sheet";
 import {
   buildTimeline, emptyMemory, filterTimeline, groupByTurn, loadMemory, remember, saveMemory,
@@ -60,9 +61,26 @@ export function useUnread(code: string, playerId: string | undefined, events: Ti
   return read ? events.filter(({ key: id, group }) => group !== "moves" && !read.has(id)).length : 0;
 }
 
-const filters: { id: TimelineFilter; label: string }[] = [
+type CaseView = TimelineFilter | "evidence";
+const filters: { id: CaseView; label: string }[] = [
   { id: "all", label: "All" }, { id: "suggestions", label: "Suggestions" }, { id: "clues", label: "Clues" },
+  { id: "evidence", label: "Evidence" },
 ];
+
+/** Item 146 (owner): every face-up Evidence Room card on one screen, grouped Who / Where / When / What. */
+const evidenceOrder = ["S", "L", "T", "I"];
+function evidenceCards(table: PublicTable | undefined) {
+  if (!table) return [];
+  const seen = new Set<string>();
+  const cards: { cardId: string; owner?: string }[] = [];
+  for (const event of eventsOf(table)) for (const { cardId, playerId } of event.cards) {
+    if (seen.has(cardId)) continue;
+    seen.add(cardId);
+    const handed = event.type === "long-game-turn-in" || event.type === "surrender" || event.type === "passage-drop";
+    cards.push({ cardId, owner: handed ? table.players.find(({ id }) => id === playerId)?.name : undefined });
+  }
+  return cards.sort((a, b) => evidenceOrder.indexOf(a.cardId[0]) - evidenceOrder.indexOf(b.cardId[0]) || a.cardId.localeCompare(b.cardId));
+}
 
 function EventRow({ event, fresh, onCard, col, above }: { event: TimelineEvent; fresh: boolean; onCard: (cardId: string) => void; col: number; above: boolean }) {
   const color = event.suspectId ? pawnColors[event.suspectId] : undefined;
@@ -88,8 +106,10 @@ function EventRow({ event, fresh, onCard, col, above }: { event: TimelineEvent; 
 }
 
 /** The Case File: the same entries as ever, laid out left to right, newest on the right. */
-export function CaseFile({ events, currentTurn }: { events: TimelineEvent[]; currentTurn?: number }) {
-  const [filter, setFilter] = useState<TimelineFilter>("all");
+export function CaseFile({ events, currentTurn, table }: { events: TimelineEvent[]; currentTurn?: number; table?: PublicTable }) {
+  const [view, setFilter] = useState<CaseView>("all");
+  const filter: TimelineFilter = view === "evidence" ? "all" : view;
+  const evidence = evidenceCards(table);
   const [zoom, setZoom] = useState<string | null>(null);
   const lastZoom = useRef<string | null>(null);
   if (zoom) lastZoom.current = zoom;
@@ -102,7 +122,7 @@ export function CaseFile({ events, currentTurn }: { events: TimelineEvent[]; cur
   const track = useRef<HTMLOListElement>(null);
   // Stay on the newest events (the right end) until the reader swipes back to look at older ones.
   const pinned = useRef(true);
-  const count = (id: TimelineFilter) => id === "all" ? events.filter(({ group }) => group !== "moves").length : filterTimeline(events, id).length;
+  const count = (id: CaseView) => id === "evidence" ? evidence.length : id === "all" ? events.filter(({ group }) => group !== "moves").length : filterTimeline(events, id).length;
   const toEnd = (smooth: boolean) => {
     const element = scroller.current;
     if (!element) return;
@@ -136,12 +156,22 @@ export function CaseFile({ events, currentTurn }: { events: TimelineEvent[]; cur
         <span className="tl-hero-sub">Everything said and found at Tudor Mansion</span>
       </header>
       <div className="ui-segment tl-filters" role="radiogroup" aria-label="Show"
-        style={{ "--count": filters.length, "--index": filters.findIndex(({ id }) => id === filter) } as CSSProperties}>
+        style={{ "--count": filters.length, "--index": filters.findIndex(({ id }) => id === view) } as CSSProperties}>
         <span className="ui-segment-thumb" aria-hidden="true" />
-        {filters.map(({ id, label }) => <button key={id} type="button" role="radio" aria-checked={filter === id}
-          className={filter === id ? "active" : ""} onClick={() => setFilter(id)}>{label}<small>{count(id)}</small></button>)}
+        {filters.map(({ id, label }) => <button key={id} type="button" role="radio" aria-checked={view === id}
+          className={view === id ? "active" : ""} onClick={() => setFilter(id)}>{label}<small>{count(id)}</small></button>)}
       </div>
-      {groups.length === 0 ? <div className="tl-empty">
+      {view === "evidence" ? (evidence.length === 0 ? <div className="tl-empty">
+        <Icon name="file" size={34} />
+        <p>The Evidence Room is empty. Cards turned face up for everyone appear here.</p>
+      </div> : <ul className="tl-evidence" aria-label="Evidence Room, face-up cards">
+        {evidence.map(({ cardId, owner }) => <li key={cardId}>
+          <button type="button" className="tl-evidence-card" onClick={() => setZoom(cardId)} aria-label={cardNames[cardId] ?? cardId}>
+            <Card id={cardId} size="fill" sizes="(min-width: 700px) 160px, 30vw" label="" />
+          </button>
+          {owner && <small>From {owner}</small>}
+        </li>)}
+      </ul>) : groups.length === 0 ? <div className="tl-empty">
         <Icon name="file" size={34} />
         <p>{filter === "all" ? "The case file is empty. Moves, suggestions and clues are filed here as they happen."
           : filter === "suggestions" ? "No suggestions yet." : "No clues yet."}</p>
