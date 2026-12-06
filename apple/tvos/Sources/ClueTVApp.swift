@@ -56,6 +56,9 @@ struct HostScreen: View {
         if stage == .active, model.move != nil || model.activePublicReveal != nil || model.table?.visibleDisproofStep != nil {
             return nil
         }
+        // Item 160: once the case is solved the envelope and the end screen own the TV; a leftover verdict pop-up must
+        // never sit over them (it disabled the envelope's Continue).
+        if stage == .envelope || stage == .ending { return nil }
         return model.moments.first
     }
     private var modalIsOpen: Bool { sheet != nil || moment.map { $0.roomId == nil } == true }
@@ -1865,6 +1868,7 @@ private struct ExitHandler: ViewModifier {
     @State private var cardsFlipped = 0
     @State private var done = false
     @State private var stamped = false
+    @FocusState private var continueFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let order: [(key: String, label: String)] = [("suspectId", "WHO"), ("locationId", "WHERE"), ("timeId", "WHEN"), ("itemId", "WHAT")]
@@ -1931,6 +1935,7 @@ EmptyView()
                     Text("Continue").font(Manor.display(26)).tracking(2).padding(.horizontal, 44).padding(.vertical, 14)
                 }
                 .disabled(!done)
+                .focused($continueFocused)
                 .accessibilityIdentifier("envelope-continue")
             }
             .opacity(done ? 1 : 0)
@@ -1985,5 +1990,7 @@ EmptyView()
         }
         await step(0.9, { stamped = true }, animation: .spring(response: 0.42, dampingFraction: 0.55))
         await step(0.9, { done = true }, animation: .easeOut(duration: 0.5))
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        continueFocused = true
     }
 }
