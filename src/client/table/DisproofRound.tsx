@@ -1,7 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import type { PublicTable } from "./api";
 import { Medallion } from "./Card";
-import { CardImg } from "./card-art";
 import { cardNames, pawnColors } from "./data";
 import { cardHaptic } from "./haptics";
 
@@ -9,7 +8,8 @@ type Step = PublicTable["disproofSteps"][number];
 
 /** The detective's whole face in a ring: cropped from the printed card, so the head and shoulders sit centred rather than zoomed in (owner item 93). */
 function Face({ id }: { id: string }) {
-  return <span className="dr-face"><CardImg id={id} sizes="96px" /></span>;
+  // Item 154: the same hand-tuned medallion art as everywhere else (medallion audit, item 147).
+  return <span className="dr-face dr-face-medallion"><Medallion id={id} size={48} /></span>;
 }
 
 /** Who the step is about, from this phone's point of view. */

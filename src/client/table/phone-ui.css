@@ -1108,3 +1108,5 @@ html:has(.turn-takeover) .table-dock { visibility: hidden; }
 .env-back .env-sealed { z-index: 3; animation: env-unseal .35s ease-out 2.45s both; }
 @keyframes env-unseal { from { opacity: 1; } to { opacity: 0; } }
 .env-face { background: none; }
+/* Item 154: the disproof row uses the audited medallion, not an ad-hoc card crop. */
+.dr-face.dr-face-medallion { background: none; overflow: visible; }
