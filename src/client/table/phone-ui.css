@@ -899,3 +899,24 @@ html:has(.table-flight-received, .table-reveal) .table-dock { visibility: hidden
    continue to the very bottom edge; only their tops are tapped, so the home swipe is unaffected. */
 .table-dock { padding-bottom: 0 !important; }
 .table-dock-fan { height: calc(var(--dock-card-h) * .74 + 16px + env(safe-area-inset-bottom)); }
+
+/* 118: picker header: Back top-left, Submit top-right, a smaller one-line title between them. */
+.table-picker-back { position: absolute; top: 0; left: 0; min-height: 36px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+  font: .72rem var(--font-display); letter-spacing: .16em; text-transform: uppercase; color: #ffdf84;
+  background: rgba(20, 9, 26, .6); border: 1px solid rgba(242, 194, 48, .35); }
+.table-picker-back:active { transform: scale(.96); }
+.table-picker-head { padding-inline: 92px; min-height: 36px; }
+.table-picker-head h3 { font-size: clamp(.82rem, 3.6vw, 1.05rem); letter-spacing: .1em; white-space: nowrap; }
+.table-picker-head .table-picker-kicker { font-size: .62rem; }
+.table-picker-head p { margin-inline: -92px; }
+@media (max-width: 520px) { .table-picker-head .table-picker-kicker, .table-picker-head h3 { padding-inline: 0; } }
+/* 119: "<Suspect> can prove you wrong": the name in the suspect's colour, the rest glowing gold. */
+.table-flight-caption strong.table-flight-prove { background: none; color: inherit; -webkit-background-clip: border-box; background-clip: border-box; }
+.table-flight-prove em { font-style: normal; color: color-mix(in srgb, var(--who) 80%, #fff);
+  text-shadow: 0 0 14px color-mix(in srgb, var(--who) 60%, transparent), 0 2px 6px #000; }
+.table-flight-prove b { font-weight: inherit; color: #ffe066;
+  text-shadow: 0 0 10px rgba(255, 214, 70, .85), 0 0 24px rgba(255, 190, 40, .55), 0 2px 6px #000; }
+.table-picker-head { padding-inline: 82px; }
+.table-picker-head p { margin-inline: -82px; }
+.table-picker-head h3 { font-size: clamp(.76rem, 3.4vw, 1.05rem); letter-spacing: .06em; white-space: normal; line-height: 1.2; }
+.table-picker-back, .table-picker-quick { padding: 0 11px; letter-spacing: .1em; }

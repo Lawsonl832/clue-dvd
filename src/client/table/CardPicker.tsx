@@ -77,6 +77,8 @@ export function CardPicker({ mode, room, noWhere = false, hand, disabled, onSubm
       <header className="table-picker-head">
         <span className="table-picker-kicker">{accusing ? "The Evidence Room" : noWhere ? "Suggestion · no room" : `Suggestion · ${cardNames[room]}`}</span>
         <h3>{accusing ? "Make your accusation" : "Make a suggestion"}</h3>
+        {/* Owner item 118: Back lives top-left, Submit top-right; the bottom row is gone. */}
+        {!confirming && onCancel && <button type="button" className="table-picker-back" onClick={onCancel}>‹ Back</button>}
         {/* Owner item 114: submit from the top too, without scrolling past the card rows. */}
         {!confirming && <button type="button" className={`table-picker-quick${complete ? " ready" : ""}`} disabled={!complete || disabled}
           onClick={submit} aria-label={accusing ? "Accuse" : "Submit suggestion"}>{accusing ? "Accuse" : "Submit"}</button>}
@@ -136,12 +138,6 @@ export function CardPicker({ mode, room, noWhere = false, hand, disabled, onSubm
         </div>
       </div>}
 
-      {!confirming && <div className="table-picker-actions">
-        {onCancel && <button type="button" className="phone-button secondary" onClick={onCancel}>Back</button>}
-        <button type="button" className={`phone-button${accusing ? " table-picker-seal" : ""}`} disabled={!complete || disabled} onClick={submit}>
-          {accusing ? "Accuse" : "Suggest"}{complete ? ` · ${chosen.map((id) => cardNames[id]).join(" · ")}` : ""}
-        </button>
-      </div>}
     </section>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Card as CardFace } from "./Card";
-import { cardNames, categories } from "./data";
+import { cardNames, categories, pawnColors } from "./data";
 import { cardHaptic } from "./haptics";
 
 export type Transfer = {
@@ -117,7 +117,9 @@ export function CardTransfer({ transfer, onDone, onAcknowledge, acknowledgementD
           <strong>You peeked at {transfer.name}\u2019s hand</strong>
         </> : <>
           <span>{transfer.name}</span>
-          <strong>{cardNames[transfer.suspectId] ?? transfer.name} can prove you wrong</strong>
+          <strong className="table-flight-prove">{/* Owner item 119: the name in its suspect colour, the rest glowing gold. */}
+            <em style={{ "--who": pawnColors[transfer.suspectId] ?? "#ffdf84" } as CSSProperties}>{cardNames[transfer.suspectId] ?? transfer.name}</em>
+            {" "}<b>can prove you wrong</b></strong>
         </>}
       </p>
       <Card id={transfer.cardId} highResolution />

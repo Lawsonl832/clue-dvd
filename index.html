@@ -10,11 +10,12 @@
       window.addEventListener("error", function (event) {
         var el = event.target;
         if (!el || el.tagName !== "SCRIPT" || !/\/assets\//.test(el.src || "")) return;
-        if (sessionStorage.getItem("clue-entry-reload")) return;
-        sessionStorage.setItem("clue-entry-reload", "1");
+        var tries = Number(sessionStorage.getItem("clue-entry-reload") || 0);
+        if (tries >= 4) return;
+        sessionStorage.setItem("clue-entry-reload", String(tries + 1));
         var params = new URLSearchParams(location.search);
         params.set("v", String(Date.now()));
-        location.replace(location.pathname + "?" + params.toString() + location.hash);
+        setTimeout(function () { location.replace(location.pathname + "?" + params.toString() + location.hash); }, tries ? 1500 * tries : 0);
       }, true);
     </script>
   </head>
