@@ -1110,3 +1110,8 @@ html:has(.turn-takeover) .table-dock { visibility: hidden; }
 .env-face { background: none; }
 /* Item 154: the disproof row uses the audited medallion, not an ad-hoc card crop. */
 .dr-face.dr-face-medallion { background: none; overflow: visible; }
+
+/* Item 156: surrender by sliding a card up out of the hand. The dragged card follows the finger, no lag. */
+.table-dock-card.table-dock-card-dragging { transition: none !important; filter: drop-shadow(0 0 14px rgba(230, 80, 80, .55)); }
+.table-dock-note.table-dock-note-push { color: #ffd2c4; font-weight: 600; }
+.table-dock-note-action { margin-left: 10px; color: #ffdf84; text-decoration: underline; font: inherit; background: none; border: 0; padding: 0; cursor: pointer; }

@@ -75,7 +75,7 @@ function ChoiceStage({ stage, choices, verb, disabled, onChoose }: {
   );
 }
 
-export function HandDock({ cards, choices = [], prompt = "Choose which card to show", verb = "Show", note, away = [], returning, onChoose, disabled, hidden, stage, selected, confirm }: {
+export function HandDock({ cards, choices = [], prompt = "Choose which card to show", verb = "Show", note, noteAction, away = [], returning, onChoose, disabled, hidden, stage, selected, confirm, push }: {
   cards: string[];
   prompt?: string;
   verb?: string;
@@ -91,12 +91,21 @@ export function HandDock({ cards, choices = [], prompt = "Choose which card to s
   /** A card picked but not yet sent: it stays raised and glowing until the player confirms (owner item 57). */
   selected?: string | null;
   confirm?: { label: string; onConfirm: () => void };
+  /** A small action beside the note (e.g. "Put back"). */
+  noteAction?: { label: string; onClick: () => void };
+  /** Item 156 (owner): roll a finger along the hand, then slide the card under it up and out of the dock to give it up. */
+  push?: { onPush: (cardId: string) => void; pushed: string[] };
 }) {
   const count = cards.length;
   const spread = count > 1 ? Math.min(count * 4.5, 40) : 0;
   const [fanRef, { width, cardW, cardH }] = useGeometry(count, spread);
   const [gesture, dispatch] = useReducer(reduce, rest);
   const { active, pinned } = gesture;
+  const [drag, setDrag] = useState(0);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const pushedAway = push?.pushed ?? [];
+  away = [...away, ...pushedAway];
   const press = useRef(gesture.press);
   press.current = gesture.press;
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
@@ -199,9 +208,24 @@ export function HandDock({ cards, choices = [], prompt = "Choose which card to s
     if (press.current?.id !== event.pointerId) return;
     // Mouse released without an up event: end the gesture.
     if (event.pointerType === "mouse" && event.buttons === 0) { dispatch({ type: "cancel", id: event.pointerId }); return; }
+    if (push) {  // pushing only stages the card; sending waits until the end, so a busy moment never blocks the gesture
+      const rise = Math.max(0, (press.current?.y ?? event.clientY) - event.clientY);
+      const index = activeRef.current;
+      if (rise > cardH * .85 && index !== null && !away.includes(cards[index])) {
+        // Pushed out of the hand: the card leaves the dock and the gesture ends.
+        setDrag(0);
+        dispatch({ type: "cancel", id: event.pointerId });
+        push.onPush(cards[index]);
+        return;
+      }
+      setDrag(rise);
+      // While sliding up, the finger stays on the chosen card instead of rolling to its neighbours.
+      if (rise > 14) return;
+    }
     dispatch({ type: "move", id: event.pointerId, index: indexAt(event.clientX) });
   }
   function onPointerUp(event: PointerEvent<HTMLDivElement>) {
+    setDrag(0);
     const start = press.current;
     if (!start || start.id !== event.pointerId) return;
     const index = start.card ? cards.indexOf(start.card) : -1;
@@ -240,10 +264,11 @@ export function HandDock({ cards, choices = [], prompt = "Choose which card to s
           <span className="table-dock-fallback">{fallback}</span>
         </details>}
       </div>}
-      {note && !choosing && <p className="table-dock-note" role="status">{note}</p>}
+      {note && !choosing && <p className={`table-dock-note${push ? " table-dock-note-push" : ""}`} role="status">{note}
+        {noteAction && <button type="button" className="table-link table-dock-note-action" onClick={noteAction.onClick}>{noteAction.label}</button>}</p>}
       <div className="table-dock-fan" ref={fanRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp} onPointerCancel={(event) => dispatch({ type: "cancel", id: event.pointerId })}
-        onLostPointerCapture={(event) => dispatch({ type: "cancel", id: event.pointerId })}>
+        onPointerUp={onPointerUp} onPointerCancel={(event) => { setDrag(0); dispatch({ type: "cancel", id: event.pointerId }); }}
+        onLostPointerCapture={(event) => { setDrag(0); dispatch({ type: "cancel", id: event.pointerId }); }}>
         {cards.map((id, index) => {
           const u = count > 1 ? (index - (count - 1) / 2) / ((count - 1) / 2) : 0;
           const choice = choosing && choices.includes(id);
@@ -251,7 +276,7 @@ export function HandDock({ cards, choices = [], prompt = "Choose which card to s
           const distance = raised === null ? 0 : index - raised;
           // Neighbours lean away from a lifted card so its face is clear.
           const nudge = raised === null || distance === 0 ? 0 : Math.sign(distance) * cardW * .3 / Math.abs(distance) ** .7;
-          const lift = up ? cardH * (choosing ? .56 : .72) : choice ? cardH * (lineUp ? .5 : .12) : 0;
+          const lift = (up ? cardH * (choosing ? .56 : .72) + (push && active === index ? drag : 0) : choice ? cardH * (lineUp ? .5 : .12) : 0);
           // Cards that can answer a suggestion leave the fan and line up above it, side by side.
           const slot = choices.indexOf(id);
           const x = choice && lineUp ? width * (slot + 1) / (choices.length + 1) - cardW / 2 : centerX(index) - cardW / 2 + nudge;
@@ -267,7 +292,7 @@ export function HandDock({ cards, choices = [], prompt = "Choose which card to s
           } as CSSProperties;
           return (
             <button key={id} type="button" ref={(element) => { buttons.current[index] = element; }}
-              className={`table-dock-card${fresh.includes(id) ? " table-dock-card-new" : ""}${up ? " table-dock-card-up" : ""}${selected === id && choosing ? " table-dock-card-selected" : ""}${choice ? " table-dock-card-choice" : ""}${choosing && !choice ? " table-dock-card-muted" : ""}${away.includes(id) ? " table-dock-card-away" : ""}${returning === id ? " table-dock-card-returning" : ""}`}
+              className={`table-dock-card${push && active === index && drag > 0 ? " table-dock-card-dragging" : ""}${fresh.includes(id) ? " table-dock-card-new" : ""}${up ? " table-dock-card-up" : ""}${selected === id && choosing ? " table-dock-card-selected" : ""}${choice ? " table-dock-card-choice" : ""}${choosing && !choice ? " table-dock-card-muted" : ""}${away.includes(id) ? " table-dock-card-away" : ""}${returning === id ? " table-dock-card-returning" : ""}`}
               style={style} data-card={id}
               aria-label={choice ? `${verb} ${cardNames[id]}` : cardNames[id]}
               aria-hidden={away.includes(id) || undefined}

@@ -7,8 +7,7 @@ import type { PlayerView, PublicTable } from "./api";
 import { Board } from "./Board";
 import { DisproofRound } from "./DisproofRound";
 import { CardPicker, rememberAccusation } from "./CardPicker";
-import { ArtCard } from "./common";
-import { cardNames, evidenceRoom, pawnColors, sortHand } from "./data";
+import { cardNames, evidenceRoom, pawnColors } from "./data";
 import { Icon, type IconName } from "./icons";
 import { Sheet } from "./Sheet";
 import { cluepadGuide } from "./cluepad-guide";
@@ -39,38 +38,6 @@ function Observation({ challenge, disabled, onAnswer }: {
   );
 }
 
-const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
-
-function Surrender({ me, disabled, onPay }: { me: PlayerView; disabled: boolean; onPay: (cards: string[]) => void }) {
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [confirming, setConfirming] = useState(false);
-  // The question opens below the hand grid; bring it (and its buttons) into view above the dock.
-  const confirmRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (confirming) confirmRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [confirming]);
-  const unit = me.surrenderCount === 1 ? "card" : "cards";
-  return (
-    <section className="phone-stack turn-panel ui-enter" aria-label="Accusation penalty">
-      <span className="ui-kicker"><Icon name="turnIn" size={14} /> Accusation penalty</span>
-      <h3 className="turn-panel-title">Surrender {me.surrenderCount} {unit}</h3>
-      <p>Choose {me.surrenderCount} {unit} from your hand to turn face up in the Evidence Room.</p>
-      <div className="table-card-grid table-card-grid-hand">
-        {sortHand(me.hand).map((id) => <ArtCard key={id} id={id} selected={chosen.includes(id)}
-          disabled={disabled || (!chosen.includes(id) && chosen.length === me.surrenderCount)}
-          onClick={() => { setConfirming(false); setChosen((cards) => cards.includes(id) ? cards.filter((card) => card !== id) : [...cards, id]); }} />)}
-      </div>
-      {/* Select, then confirm (owner item 57): the chosen cards are shown back before anything is sent. */}
-      {confirming && chosen.length === me.surrenderCount ? <div ref={confirmRef} className="turn-confirm ui-enter" role="alertdialog" aria-label="Confirm surrender">
-        <p>Turn {listFormat.format(chosen.map((id) => cardNames[id]))} face up for everyone?</p>
-        <div className="turn-confirm-cards">{chosen.map((id) => <Card key={id} id={id} size="small" state="selected" />)}</div>
-        <div className="table-picker-actions">
-          <button type="button" className="phone-button secondary" onClick={() => setConfirming(false)}>Not yet</button>
-          <button type="button" className="phone-button" disabled={disabled} onClick={() => onPay(chosen)}>Confirm</button>
-        </div>
-      </div> : <button className="phone-button" type="button" disabled={disabled || chosen.length !== me.surrenderCount}
-        onClick={() => setConfirming(true)}>Surrender Selected {unit}</button>}
-    </section>
-  );
-}
 
 /** A rich, tappable action: icon, title, one-line hint. */
 function ActionTile({ icon, title, hint, tone, index, disabled, onClick, wide, locked }: {
@@ -308,8 +275,7 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
       </Sheet>
       {turn && isMine && turn.phase === "observation" && me.observation && <Observation challenge={me.observation}
         disabled={disabled} onAnswer={(choice) => { void command({ type: "answer-observation", turn: turn.number, choice }); }} />}
-      {turn && isMine && turn.phase === "surrender" && <Surrender me={me} disabled={disabled}
-        onPay={(cardIds) => { void command({ type: "surrender", turn: turn.number, cardIds }); }} />}
+      {/* Item 156: surrendering happens in the hand dock (slide a card up and out); no separate panel. */}
       {canEnd && !choosingAction && <div className="turn-tiles">
         <ActionTile icon="end" tone="gold" index={0} wide disabled={disabled} title="End Turn" hint="Pass to the next detective" onClick={endTurn} />
       </div>}

@@ -193,6 +193,15 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
   useEffect(() => { setDropPick(null); }, [passageChoice?.id]);
   const lostId = lostInDark(table, me?.playerId);
   const [candleSeen, setCandleSeen] = useState<string | null>(null);
+  // Item 156: surrender by sliding cards up out of the hand. Pushed cards wait a beat (with "Put back") before sending.
+  const surrenderTurn = table?.turn?.phase === "surrender" && table.turn.playerId === me?.playerId && me?.surrenderCount ? table.turn.number : null;
+  const [pushed, setPushed] = useState<string[]>([]);
+  useEffect(() => { setPushed([]); }, [surrenderTurn]);
+  useEffect(() => {
+    if (surrenderTurn === null || !me || pushed.length < me.surrenderCount) return;
+    const timer = window.setTimeout(() => { void command({ type: "surrender", turn: surrenderTurn, cardIds: pushed }); }, 2200);
+    return () => window.clearTimeout(timer);
+  }, [pushed, surrenderTurn]); // eslint-disable-line react-hooks/exhaustive-deps
   const turnIn = me?.turnIn ?? null;
   const [turnInPick, setTurnInPick] = useState<string | null>(null);
   useEffect(() => { setTurnInPick(null); }, [turnIn?.id]);
@@ -264,6 +273,21 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
       },
     } : undefined,
     choose: (cardId: string) => { setDropPick(cardId); cardHaptic("selection"); },
+  } : surrenderTurn !== null ? {
+    choices: [], prompt: undefined, verb: undefined, choose: undefined,
+    note: pushed.length >= me.surrenderCount
+      ? `Surrendering ${pushed.map((id) => cardNames[id]).join(" & ")} to the Evidence Room…`
+      : `Wrong accusation · slide ${me.surrenderCount - pushed.length === 1 ? "a card" : `${me.surrenderCount - pushed.length} cards`} up out of your hand to surrender ${me.surrenderCount - pushed.length === 1 ? "it" : "them"}`,
+    noteAction: pushed.length ? { label: "Put back", onClick: () => setPushed([]) } : undefined,
+    push: {
+      pushed,
+      onPush: (cardId: string) => {
+        if (pushed.includes(cardId) || pushed.length >= me.surrenderCount) return;
+        flyToEvidenceRoom(cardId);
+        cardHaptic("cardSent");
+        setPushed((list) => [...list, cardId]);
+      },
+    },
   } : turnIn && table.status === "active" ? {
     // Select, then confirm: a tap in the fan only picks the card (owner item 57).
     choices: turnIn.cardIds,
@@ -382,6 +406,7 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
         </div>}
         {notebook}
         {dock && <HandDock cards={sortHand(me.hand)} choices={dock.choices} prompt={dock.prompt} verb={dock.verb} note={dock.note}
+          noteAction={"noteAction" in dock ? dock.noteAction : undefined} push={"push" in dock ? dock.push : undefined}
           stage={"stage" in dock ? dock.stage : undefined}
           selected={"selected" in dock ? dock.selected : undefined} confirm={"confirm" in dock ? dock.confirm : undefined}
           away={away} returning={returning} onChoose={dock.choose} disabled={busy || !online} />}
