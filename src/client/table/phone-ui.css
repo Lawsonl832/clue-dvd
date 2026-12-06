@@ -1034,50 +1034,77 @@ html:has(.turn-takeover) .table-dock { visibility: hidden; }
 .tlh-track .tlh-above .tl-body::after { bottom: calc(-1 * var(--tlh-gap) - 17px); }
 .tlh-track .tlh-below .tl-body::after { top: calc(-1 * var(--tlh-gap) - 17px); }
 
-/* ---------- Item 151: the solved envelope, the same on every screen ---------- */
+/* ---------- Item 151/153: the solved envelope, the same on every screen. Big, not cheesy. ---------- */
 .env-stage { position: fixed; inset: 0; z-index: 80; display: grid; grid-template-rows: auto 1fr auto; justify-items: center;
-  padding: calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 20px); overflow: hidden;
-  background: radial-gradient(ellipse at 50% 42%, #3a1a4a 0%, #1d0b26 58%, #0c050f 100%);
-  animation: env-fade .5s ease-out both; }
-.env-stage::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .22;
-  background: repeating-linear-gradient(45deg, rgba(255, 255, 255, .03) 0 2px, transparent 2px 6px); }
-.env-kicker { margin: 0; font: .78rem var(--font-display); letter-spacing: .22em; text-transform: uppercase; color: #e8c766; z-index: 1; }
-.env-table { --cw: min(21vw, 15dvh, 170px); --gap: min(3vw, 18px); --step: calc(var(--cw) + var(--gap));
-  position: relative; width: 100%; display: grid; grid-template-rows: auto auto; align-content: center; justify-items: center; gap: min(5dvh, 40px); }
-.env-envelope { position: relative; z-index: 2; width: min(66vw, 42dvh, 420px); aspect-ratio: 1600 / 1000; perspective: 1400px;
-  animation: env-land .8s cubic-bezier(.2, .9, .3, 1.15) .3s both; }
-.env-flip { position: absolute; inset: 0; transform-style: preserve-3d; animation: env-turn .7s ease-in-out 1.5s both; }
+  padding: calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 20px); overflow: hidden; isolation: isolate;
+  background: #0c050f; animation: env-fade .6s ease-out both; }
+.env-backdrop { position: absolute; inset: -4%; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 46%, rgba(26, 8, 34, .35) 0%, rgba(14, 5, 19, .82) 60%, #0b040e 100%),
+    url("/images/theme/hero-05-box-medallion-montage-portrait.webp") center / cover no-repeat;
+  animation: env-drift 22s ease-in-out both; }
+@media (min-aspect-ratio: 1/1) { .env-backdrop { background-image: radial-gradient(ellipse at 50% 46%, rgba(26, 8, 34, .35) 0%, rgba(14, 5, 19, .82) 60%, #0b040e 100%),
+  url("/images/theme/hero-05-box-medallion-montage-1376.webp"); } }
+.env-kicker { margin: 0; font: .8rem var(--font-display); letter-spacing: .24em; text-transform: uppercase; color: #e8c766; }
+.env-table { --cw: min(20vw, 14.5dvh, 180px); --ch: calc(var(--cw) * 942 / 640); --gap: min(3vw, 20px); --step: calc(var(--cw) + var(--gap));
+  --envw: min(64vw, 40dvh, 440px); --envh: calc(var(--envw) * 1000 / 1600); --rowgap: min(4.5dvh, 40px);
+  position: relative; isolation: isolate; width: 100%; display: grid; grid-template-rows: var(--envh) auto; align-content: center;
+  justify-items: center; align-items: center; row-gap: var(--rowgap); }
+.env-envelope { grid-area: 1 / 1; position: relative; z-index: 3; width: var(--envw); height: var(--envh); perspective: 1400px;
+  animation: env-land .85s cubic-bezier(.2, .9, .3, 1.15) .4s both, env-leave .55s ease-in 6.5s forwards; }
+.env-flip { position: absolute; inset: 0; transform-style: preserve-3d; animation: env-turn .7s ease-in-out 1.6s both; }
 .env-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 6px;
-  background: linear-gradient(160deg, #d8b072, #c39654); box-shadow: 0 22px 40px rgba(0, 0, 0, .55); }
+  background: linear-gradient(160deg, #d8b072, #c39654); box-shadow: 0 26px 50px rgba(0, 0, 0, .65); }
 .env-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .env-back { transform: rotateY(180deg); }
 .env-back .env-flap { inset: 0 0 auto 0; height: 52%; object-fit: fill; transform-origin: 50% 0; z-index: 2;
-  animation: env-open .6s ease-in-out 2.4s both; }
-.env-cards { position: relative; z-index: 1; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, var(--cw)); gap: var(--gap); }
-.env-card { display: grid; gap: 6px; justify-items: center;
-  animation: env-slide .75s cubic-bezier(.2, .85, .3, 1.1) calc(3.1s + var(--i) * .3s) both; }
-.env-card-label { font: .7rem var(--font-display); letter-spacing: .16em; text-transform: uppercase; color: #e8c766;
-  animation: env-fade .4s ease-out calc(5.2s + var(--i) * .35s) both; }
+  animation: env-open .85s ease-in-out 2.5s both; }
+.env-cards { grid-area: 2 / 1; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, var(--cw)); gap: var(--gap); }
+.env-card { display: grid; gap: 7px; justify-items: center; z-index: 1;
+  --dx: calc((1.5 - var(--i)) * var(--step)); --dy: calc(-1 * (var(--rowgap) + var(--envh) / 2 + var(--ch) / 2));
+  animation: env-slide 1.15s cubic-bezier(.3, .7, .25, 1) calc(3.3s + var(--i) * .32s) both; }
 .env-card-flip { position: relative; width: var(--cw); aspect-ratio: 640 / 942; transform-style: preserve-3d;
-  animation: env-card-turn .55s ease-in-out calc(4.9s + var(--i) * .35s) both; }
+  animation: env-card-turn .6s cubic-bezier(.3, .6, .3, 1.2) calc(5.3s + var(--i) * .3s) both; }
 .env-card-back, .env-card-front { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
-  border-radius: calc(var(--cw) * .065); overflow: hidden; border: 1px solid rgba(243, 211, 130, .6); box-shadow: 0 12px 24px rgba(0, 0, 0, .5); }
-.env-card-front { transform: rotateY(180deg); }
-.env-result { z-index: 1; display: grid; justify-items: center; gap: 6px; text-align: center; opacity: 0; transform: translateY(12px);
-  transition: opacity .5s ease-out, transform .5s ease-out; }
+  border-radius: calc(var(--cw) * .065); overflow: hidden; border: 1px solid rgba(243, 211, 130, .65); box-shadow: 0 14px 30px rgba(0, 0, 0, .6); }
+.env-card-front { transform: rotateY(180deg); box-shadow: 0 14px 30px rgba(0, 0, 0, .6), 0 0 26px rgba(243, 211, 130, .35); }
+.env-card-label { font: .72rem var(--font-display); letter-spacing: .18em; text-transform: uppercase; color: #e8c766;
+  animation: env-fade .4s ease-out calc(5.6s + var(--i) * .3s) both; }
+/* The stamp lands where the envelope was. */
+.env-stamp { grid-area: 1 / 1; z-index: 4; margin: 0; pointer-events: none; animation: env-stamp .5s cubic-bezier(.2, 1.4, .4, 1) 6.9s both; }
+.env-stamp span { display: block; padding: .12em .42em .08em; rotate: -6deg; font: clamp(2.4rem, 11.5vw, 6.4rem) / 1 var(--font-display);
+  font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #3ecf7c; border: .09em double #3ecf7c; border-radius: .12em;
+  background: rgba(10, 36, 22, .38); text-shadow: 0 0 28px rgba(62, 207, 124, .45), 0 2px 0 rgba(0, 0, 0, .5);
+  box-shadow: 0 0 44px rgba(62, 207, 124, .25), inset 0 0 22px rgba(62, 207, 124, .18); }
+.env-result { display: grid; justify-items: center; gap: 8px; text-align: center; max-width: 640px; opacity: 0; transform: translateY(14px);
+  transition: opacity .6s ease-out, transform .6s ease-out; }
 .env-result-in { opacity: 1; transform: none; }
-.env-result strong { font: 1.9rem var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: #f3d382;
-  text-shadow: 0 0 22px rgba(243, 211, 130, .45); }
-.env-result span { font: italic 1.05rem var(--font-body, Georgia, serif); color: #efe3f6; }
-.env-result em { font-style: normal; color: #ffdf84; }
-.env-result .phone-button { margin-top: 8px; min-width: 200px; }
+.env-winner { margin: 0; display: flex; align-items: center; gap: 12px; font: italic 1.45rem var(--font-body, Georgia, serif); color: #efe3f6; }
+.env-winner em { font: normal 1.6rem var(--font-display); letter-spacing: .06em; color: #ffdf84; text-shadow: 0 0 18px rgba(255, 223, 132, .4); }
+.env-closing { margin: 0; font: italic .95rem/1.45 var(--font-body, Georgia, serif); color: rgba(239, 227, 246, .82);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.env-result .phone-button { margin-top: 6px; min-width: 220px; }
 @keyframes env-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes env-land { from { opacity: 0; transform: translateY(-60dvh) rotate(-14deg) scale(.9); } to { opacity: 1; transform: rotate(-2deg); } }
+@keyframes env-drift { from { transform: scale(1.08); } to { transform: scale(1); } }
+@keyframes env-land { from { opacity: 0; transform: translateY(-70dvh) rotate(-16deg) scale(.9); } to { opacity: 1; transform: rotate(-2deg); } }
+@keyframes env-leave { to { opacity: 0; transform: translateY(-14px) rotate(-2deg) scale(.86); } }
 @keyframes env-turn { from { transform: rotateY(0); } to { transform: rotateY(180deg); } }
-@keyframes env-open { from { transform: rotateX(0); } to { transform: rotateX(-178deg); } }
-@keyframes env-slide { from { opacity: 0; transform: translate(calc((1.5 - var(--i)) * var(--step)), calc(-1 * min(26dvh, 230px))) scale(.55); }
-  20% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes env-open { 0% { transform: rotateX(0); opacity: 1; } 70% { transform: rotateX(-178deg); opacity: 1; } 100% { transform: rotateX(-178deg); opacity: 0; } }
+/* Each card starts hidden inside the envelope, rises out of the open slot, then flies down to its place on the table. */
+@keyframes env-slide {
+  0% { opacity: 0; z-index: 1; transform: translate(var(--dx), var(--dy)) scale(.6); }
+  2% { opacity: 1; }
+  40% { z-index: 1; transform: translate(var(--dx), calc(var(--dy) - var(--envh) * .62)) scale(.6); }
+  42% { z-index: 6; }
+  100% { opacity: 1; z-index: 6; transform: none; } }
 @keyframes env-card-turn { from { transform: rotateY(0); } to { transform: rotateY(180deg); } }
-@media (min-width: 700px) { .env-kicker { font-size: .95rem; } .env-result strong { font-size: 2.6rem; } .env-card-label { font-size: .85rem; } }
+@keyframes env-stamp { from { opacity: 0; transform: scale(2.3); } 70% { opacity: 1; transform: scale(.95); } to { opacity: 1; transform: scale(1); } }
+@media (min-width: 700px) { .env-kicker { font-size: 1rem; } .env-card-label { font-size: .9rem; } .env-winner { font-size: 1.8rem; } .env-winner em { font-size: 2.1rem; } }
 @media (prefers-reduced-motion: reduce) {
-  .env-stage, .env-envelope, .env-flip, .env-back .env-flap, .env-card, .env-card-label, .env-card-flip { animation-duration: 1ms !important; animation-delay: 0s !important; } }
+  .env-stage, .env-backdrop, .env-envelope, .env-flip, .env-back .env-flap, .env-card, .env-card-label, .env-card-flip, .env-stamp { animation-duration: 1ms !important; animation-delay: 0s !important; } }
+/* 153 tune: the stamp stays on one line on phones; cards a touch larger. */
+.env-stamp span { white-space: nowrap; font-size: clamp(1.8rem, 9.4vw, 6.4rem); }
+.env-table { --cw: min(21.5vw, 15dvh, 190px); --gap: min(2.4vw, 20px); }
+/* 152: the sealed back (wax seal) sits over the pocket and breaks away as the flap lifts. */
+.env-back .env-sealed { z-index: 3; animation: env-unseal .35s ease-out 2.45s both; }
+@keyframes env-unseal { from { opacity: 1; } to { opacity: 0; } }
+.env-face { background: none; }

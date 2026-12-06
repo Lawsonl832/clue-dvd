@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Card } from "./Card";
+import { Card, Medallion } from "./Card";
 import { cardNames, pickerOrder } from "./data";
 import type { PublicTable } from "./api";
 
@@ -9,7 +9,7 @@ import type { PublicTable } from "./api";
  * Then EVERY screen plays the same envelope: it lands on the table, opens, and the four answer cards slide out and flip.
  */
 export const SOLVED_HOLD_MS = 4_600 + 4 * 380 + 1_500;
-const ENVELOPE_MS = 7_400;
+const ENVELOPE_MS = 8_200;
 
 const hideBroken = (event: { currentTarget: HTMLImageElement }) => { event.currentTarget.style.visibility = "hidden"; };
 
@@ -47,6 +47,7 @@ export function CaseSolvedEnvelope({ table, onDone }: { table: PublicTable; onDo
   if (!solution) return null;
   return (
     <div className="env-stage" role="dialog" aria-modal="true" aria-label="The case is solved">
+      <div className="env-backdrop" aria-hidden="true" />
       <p className="env-kicker">❖ Scotland Yard · The Case File</p>
       <div className="env-table">
         <div className="env-envelope" aria-hidden="true">
@@ -54,28 +55,30 @@ export function CaseSolvedEnvelope({ table, onDone }: { table: PublicTable; onDo
             <div className="env-face env-front"><img src="/images/envelope/envelope-front.webp" alt="" onError={hideBroken} /></div>
             <div className="env-face env-back">
               <img src="/images/envelope/envelope-pocket.webp" alt="" onError={hideBroken} />
+              <img className="env-sealed" src="/images/envelope/envelope-back.webp" alt="" onError={hideBroken} />
               <img className="env-flap" src="/images/envelope/envelope-flap.webp" alt="" onError={hideBroken} />
             </div>
           </div>
         </div>
+        <p className="env-stamp" aria-hidden="true"><span>Case Solved</span></p>
         <ol className="env-cards">
           {pickerOrder.map(({ field, label }, index) => {
             const id = solution[field as keyof typeof solution] as string;
             return (
               <li key={field} className="env-card" style={{ "--i": index } as CSSProperties}>
-                <span className="env-card-label">{label}</span>
                 <span className="env-card-flip">
                   <span className="env-card-back"><Card id={id} state="back" size="fill" label="" /></span>
-                  <span className="env-card-front"><Card id={id} size="fill" sizes="(min-width: 700px) 180px, 24vw" label={cardNames[id]} /></span>
+                  <span className="env-card-front"><Card id={id} size="fill" sizes="(min-width: 700px) 200px, 24vw" label={cardNames[id]} /></span>
                 </span>
+                <span className="env-card-label">{label}</span>
               </li>
             );
           })}
         </ol>
       </div>
       <div className={`env-result${ready ? " env-result-in" : ""}`}>
-        <strong>Case Solved</strong>
-        {winner && <span>by <em>{winner.name}</em></span>}
+        {winner && <p className="env-winner"><Medallion id={winner.suspectId} size={56} live /><span>Solved by <em>{winner.name}</em></span></p>}
+        {table.closing && <p className="env-closing">{table.closing}</p>}
         <button type="button" className="phone-button" onClick={onDone} disabled={!ready}>Continue</button>
       </div>
     </div>

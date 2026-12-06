@@ -1864,6 +1864,7 @@ private struct ExitHandler: ViewModifier {
     @State private var cardsOut = 0
     @State private var cardsFlipped = 0
     @State private var done = false
+    @State private var stamped = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let order: [(key: String, label: String)] = [("suspectId", "WHO"), ("locationId", "WHERE"), ("timeId", "WHEN"), ("itemId", "WHAT")]
@@ -1877,8 +1878,21 @@ private struct ExitHandler: ViewModifier {
                 envelope
                     .frame(width: 560, height: 350)
                     .rotationEffect(.degrees(landed ? -2 : -14))
-                    .offset(y: landed ? 0 : -900)
-                    .opacity(landed ? 1 : 0)
+                    .offset(y: landed ? (stamped ? -20 : 0) : -900)
+                    .scaleEffect(stamped ? 0.86 : 1)
+                    .opacity(landed && !stamped ? 1 : 0)
+                // Item 153: a big green rubber stamp lands where the envelope was.
+                Text("CASE SOLVED")
+                    .font(Manor.display(104)).fontWeight(.bold).tracking(7)
+                    .foregroundStyle(Color(red: 0.24, green: 0.81, blue: 0.49))
+                    .padding(.horizontal, 40).padding(.vertical, 12)
+                    .background(Color(red: 0.04, green: 0.14, blue: 0.09).opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
+                    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Color(red: 0.24, green: 0.81, blue: 0.49), lineWidth: 6) }
+                    .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(red: 0.24, green: 0.81, blue: 0.49).opacity(0.8), lineWidth: 2).padding(11) }
+                    .shadow(color: Color(red: 0.24, green: 0.81, blue: 0.49).opacity(0.5), radius: 30)
+                    .rotationEffect(.degrees(-6))
+                    .scaleEffect(stamped ? 1 : 2.3)
+                    .opacity(stamped ? 1 : 0)
             }
             .frame(height: 360)
             HStack(spacing: 40) {
@@ -1905,12 +1919,12 @@ private struct ExitHandler: ViewModifier {
                 }
             }
             VStack(spacing: 12) {
-                Text("CASE SOLVED").font(Manor.display(64)).tracking(4).foregroundStyle(Manor.lightGold)
-                    .shadow(color: Manor.gold.opacity(0.5), radius: 24)
+EmptyView()
                 if let winner = table.winner {
                     HStack(spacing: 14) {
-                        DetectiveMedallion(suspectId: winner.suspectId, diameter: 64, active: true)
-                        Text("by \(winner.name)").font(Manor.quote(40)).foregroundStyle(Manor.cream)
+                        DetectiveMedallion(suspectId: winner.suspectId, diameter: 84, active: true)
+                        Text("Solved by").font(Manor.quote(44)).foregroundStyle(Manor.cream)
+                        Text(winner.name).font(Manor.display(56)).foregroundStyle(Manor.lightGold).shadow(color: Manor.gold.opacity(0.45), radius: 18)
                     }
                 }
                 Button(action: onContinue) {
@@ -1930,6 +1944,7 @@ private struct ExitHandler: ViewModifier {
             if turned {
                 ZStack(alignment: .top) {
                     envelopeLayer("envelope-pocket")
+                    envelopeLayer("envelope-back").opacity(flapOpen ? 0 : 1)
                     envelopeLayer("envelope-flap")
                         .frame(height: 182)
                         .rotation3DEffect(.degrees(flapOpen ? -178 : 0), axis: (x: 1, y: 0, z: 0), anchor: .top, perspective: 0.6)
@@ -1968,6 +1983,7 @@ private struct ExitHandler: ViewModifier {
         for index in 0..<4 {
             await step(index == 0 ? 0.8 : 0.4, { cardsFlipped = index + 1 }, animation: .spring(response: 0.5, dampingFraction: 0.75))
         }
-        await step(0.8, { done = true }, animation: .easeOut(duration: 0.5))
+        await step(0.9, { stamped = true }, animation: .spring(response: 0.42, dampingFraction: 0.55))
+        await step(0.9, { done = true }, animation: .easeOut(duration: 0.5))
     }
 }
