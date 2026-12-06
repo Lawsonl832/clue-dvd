@@ -1009,3 +1009,9 @@ html:has(.turn-takeover) .table-dock { visibility: hidden; }
 .tl-zoom picture, .tl-zoom img,
 .table-phone .table-solution-grid .table-art-card img { object-fit: cover !important; }
 .table-reveal-face, .table-reveal-back { object-fit: cover !important; }
+
+/* Item 139 (owner): the red-pen circle goes AROUND the circled card, not on top of it. The card lets the loop spill past
+   its edge (the art keeps its own rounded clip inside .cb). */
+.table-picker-card:has(.table-picker-circled) { overflow: visible; z-index: 1; }
+.table-picker-card:has(.table-picker-circled) > .cb { overflow: hidden; border-radius: inherit; }
+.table-picker-card:has(.table-picker-circled)::after { inset: -14px -11px; }
