@@ -8,9 +8,9 @@
 
 .table-phone, .lux-join {
   --ui-panel: linear-gradient(160deg, rgba(43, 18, 63, .92), rgba(21, 9, 32, .96));
-  --ui-hair: rgba(212, 175, 55, .3);
+  --ui-hair: rgba(242, 194, 48, .3);
   --phone-card-bg: linear-gradient(160deg, rgba(43, 18, 63, .9), rgba(21, 9, 32, .95));
-  --phone-border: rgba(212, 175, 55, .3);
+  --phone-border: rgba(242, 194, 48, .3);
   --lux-fan: 38px;
   background: var(--grad-stage);
 }
@@ -32,7 +32,7 @@ html.phone-mode:has(.table-phone, .lux-join), html.phone-mode:has(.table-phone, 
   position: fixed; z-index: 0;
   inset: calc(env(safe-area-inset-top) + 4px) calc(env(safe-area-inset-right) + 4px)
     calc(env(safe-area-inset-bottom) + 4px) calc(env(safe-area-inset-left) + 4px);
-  border-color: rgba(212, 175, 55, .16);
+  border-color: rgba(242, 194, 48, .16);
   border-radius: 4px;
   opacity: .8;
 }
@@ -65,9 +65,9 @@ html.phone-mode:has(.table-phone, .lux-join), html.phone-mode:has(.table-phone, 
     radial-gradient(circle at 50% 0%, rgba(var(--phone-accent-rgb), .12), transparent 55%),
     radial-gradient(ellipse 80% 70% at 40% 0%, rgba(116, 35, 149, .34), transparent 75%);
 }
-.table-phone .phone-top-deco-diamond, .lux-join .phone-top-deco-diamond { background: var(--accent-gold); box-shadow: 0 0 10px rgba(212, 175, 55, .6); }
+.table-phone .phone-top-deco-diamond, .lux-join .phone-top-deco-diamond { background: var(--accent-gold); box-shadow: 0 0 10px rgba(242, 194, 48, .6); }
 .table-phone .phone-top-deco-line, .lux-join .phone-top-deco-line {
-  background: linear-gradient(90deg, transparent, rgba(212, 175, 55, .6), transparent); box-shadow: none;
+  background: linear-gradient(90deg, transparent, rgba(242, 194, 48, .6), transparent); box-shadow: none;
 }
 
 /* Header: gilded Cinzel title, lilac-ivory subtitle */
@@ -78,7 +78,7 @@ html.phone-mode:has(.table-phone, .lux-join), html.phone-mode:has(.table-phone, 
 .table-phone .phone-subtitle { color: var(--text-secondary); }
 .table-phone .phone-header::after {
   content: ""; display: block; height: 1px; margin-top: 8px;
-  background: linear-gradient(90deg, rgba(212, 175, 55, .55), rgba(212, 175, 55, .08) 70%, transparent);
+  background: linear-gradient(90deg, rgba(242, 194, 48, .55), rgba(242, 194, 48, .08) 70%, transparent);
 }
 
 /* Cards and panels: plum velvet with a champagne top highlight */
@@ -94,10 +94,10 @@ html.phone-mode:has(.table-phone, .lux-join), html.phone-mode:has(.table-phone, 
 .table-phone .phone-button:not(.secondary), .lux-join .phone-button:not(.secondary) {
   background: var(--grad-cta-gold); color: var(--text-on-gold); font-weight: 700; letter-spacing: .16em;
   border: 1px solid rgba(255, 245, 210, .55);
-  box-shadow: 0 8px 22px rgba(212, 175, 55, .28), inset 0 1px 0 rgba(255, 250, 230, .7);
+  box-shadow: 0 8px 22px rgba(242, 194, 48, .28), inset 0 1px 0 rgba(255, 250, 230, .7);
 }
 .table-phone .phone-button:not(.secondary):disabled, .lux-join .phone-button:not(.secondary):disabled {
-  background: linear-gradient(180deg, #4a3a5c, #2e1f3d); color: #d9cfe2; border-color: rgba(212, 175, 55, .25); box-shadow: none; opacity: 1;
+  background: linear-gradient(180deg, #4a3a5c, #2e1f3d); color: #d9cfe2; border-color: rgba(242, 194, 48, .25); box-shadow: none; opacity: 1;
 }
 .table-phone .phone-button.secondary, .lux-join .phone-button.secondary {
   background: var(--grad-cta-plum); border: 1px solid var(--border-brass-strong); color: var(--text-primary);
@@ -107,7 +107,7 @@ html.phone-mode:has(.table-phone, .lux-join), html.phone-mode:has(.table-phone, 
 /* Notebook tabs: velvet rail, gold-rimmed thumb with the suspect colour as an underglow */
 .table-phone .ui-tabs.table-tabs {
   background: linear-gradient(180deg, rgba(39, 17, 56, .9), rgba(20, 8, 30, .9));
-  border-color: rgba(212, 175, 55, .34);
+  border-color: rgba(242, 194, 48, .34);
   box-shadow: 0 10px 26px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(237, 213, 133, .14);
 }
 .table-phone .ui-tabs-thumb {
@@ -120,7 +120,7 @@ html.phone-mode:has(.table-phone, .lux-join), html.phone-mode:has(.table-phone, 
 
 /* Your turn hero & waiting card: gold frame, suspect edge on the left, medallion rim in their colour */
 .table-phone .turn-hero, .table-phone .turn-waiting {
-  border: 1px solid rgba(212, 175, 55, .42);
+  border: 1px solid rgba(242, 194, 48, .42);
   background:
     radial-gradient(circle at 8% -20%, color-mix(in srgb, var(--who) 16%, transparent), transparent 55%),
     var(--grad-velvet-card);
@@ -152,7 +152,7 @@ html.phone-mode:has(.table-phone, .lux-join), html.phone-mode:has(.table-phone, 
 /* Case File header with the Evidence Room still */
 .tl-hero {
   position: relative; display: grid; gap: 2px; margin: 0 0 12px; padding: 18px 16px 16px; overflow: hidden;
-  border-radius: 16px; border: 1px solid rgba(212, 175, 55, .4);
+  border-radius: 16px; border: 1px solid rgba(242, 194, 48, .4);
   background:
     linear-gradient(90deg, rgba(14, 7, 21, .92) 0%, rgba(22, 9, 34, .72) 48%, rgba(22, 9, 34, .2) 100%),
     url("/images/theme/hero-03-evidence-room-960.webp") 70% 55% / cover,
@@ -187,7 +187,7 @@ html.phone-mode:has(.table-phone, .lux-join), html.phone-mode:has(.table-phone, 
   box-shadow: 0 18px 40px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(237, 213, 133, .18);
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
 }
-.lux-join .phone-join-hero::after { border: 1px solid rgba(212, 175, 55, .22); }
+.lux-join .phone-join-hero::after { border: 1px solid rgba(242, 194, 48, .22); }
 .lux-join .phone-join-crest { color: var(--text-gold-deep); }
 .lux-join .phone-join-title {
   font-size: 1.65rem; font-weight: 700;
@@ -195,7 +195,7 @@ html.phone-mode:has(.table-phone, .lux-join), html.phone-mode:has(.table-phone, 
 }
 .lux-join .phone-join-lede { color: var(--text-secondary); }
 .lux-join .phone-join-code-input { font-family: var(--font-display); letter-spacing: .3em; color: var(--text-gold); font-size: 1.3rem; }
-.lux-join .phone-join-card-tag { border-color: var(--border-brass); color: var(--text-gold); background: rgba(212, 175, 55, .1); }
+.lux-join .phone-join-card-tag { border-color: var(--border-brass); color: var(--text-gold); background: rgba(242, 194, 48, .1); }
 .lux-join .phone-join-suspect.selected { box-shadow: 0 0 0 2px var(--suspect), 0 0 0 4px rgba(237, 213, 133, .55), 0 0 22px color-mix(in srgb, var(--suspect) 50%, transparent); }
 
 @media (min-width: 700px) {
@@ -216,7 +216,7 @@ html.phone-mode:has(.table-phone, .lux-join), html.phone-mode:has(.table-phone, 
 html.phone-mode:has(.table-phone, .lux-join, .phone-shell) body { overflow: visible !important; }
 
 /* 59: content centred on the whole screen. A side cutout or status column pads both sides equally (this beats the iOS
-   app's injected one-sided padding), and the corner frame keeps clear of the status bar and the app's gear. */
+   app's injected one-sided padding), and the corner frame keeps clear of the status bar. */
 html body .phone-shell.phone-shell {
   padding-left: max(16px, env(safe-area-inset-left), env(safe-area-inset-right)) !important;
   padding-right: max(16px, env(safe-area-inset-left), env(safe-area-inset-right)) !important; }
@@ -252,7 +252,7 @@ html.phone-join-mode .phone-shell > .phone-top-deco { top: calc(env(safe-area-in
 /* ---- Owner item 72 (Dec 6): one-screen code page, and the gold frame on the true safe-area edges. ---- */
 
 /* The frame follows each safe-area edge (a Duo's 84 pt side rail, the status bar) instead of a fixed offset;
-   content stays centred (item 59). The iOS app's gear sits under the top-right fan, so the frame no longer dodges it. */
+   content stays centred (item 59). */
 .phone-shell > .lux-frame.phone-fans,
 html.phone-join-mode .phone-shell > .lux-frame.phone-fans {
   top: calc(env(safe-area-inset-top) + 4px); right: calc(env(safe-area-inset-right) + 4px);
@@ -276,8 +276,6 @@ html.phone-mode:has(.phone-join-fit) body { padding-bottom: 0 !important; }
   min-height: 100vh; min-height: 100dvh;
   padding-top: calc(env(safe-area-inset-top) + 16px);
   padding-bottom: calc(env(safe-area-inset-bottom) + clamp(12px, 2.6vh, 26px)); }
-html.clue-native .lux-join { --native-top: 46px; }
-.lux-join.phone-join-fit { padding-top: calc(env(safe-area-inset-top) + 16px + var(--native-top, 0px)); }
 .lux-join.phone-join-fit > .phone-join-hero { margin: auto auto 0; flex: none; }
 .lux-join.phone-join-fit > .phone-stack { flex: none; }
 .phone-join-fit .phone-join-crest { flex-direction: row; gap: .9em; margin-bottom: 6px; }
@@ -322,7 +320,7 @@ html.clue-native .lux-join { --native-top: 46px; }
 .table-join-who { display: grid; grid-template-columns: clamp(52px, 15vw, 88px) minmax(0, 1fr); gap: 14px; align-items: center; }
 .table-join-who .table-join-cardframe { width: 100%; }
 .table-join-who .table-join-chosen-card { transform: rotate(-3deg); }
-.table-join-who .table-join-chosen-empty { --suspect: rgba(212, 175, 55, .45); display: grid; place-items: center; border-style: dashed;
+.table-join-who .table-join-chosen-empty { --suspect: rgba(242, 194, 48, .45); display: grid; place-items: center; border-style: dashed;
   color: var(--text-gold-deep); font: 1.6rem var(--font-display); background: rgba(12, 5, 17, .6); box-shadow: none; }
 .table-join-who-text { display: grid; gap: 6px; min-width: 0; }
 .table-join-who .phone-field { margin: 0; }
@@ -331,7 +329,7 @@ html.clue-native .lux-join { --native-top: 46px; }
 .table-join-fit .phone-join-suspects { gap: 6px; }
 /* Ten cards in two rows of five; the grid narrows on short screens so the two rows always fit. */
 .table-join-fit .phone-join-suspect-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(5px, 1.2vw, 10px);
-  width: min(100%, calc((100dvh - 395px - var(--native-top, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 1.45)); margin-inline: auto; }
+  width: min(100%, calc((100dvh - 395px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 1.45)); margin-inline: auto; }
 .table-join-fit .phone-join-suspect { padding: clamp(3px, .8vw, 6px); border-radius: 10px; }
 .table-join-fit .phone-join-suspect.selected .table-join-cardframe { transform: translateY(-3px) rotate(-1.5deg); }
 .table-join-fit .phone-taken-badge { bottom: 6px; font-size: .5rem; }
@@ -339,13 +337,13 @@ html.clue-native .lux-join { --native-top: 46px; }
 @media (orientation: landscape) and (max-height: 720px) {
   /* Hero on the left under the still; the profile card (name, cards, Join) on the right. */
   .lux-join.table-join-fit { grid-template-columns: minmax(0, 360px) minmax(0, 560px); }
-  .table-join-fit .phone-join-suspect-grid { width: min(100%, calc((100dvh - 240px - var(--native-top, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 1.45)); }
+  .table-join-fit .phone-join-suspect-grid { width: min(100%, calc((100dvh - 240px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 1.45)); }
   .table-join-who { grid-template-columns: clamp(40px, 7vw, 64px) minmax(0, 1fr); }
 }
 @media (max-height: 480px) {
   .table-join-fit .phone-join-lede { display: flex; }
   .table-join-fit .phone-join-suspects > .phone-section-title { display: none; }
-  .table-join-fit .phone-join-suspect-grid { width: min(100%, calc((100dvh - 190px - var(--native-top, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 1.45)); }
+  .table-join-fit .phone-join-suspect-grid { width: min(100%, calc((100dvh - 190px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 1.45)); }
 }
 
 /* Round 1 (Dec 6): on the phone map, room names broke mid-word ("FOUNTAI N", "CONSERVATO RY"). Break only between
@@ -370,3 +368,13 @@ html.clue-native .lux-join { --native-top: 46px; }
   background: radial-gradient(ellipse 60% 75% at 50% 55%, rgba(14, 7, 21, .92), rgba(14, 7, 21, .6) 55%, transparent 80%); }
 .table-phone .table-dock.table-dock-choosing {
   background: linear-gradient(180deg, rgba(22, 9, 29, 0) 0, rgba(22, 9, 29, .82) 18%, rgba(22, 9, 29, .96) 50%, #16091d 100%); }
+
+/* ---- Owner item 105 (Dec 6): the app now runs edge to edge (status bar and Duo rail hidden), so the fine gold
+   frame sits on the real screen edges, not the old safe-area lines, and content is centred on the whole screen.
+   Landscape keeps side insets so an iPhone notch never covers content. ---- */
+.phone-shell > .lux-frame.phone-fans,
+html.phone-join-mode .phone-shell > .lux-frame.phone-fans { inset: 4px !important; }
+html.phone-join-mode .phone-shell > .phone-top-deco { top: 1px; left: 52px; right: 52px; }
+@media (orientation: portrait) {
+  html body .phone-shell.phone-shell { padding-left: 16px !important; padding-right: 16px !important; }
+}
