@@ -977,3 +977,26 @@ html:has(.turn-takeover) .table-dock { visibility: hidden; }
 /* No transform left behind after the entrance, so sheets inside the takeover sit against the screen, not the layer. */
 .turn-picker.turn-takeover, .turn-picker.turn-takeover.ui-enter { animation: takeover-in .32s ease-out backwards !important; }
 .ui-sheet-full .ui-sheet { animation-fill-mode: backwards; }
+
+/* ===== 126: UI sweep fixes (helper report, Dec 6) ===== */
+/* Menu: "Exit game" was squeezed into the 44px menu box and spilled off screen. */
+.table-phone .table-game-menu .phone-button { width: max-content !important; min-width: 150px; max-width: calc(100vw - 32px); min-height: 46px;
+  padding: 0 20px; border-radius: 14px; font-size: .78rem; letter-spacing: .14em; box-shadow: 0 14px 30px rgba(0, 0, 0, .6), 0 0 0 1px rgba(242, 194, 48, .35); }
+/* Lobby: cards sit in the middle of the space under the count, not at the bottom. */
+.table-phone .table-lobby .table-lobby-lineup { align-content: center !important; align-items: center; justify-content: center; }
+.table-phone .table-lobby .table-lobby-lineup li { align-self: center; }
+.table-phone .table-lobby .table-lobby-lineup li strong { letter-spacing: .03em; }
+/* Tab bar: solid behind the labels so scrolled content never shows through. */
+.table-phone .ui-tabs.table-tabs { background: #1a0d22; box-shadow: 0 -10px 0 #130a1b, 0 8px 18px rgba(10, 4, 14, .7); }
+/* "Yours" tag moves off the card's name strip to the lower corner. */
+.table-picker-card em { top: auto !important; bottom: 18% !important; }
+/* Butler confirm and similar: both buttons share the row evenly; no squeezed two-line "Not yet". */
+.ui-sheet .table-picker-actions, .ui-sheet-body .table-picker-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px; }
+.ui-sheet .phone-button { white-space: nowrap; }
+.table-picker-confirm .phone-button.secondary::before { content: none !important; }
+/* Case File on wide screens: the first turn label never starts under the screen edge. */
+.tlh-scroll { scroll-padding-inline: 16px; }
+.tl-turns.tlh-track { padding-left: 16px; }
+/* The header clips to its own box (for its full-bleed background); let the open menu drop below it, above the tabs. */
+.table-phone .phone-header:has(.table-game-menu[open]) { clip-path: none; box-shadow: none; z-index: 14; }
+.table-phone .table-game-menu[open] { z-index: 15; }
