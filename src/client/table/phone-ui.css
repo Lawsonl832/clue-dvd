@@ -1000,3 +1000,12 @@ html:has(.turn-takeover) .table-dock { visibility: hidden; }
 /* The header clips to its own box (for its full-bleed background); let the open menu drop below it, above the tabs. */
 .table-phone .phone-header:has(.table-game-menu[open]) { clip-path: none; box-shadow: none; z-index: 14; }
 .table-phone .table-game-menu[open] { z-index: 15; }
+
+/* Item 131: audit, card art fills every card-shaped (.68) frame. No dark strips top or bottom. */
+.turn-hero-room picture, .turn-hero-room img,
+.turn-room-art picture, .turn-room-art img,
+.turn-mini-card picture, .turn-mini-card img,
+.tl-card picture, .tl-card img,
+.tl-zoom picture, .tl-zoom img,
+.table-phone .table-solution-grid .table-art-card img { object-fit: cover !important; }
+.table-reveal-face, .table-reveal-back { object-fit: cover !important; }
