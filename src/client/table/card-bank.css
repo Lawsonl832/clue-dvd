@@ -43,3 +43,7 @@
 /* Old label rules (".table-art-card span") also hit the .cb span and padded the art inward. The frame never takes padding. */
 .cb { padding: 0 !important; }
 .cb-fill { border: 0 !important; }
+/* Item 143 (fit check, iPad surrender): art cards are card-shaped on every layout (not only inside .table-phone), and
+   the card art is pinned to the whole tile so the tile's own background can never show above or below it. */
+.table-card-grid-hand .table-art-card, .table-card-grid-choice .table-art-card { aspect-ratio: 640 / 942 !important; min-height: 0 !important; padding: 0 !important; position: relative; }
+.table-art-card > .cb-fill { position: absolute !important; inset: 0; width: 100% !important; height: 100% !important; }
