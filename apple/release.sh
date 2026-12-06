@@ -24,6 +24,7 @@ if [[ "$(launchctl managername 2>/dev/null || true)" != "Aqua" && "${CLUE_IN_AQU
 #!/bin/zsh
 set -o pipefail
 export CLUE_IN_AQUA=1
+export CLUE_AUDIENCE="${CLUE_AUDIENCE:-Internal}"
 "$HERE/release.sh" "$PLATFORM" "$BUILD" 2>&1 | tee "$LOG"
 RC=\${pipestatus[1]}
 echo "\$RC" > "$DONE_FILE"
@@ -51,6 +52,6 @@ xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -destina
 [[ "$PLATFORM" != tvos ]] || ls "$OUT/$NAME.xcarchive/Products/Applications/ClueTV.app/Artwork/board.jpg"
 if [[ "${ARCHIVE_ONLY:-0}" == "1" ]]; then echo "Archived only."; exit 0; fi
 xcodebuild -exportArchive -archivePath "$OUT/$NAME.xcarchive" \
-  -exportOptionsPlist "$HERE/ExportOptions.Internal.plist" -exportPath "$OUT/export-$NAME" \
+  -exportOptionsPlist "$HERE/ExportOptions.${CLUE_AUDIENCE:-Internal}.plist" -exportPath "$OUT/export-$NAME" \
   -allowProvisioningUpdates "${AUTH_ARGS[@]}"
 echo "Uploaded $PLATFORM build $BUILD."
