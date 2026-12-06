@@ -375,6 +375,17 @@ export function buildHostTimeline(
  * Queues full-screen cinematic moments on the web host for LIVE transitions only
  * (never replaying historical events on initial page load or reconnect).
  */
+/**
+ * How long a main-screen moment stays up before it continues by itself. Nobody may be at the TV or
+ * computer during a phone-driven game, so a testimony or bulletin must never sit over the board for
+ * the rest of the case. Longer text gets more reading time.
+ */
+export function momentReadMs(moment: Pick<HostMoment, "body" | "kind">): number {
+  const words = moment.body.trim().split(/\s+/).filter(Boolean).length;
+  const base = moment.kind === "accusation" ? 9000 : 7000;
+  return Math.min(24000, Math.max(9000, base + words * 380));
+}
+
 export function useHostMoments(table: PublicTable | undefined) {
   const baseline = useRef<{
     initialized: boolean;

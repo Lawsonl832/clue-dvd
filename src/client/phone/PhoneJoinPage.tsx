@@ -18,6 +18,8 @@ export default function PhoneJoinPage({ onNavigate }: Props) {
     document.documentElement.classList.add("phone-mode");
     document.body.classList.add("phone-join-mode");
     document.documentElement.classList.add("phone-join-mode");
+    // Inside the iPhone/iPad app the native gear sits in a band above the join pages (owner item 72).
+    document.documentElement.classList.toggle("clue-native", !!(window as Window & { ClueNative?: unknown }).ClueNative);
     return () => {
       document.body.classList.remove("phone-mode");
       document.documentElement.classList.remove("phone-mode");
@@ -171,8 +173,9 @@ export default function PhoneJoinPage({ onNavigate }: Props) {
 
   const [imageOkById, setImageOkById] = useState<Record<string, boolean>>({});
 
+  // Owner item 72: the code step is one screen with no scrolling (phone-theme.css).
   return (
-    <div className="phone-shell phone-shell-join lux-join">
+    <div className={`phone-shell phone-shell-join lux-join${session ? "" : " phone-join-fit"}`}>
       <div className="phone-top-deco" aria-hidden="true">
         <span className="phone-top-deco-line" />
         <span className="phone-top-deco-diamond" />

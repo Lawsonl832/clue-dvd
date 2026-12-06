@@ -410,7 +410,8 @@ describe("practice bots", () => {
       let botAlarmsFired = 0;
       let restarted = false;
 
-      while (steps < 1000) {
+      // Six-seat games take about 700-1000 alarm steps (each disproof beat is one), so leave headroom.
+      while (steps < 3000) {
         steps++;
         const current = await (await h.request(path, "GET", undefined, hostToken)).json<PublicSnapshot>();
         if (current.table.status === "finished") break;
@@ -441,7 +442,7 @@ describe("practice bots", () => {
       expect(hostWire.messages.every((m) => !("me" in m))).toBe(true);
       expect(humanWire.messages.length).toBeGreaterThan(1);
     }
-  }, 30_000);
+  }, 90_000);
 
   it("paces a bot pass and a bot match before the private bot choice", async () => {
     const h = botHarness();

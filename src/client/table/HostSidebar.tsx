@@ -375,7 +375,10 @@ export function HostSidebar({
               Case Log <em className="host-count-inline">{totalEvents}</em>
             </span>
             <small>
-              {latestEvent ? `${latestEvent.title}: ${latestEvent.body}` : "Timeline updates as detectives investigate"}
+              {latestEvent
+                // A move's text already names who walked where ("Colonel Mustard Moved: Colonel Mustard walked…").
+                ? (latestEvent.kind === "move" || latestEvent.kind === "passage" ? latestEvent.body : `${latestEvent.title}: ${latestEvent.body}`)
+                : "Timeline updates as detectives investigate"}
             </small>
           </div>
         </div>

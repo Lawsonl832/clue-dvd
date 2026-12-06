@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { PrivateNotes } from "../client/table/PlayerNotebook";
 import { canResumeTable, latestTableCode, loadToken, storeToken } from "../client/table/api";
 import { DigitalTableHub } from "./hub";
-import { advanceDisproof, applyCommand, DISPROOF_STEP_MS, joinTable, newTable, nextDisproofAlarm, snapshot } from "./model";
+import { addBot, advanceDisproof, applyCommand, DISPROOF_STEP_MS, joinTable, newTable, nextDisproofAlarm, snapshot } from "./model";
 import type { Table } from "./model";
 import { commandSchema, createSchema, EVIDENCE_ROOM } from "./rules";
 import routes from "./routes";
@@ -319,6 +319,34 @@ describe("digital table rules", () => {
     expect(table.turn?.playerId).toBe(players[0].id);
   });
 
+  it("opens the Case File when every detective is out, but not when the host closes the table", () => {
+    const { table, players } = modelTable({ turnMode: "dvd" }, {}, ["S02", "S03"]);
+    const wrong = { ...solution, suspectId: "S02", itemId: "I02" };
+    for (const [index, seat] of players.entries()) {
+      seat.hand = ["T09"].slice(0, index);
+      seat.roomId = EVIDENCE_ROOM;
+      table.turn = { number: index + 1, playerId: seat.id, phase: "action" };
+      apply(table, player(seat.id), { type: "accuse", turn: index + 1, cards: wrong });
+    }
+    expect(table.status).toBe("finished");
+    expect(snapshot(table, { role: "public" }).table).toMatchObject({ winnerPlayerId: null, revealedSolution: solution });
+
+    const closed = modelTable().table;
+    apply(closed, host, { type: "close" });
+    expect(snapshot(closed, { role: "public" }).table.revealedSolution).toBeNull();
+  });
+
+  it("ends the case when the last human detective leaves a table of bots", () => {
+    const table = newTable("BOTS23", createSchema.parse({}).rules);
+    const human = joinTable(table, { name: "Solo", suspectId: "S01" });
+    addBot(table);
+    addBot(table);
+    apply(table, host, { type: "deal", solution });
+    apply(table, player(human.id), { type: "leave" });
+    expect(table).toMatchObject({ status: "finished", turn: null, winnerPlayerId: null });
+    expect(snapshot(table, host).table.revealedSolution).toEqual(solution);
+  });
+
   it("automatically shows a single match and advances the default DVD turn", () => {
     const { table, players } = modelTable({ turnMode: "dvd" });
     players[1].hand = ["S05"];
@@ -368,7 +396,7 @@ describe("digital table rules", () => {
     choose(2, "L03", second.id);
     expect(table.players.map(({ hand }) => hand)).toEqual([[], [], []]);
     expect(table.players.every(({ retired }) => retired)).toBe(true);
-    expect(snapshot(table, host).table).toMatchObject({ status: "finished", revealedSolution: null, turn: null, turnIn: null });
+    expect(snapshot(table, host).table).toMatchObject({ status: "finished", revealedSolution: solution, turn: null, turnIn: null });
     expect(snapshot(table, host).table.publicCardEvents.at(-1)?.cards).toEqual([
       { cardId: "S04", playerId: players[1].id }, { cardId: "L03", playerId: players[2].id },
     ]);

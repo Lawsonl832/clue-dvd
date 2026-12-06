@@ -676,7 +676,8 @@ function leaveTable(table: Table, player: Player, now: number): DisproofStepEven
   player.retired = true;
   returnCards(table, "automatic", ({ playerId, responderId }) => player.id === playerId || player.id === responderId);
   surrenderCards(table, player, player.hand, `leave-${player.id}`);
-  if (!table.players.some(({ retired }) => !retired)) {
+  // Bots never play on alone once every human detective has left the table.
+  if (!table.players.some(({ retired }) => !retired) || !table.players.some(({ bot, token }) => !bot && token)) {
     endPlay(table, "finished");
     return null;
   }
@@ -969,7 +970,8 @@ export function snapshot(table: Table, audience: Audience) {
       lastAccusation: table.lastAccusation,
       accusationHistory: table.accusationHistory ?? (table.lastAccusation ? [table.lastAccusation] : []),
       winnerPlayerId: table.winnerPlayerId,
-      revealedSolution: table.winnerPlayerId ? table.solution : null,
+      // A finished case always opens the Case File, even when nobody solved it.
+      revealedSolution: table.winnerPlayerId || table.status === "finished" ? table.solution : null,
       opening: table.narrative?.opening ?? null,
       closing: table.winnerPlayerId ? table.narrative?.closing ?? null : null,
     },

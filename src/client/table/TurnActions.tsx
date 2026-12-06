@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { allCardIds } from "./card-art";
 import { Card, Medallion } from "./Card";
 import type { CommandInput, SuggestionCards } from "../../table/rules";
@@ -36,9 +36,14 @@ function Observation({ challenge, disabled, onAnswer }: {
   );
 }
 
+const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+
 function Surrender({ me, disabled, onPay }: { me: PlayerView; disabled: boolean; onPay: (cards: string[]) => void }) {
   const [chosen, setChosen] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
+  // The question opens below the hand grid; bring it (and its buttons) into view above the dock.
+  const confirmRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (confirming) confirmRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [confirming]);
   const unit = me.surrenderCount === 1 ? "card" : "cards";
   return (
     <section className="phone-stack turn-panel ui-enter" aria-label="Accusation penalty">
@@ -51,8 +56,8 @@ function Surrender({ me, disabled, onPay }: { me: PlayerView; disabled: boolean;
           onClick={() => { setConfirming(false); setChosen((cards) => cards.includes(id) ? cards.filter((card) => card !== id) : [...cards, id]); }} />)}
       </div>
       {/* Select, then confirm (owner item 57): the chosen cards are shown back before anything is sent. */}
-      {confirming && chosen.length === me.surrenderCount ? <div className="turn-confirm ui-enter" role="alertdialog" aria-label="Confirm surrender">
-        <p>Turn {chosen.map((id) => cardNames[id]).join(" and ")} face up for everyone?</p>
+      {confirming && chosen.length === me.surrenderCount ? <div ref={confirmRef} className="turn-confirm ui-enter" role="alertdialog" aria-label="Confirm surrender">
+        <p>Turn {listFormat.format(chosen.map((id) => cardNames[id]))} face up for everyone?</p>
         <div className="turn-confirm-cards">{chosen.map((id) => <Card key={id} id={id} size="small" state="selected" />)}</div>
         <div className="table-picker-actions">
           <button type="button" className="phone-button secondary" onClick={() => setConfirming(false)}>Not yet</button>
@@ -122,7 +127,7 @@ function Waiting({ table, me }: { table: PublicTable; me: PlayerView }) {
       <div className="turn-waiting-text">
         <span className="ui-kicker">{turn ? `Turn ${turn.number}` : "Investigation"}</span>
         <h2>{active ? `${active.name}’s turn` : "Investigation"}</h2>
-        <p className="turn-activity" aria-live="polite"><span>{active ? `${active.name} ` : ""}{activity(table, me.playerId)}</span><i className="ui-dots" aria-hidden="true"><b /><b /><b /></i></p>
+        <p className="turn-activity" aria-live="polite"><span>{active && !table.turnIn ? `${active.name} ` : ""}{activity(table, me.playerId)}</span><i className="ui-dots" aria-hidden="true"><b /><b /><b /></i></p>
       </div>
       <ol className="turn-queue" aria-label="Turn order">
         {rotated.map((seat, index) => <li key={seat.id} className={`${index === 0 ? "now" : ""}${seat.id === me.playerId ? " me" : ""}`}
@@ -210,6 +215,9 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
   const canEnd = !!turn && isMine && !table.turnIn && (turn.phase === "complete" || (turn.phase === "move" && turn.legalDestinations.length === 0)
     || (table.rules.turnMode === "flexible" && (turn.phase === "action" || turn.phase === "move")));
   const endTurn = () => { if (turn) void command({ type: "end-turn", turn: turn.number }); };
+  // The picker only belongs to the action phase. Once a suggestion is sent the suggester watches the paced round
+  // (owner item 54) here on the Turn tab, so a sent picker must not keep hiding the strip and the glance.
+  const pickerOpen = !!picking && choosingAction;
   const recentButler = table.lastButlerClue && turn && table.lastButlerClue.turn === turn.number ? table.lastButlerClue : null;
 
   let tile = 0;
@@ -264,8 +272,9 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
           onSubmit={(cards) => {
             if (picking === "accuse") {
               rememberAccusation(table.code, me.playerId, turn!.number, cards);
-              void command({ type: "accuse", turn: turn!.number, cards: cards as Required<SuggestionCards> });
-            } else void command({ type: "suggest", turn: turn!.number, cards });
+              void command({ type: "accuse", turn: turn!.number, cards: cards as Required<SuggestionCards> })
+                .then((ok) => { if (ok) setPicking(null); });
+            } else void command({ type: "suggest", turn: turn!.number, cards }).then((ok) => { if (ok) setPicking(null); });
           }} /></div> :
         <div className="turn-tiles table-action-chooser" aria-label="Choose an action">
           {inEvidenceRoom && <p className="turn-panel-lead turn-tiles-lead">You stand in the Evidence Room. What will you do?</p>}
@@ -302,12 +311,12 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
           <p>The cards that answer the suggestion are raised in your hand. Choose which card to show; only {suggesterName ?? "the suggester"} will see it.</p>
         </section>
       )}
-      {!picking && <SuggestionStrip table={table} me={me} suggesterName={suggesterName} />}
-      {recentButler && !picking && <section className="turn-clue ui-enter" aria-label="Ashe’s testimony">
+      {!pickerOpen && <SuggestionStrip table={table} me={me} suggesterName={suggesterName} />}
+      {recentButler && !pickerOpen && <section className="turn-clue ui-enter" aria-label="Ashe’s testimony">
         <span className="ui-kicker"><Icon name="butler" size={14} /> Ashe testifies</span>
         <blockquote>{recentButler.text}</blockquote>
       </section>}
-      {!picking && !(turn && isMine && turn.phase === "move") && <CaseGlance me={me} />}
+      {!pickerOpen && !(turn && isMine && turn.phase === "move") && <CaseGlance me={me} />}
       {latest && turn && latest.turn === turn.number && <section className="turn-clue turn-clue-private ui-enter" aria-label="Observation result">
         <span className="ui-kicker"><Icon name="lock" size={12} /> Only you · Item observed</span>
         {latest.cardId ? <div className="turn-observed"><Card id={latest.cardId} size="small" className="turn-mini-card" /><p>Marked on your Cluepad.</p></div>

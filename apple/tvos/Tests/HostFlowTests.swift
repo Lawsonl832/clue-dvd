@@ -735,6 +735,30 @@ final class HostFlowTests: XCTestCase {
                       "\(element.identifier) \(element.label) is clipped: \(element.frame)", file: file, line: line)
     }
 
+    /// Opt-in visual soak: resumes a live table that a script is playing and saves a frame every few
+    /// seconds. Skipped unless TEST_RUNNER_CLUE_WATCH_CODE and TEST_RUNNER_CLUE_WATCH_DIR are set.
+    func testWatchLiveTable() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let code = env["CLUE_WATCH_CODE"], let dir = env["CLUE_WATCH_DIR"] else {
+            throw XCTSkip("Set CLUE_WATCH_CODE and CLUE_WATCH_DIR to watch a live table")
+        }
+        let server = env["CLUE_WATCH_ORIGIN"] ?? origin.absoluteString
+        let seconds = Double(env["CLUE_WATCH_SECONDS"] ?? "600") ?? 600
+        let every = Double(env["CLUE_WATCH_EVERY"] ?? "4") ?? 4
+        let app = XCUIApplication()
+        app.launchArguments = ["-ClueServer", server, "-ClueResumeCode", code]
+        app.launch()
+        select(app.buttons["resume-case"], in: app, directions: [.left])
+        let started = Date()
+        var frame = 0
+        while Date().timeIntervalSince(started) < seconds {
+            frame += 1
+            let url = URL(fileURLWithPath: dir).appendingPathComponent(String(format: "tv-%04d.png", frame))
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
+            Thread.sleep(forTimeInterval: every)
+        }
+    }
+
     private func select(_ button: XCUIElement, in app: XCUIApplication, directions: [XCUIRemote.Button] = []) {
         XCTAssertTrue(button.waitForExistence(timeout: 8))
         for direction in directions where !button.hasFocus { remote.press(direction) }

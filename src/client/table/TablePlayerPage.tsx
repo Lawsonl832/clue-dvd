@@ -177,7 +177,7 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
     choices: me.disproofOptions, prompt: "Choose which card to show", verb: "Show",
     note: undefined,
     stage: {
-      eyebrow: `You can prove ${suggester?.name ?? "them"} wrong`,
+      eyebrow: `You can prove ${suggester ? cardNames[suggester.suspectId] : "them"} wrong`,
       title: `Choose which card to show ${suggester?.name ?? "the suggester"}`,
       detail: Object.values(table.suggestion.cards).filter(Boolean).map((id) => cardNames[id!]).join(" · "),
       note: `Only ${suggester?.name ?? "the suggester"} will see the card you choose.`,

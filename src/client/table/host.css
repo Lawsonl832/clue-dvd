@@ -72,6 +72,12 @@
 
 /* ---------- Round 2: Dominant 60/40 Web Host Layout & Stage-Filling Option A Lobby ---------- */
 
+/* The live host is exactly one screen tall: the outer page padding would push the Case Log 56px below a 1080p TV. */
+.table-host-main:has(> .table-host:not(.table-host-ended):not(.table-host-lobby)) {
+  max-width: none;
+  padding: 0;
+}
+
 .table-host:not(.table-host-ended):not(.table-host-lobby) {
   height: 100dvh;
   overflow: hidden;
@@ -154,20 +160,22 @@
 }
 
 .host-lobby-lineup-hero .host-lobby-tile {
-  width: 248px;
+  width: min(248px, calc((100vw - 720px) / 3));
   padding: 14px 12px 12px;
 }
 
 .host-lobby-lineup-dense {
   display: grid;
-  grid-template-columns: repeat(5, minmax(168px, 198px));
+  /* Ten detectives in two rows must fit a 1080p TV with the Deal button and footer still on screen. */
+  grid-template-columns: repeat(5, max(112px, min(198px, calc((100dvh - 560px) / 3.1))));
   justify-content: center;
   gap: 16px 14px;
 }
 
 .host-lobby-tile {
   position: relative;
-  width: 214px;
+  /* Four or five detectives stay on one row on a laptop instead of wrapping off the screen. */
+  width: max(118px, min(214px, calc((100vw - 720px) / 5), calc((100dvh - 470px) / 1.75)));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1673,6 +1681,21 @@
   transition: transform var(--host-dur-fast) var(--host-ease-spring), box-shadow var(--host-dur-fast);
 }
 
+/* Reading-time line: the moment continues by itself when it reaches the end. */
+.host-stage-btn { position: relative; overflow: hidden; }
+.host-stage-btn-timer {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 5px;
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(16, 9, 21, 0.55);
+  transform-origin: left center;
+  animation: host-moment-read var(--moment-read, 12s) linear both;
+}
+@keyframes host-moment-read { from { transform: scaleX(var(--moment-from, 1)); } to { transform: scaleX(0); } }
+
 .host-stage-btn:hover,
 .host-stage-btn:focus-visible {
   transform: translateY(-2px) scale(1.03);
@@ -2291,6 +2314,13 @@
 
 .host-disproof-seats-crowded {
   gap: 10px;
+  /* Two balanced rows (e.g. 5 + 4 for ten detectives) instead of a long row and a stray pair. */
+  max-width: calc(var(--seat-cols, 5) * 150px + (var(--seat-cols, 5) - 1) * 10px);
+}
+
+.host-disproof-seats-crowded .host-disproof-seat {
+  flex: 0 0 calc((100% - (var(--seat-cols, 5) - 1) * 10px) / var(--seat-cols, 5));
+  min-width: 0;
 }
 
 .host-disproof-seat {
@@ -2436,3 +2466,37 @@
   overflow: hidden;
   border: 1.2px solid #edd585;
 }
+
+/* ---------- Overnight r1: Case Closed on a TV/monitor ---------- */
+/* Use the screen: the 65rem column left two thirds of a 1080p TV empty and cut the case title short. */
+.table-host.table-host-ended { max-width: min(1500px, 94vw); }
+.table-host-ended .game-header-theme-name { white-space: normal; overflow: visible; text-overflow: clip; }
+/* The WHO/WHAT/WHERE/WHEN label sat directly on the printed CLUE logo of the card back. */
+.table-host-ended .reveal-card-front { justify-content: center; padding-top: 0; background-blend-mode: normal; }
+.table-host-ended .reveal-card-front .reveal-card-label,
+.table-host-ended .reveal-card-front .reveal-card-hint {
+  position: relative;
+  padding: 6px 16px;
+  background: rgba(20, 8, 30, 0.82);
+  border: 1px solid rgba(212, 175, 55, 0.4);
+  border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.table-host-ended .reveal-card-front .reveal-card-divider { display: none; }
+/* Bigger reveal cards on the TV, with the revealed art filling the frame. */
+.table-host-ended .game-solved-cards { gap: clamp(14px, 1.4vw, 26px); }
+.table-host-ended .reveal-card { max-width: clamp(180px, 13vw, 250px); max-height: clamp(150px, 40vh, 380px); }
+.table-host-ended .reveal-card-image { width: 90%; }
+
+/* Short screens (720p laptops/TVs): the moment kept its Continue button below the fold. */
+@media (max-height: 820px) {
+  .host-stage-scrim { padding: 14px; overflow-y: auto; }
+  .host-stage-content { padding-block: 18px; }
+  .host-stage-crest { width: 46px; height: 46px; margin-bottom: 8px; }
+  .host-stage-title { font-size: clamp(1.6rem, 3vw, 2.4rem); }
+  .host-stage-divider { margin: 10px 0 14px; }
+  .host-stage-portrait-wrap { height: min(240px, 28vh); margin-bottom: 14px; }
+  .host-stage-body { font-size: clamp(1.05rem, 1.6vw, 1.3rem); }
+}
+/* The case title wraps instead of being cut to "DEVELOPER T…" on a laptop-width header. */
+.table-host .lux-hostbar .game-header-theme-name { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.05; font-size: clamp(1.15rem, 1.75vw, 2.05rem); }

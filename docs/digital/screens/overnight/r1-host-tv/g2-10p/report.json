@@ -1,0 +1,404 @@
+{
+ "code": "2SWPWT",
+ "final": {
+  "status": "finished",
+  "winner": "b4bf5ff4-1236-4570-ad05-ca4309c87343"
+ },
+ "pageErrors": [],
+ "events": [
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/001-lobby-empty.png",
+   "label": "lobby-empty",
+   "audit": []
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/002-lobby-one.png",
+   "label": "lobby-one",
+   "audit": []
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/003-lobby-10.png",
+   "label": "lobby-10",
+   "audit": [
+    "pageScrollY 1138"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/004-game-start.png",
+   "label": "game-start",
+   "audit": [
+    "overflowX table-cutscene-spot right=2040",
+    "overflowX  right=2040",
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/005-t7-inspector-turnin.png",
+   "label": "t7-inspector-turnin",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/006-t7-move-room.png",
+   "label": "t7-move-room",
+   "audit": [
+    "overflowX table-cutscene-spot right=2040",
+    "overflowX  right=2040",
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/007-t7-disproof-0.png",
+   "label": "t7-disproof-0",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/008-t7-disproof-1.png",
+   "label": "t7-disproof-1",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/009-t7-disproof-2.png",
+   "label": "t7-disproof-2",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/010-t7-after-suggest.png",
+   "label": "t7-after-suggest",
+   "audit": [
+    "overflowX table-cutscene-spot right=1946",
+    "overflowX  right=1946",
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/011-t9-move-room.png",
+   "label": "t9-move-room",
+   "audit": [
+    "overflowX table-cutscene-spot right=2040",
+    "overflowX  right=2040",
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/012-t9-observation.png",
+   "label": "t9-observation",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/013-t9-observation-answered.png",
+   "label": "t9-observation-answered",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/014-t17-move-room.png",
+   "label": "t17-move-room",
+   "audit": [
+    "overflowX table-cutscene-spot right=2040",
+    "overflowX  right=2040",
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/015-t17-accuse-wrong.png",
+   "label": "t17-accuse-wrong",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/016-t17-accuse-wrong-later.png",
+   "label": "t17-accuse-wrong-later",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/017-t17-surrender-wait.png",
+   "label": "t17-surrender-wait",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/018-t17-surrendered.png",
+   "label": "t17-surrendered",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/019-t17-surrendered-later.png",
+   "label": "t17-surrendered-later",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/020-t19-move-room.png",
+   "label": "t19-move-room",
+   "audit": [
+    "overflowX table-board-stage table-board-stage-cinema right=1971",
+    "overflowX [object SVGAnimatedString] right=1971",
+    "overflowX table-room  table-room-grounds right=1952",
+    "overflowX  right=1950",
+    "overflowX  right=1950",
+    "overflowX table-cutscene-layer right=1971",
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/021-t19-disproof-0.png",
+   "label": "t19-disproof-0",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/022-t19-disproof-1.png",
+   "label": "t19-disproof-1",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/023-t19-disproof-2.png",
+   "label": "t19-disproof-2",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/024-t19-disproof-3.png",
+   "label": "t19-disproof-3",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/025-t19-disproof-4.png",
+   "label": "t19-disproof-4",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/026-t19-disproof-5.png",
+   "label": "t19-disproof-5",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/027-t19-disproof-6.png",
+   "label": "t19-disproof-6",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/028-t19-disproof-7.png",
+   "label": "t19-disproof-7",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/029-t19-disproof-8.png",
+   "label": "t19-disproof-8",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/030-t19-disproof-9.png",
+   "label": "t19-disproof-9",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/031-t19-disproof-10.png",
+   "label": "t19-disproof-10",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/032-t19-disproof-11.png",
+   "label": "t19-disproof-11",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/033-t19-disproof-12.png",
+   "label": "t19-disproof-12",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/034-t19-after-suggest.png",
+   "label": "t19-after-suggest",
+   "audit": [
+    "overflowX table-cutscene-spot right=2040",
+    "overflowX  right=2040",
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/035-t27-move-room.png",
+   "label": "t27-move-room",
+   "audit": [
+    "overflowX table-cutscene-spot right=2040",
+    "overflowX  right=2040",
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/036-t27-disproof-0.png",
+   "label": "t27-disproof-0",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/037-t27-disproof-1.png",
+   "label": "t27-disproof-1",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/038-t27-disproof-2.png",
+   "label": "t27-disproof-2",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/039-t27-disproof-3.png",
+   "label": "t27-disproof-3",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/040-t27-disproof-4.png",
+   "label": "t27-disproof-4",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/041-t27-disproof-5.png",
+   "label": "t27-disproof-5",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/042-t27-disproof-6.png",
+   "label": "t27-disproof-6",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/043-t27-disproof-7.png",
+   "label": "t27-disproof-7",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/044-t27-disproof-8.png",
+   "label": "t27-disproof-8",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/045-t27-disproof-9.png",
+   "label": "t27-disproof-9",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/046-t27-disproof-10.png",
+   "label": "t27-disproof-10",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/047-t27-disproof-11.png",
+   "label": "t27-disproof-11",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/048-t27-disproof-12.png",
+   "label": "t27-disproof-12",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/049-t27-after-suggest.png",
+   "label": "t27-after-suggest",
+   "audit": [
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/050-t29-move-room.png",
+   "label": "t29-move-room",
+   "audit": [
+    "overflowX table-board-stage table-board-stage-cinema right=1971",
+    "overflowX [object SVGAnimatedString] right=1971",
+    "overflowX table-room  table-room-grounds right=1952",
+    "overflowX  right=1950",
+    "overflowX  right=1950",
+    "overflowX table-cutscene-layer right=1971",
+    "overflowX table-cutscene-spot right=1951",
+    "overflowX  right=1951",
+    "overflowX host-np-aura right=2042"
+   ]
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/051-t29-accuse-right.png",
+   "label": "t29-accuse-right",
+   "audit": []
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/052-t29-accuse-right-later.png",
+   "label": "t29-accuse-right-later",
+   "audit": []
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/053-final.png",
+   "label": "final",
+   "audit": []
+  },
+  {
+   "file": "/Volumes/MAC MINI/Claude Workspace/clue-app/repo/docs/digital/screens/overnight/r1-host-tv/g2-10p/054-final-later.png",
+   "label": "final-later",
+   "audit": []
+  }
+ ]
+}

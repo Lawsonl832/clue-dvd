@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   Bell,
   BookOpen,
@@ -20,6 +20,7 @@ import { pawnColors } from "./data";
 import { PlayingCardFrame } from "./PublicCards";
 import {
   buildHostTimeline,
+  momentReadMs,
   type HostMoment,
   type TimelineEntry,
   type TimelineFilter,
@@ -63,17 +64,31 @@ export function HostMomentStage({
   blocked: boolean;
   onDismiss: (id: string) => void;
 }) {
+  // The host re-renders on every table update; keep the latest callback without restarting the reading timer.
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
+  // Reading time adds up across interruptions (a move cutscene or the paced disproof hides the moment),
+  // so a testimony is not shown again and again for the rest of the case.
+  const shownMs = useRef(new Map<string, number>());
   useEffect(() => {
     if (!moment || blocked) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" || event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        onDismiss(moment.id);
+        dismissRef.current(moment.id);
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [moment, blocked, onDismiss]);
+    // Continue by itself after a reading time so the board is never covered for the rest of the case.
+    const startedAt = Date.now();
+    const already = shownMs.current.get(moment.id) ?? 0;
+    const timer = window.setTimeout(() => dismissRef.current(moment.id), Math.max(2500, momentReadMs(moment) - already));
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.clearTimeout(timer);
+      shownMs.current.set(moment.id, already + Date.now() - startedAt);
+    };
+  }, [moment, blocked]);
 
   if (!moment || blocked) return null;
 
@@ -153,9 +168,15 @@ export function HostMomentStage({
             className="host-stage-btn"
             onClick={() => onDismiss(moment.id)}
             data-testid="host-moment-continue"
+            style={(() => {
+              const total = momentReadMs(moment);
+              const left = Math.max(2500, total - (shownMs.current.get(moment.id) ?? 0));
+              return { "--moment-read": `${left}ms`, "--moment-from": Math.min(1, left / total) } as CSSProperties;
+            })()}
             autoFocus
           >
             {moment.kind === "turn-in" ? "View Board" : "Continue"}
+            <span className="host-stage-btn-timer" aria-hidden="true" />
           </button>
         </div>
       </div>

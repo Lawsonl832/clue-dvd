@@ -256,7 +256,10 @@ play and appear in every snapshot.
   makes them public evidence, and advances the turn. If the debt exceeds
   the hand size, the server turns in the remaining hand and retires
   the player. A player who can pay exactly stays in play. If every seat is
-  retired, the case ends without a winner. Optional `continue` advances
+  retired, the case ends without a winner and `revealedSolution` opens the
+  Case File for everyone. The case also ends this way when the last human
+  detective leaves a table that only bots would continue. A host `close`
+  never reveals the solution. Optional `continue` advances
   the turn without surrender. Optional `retire` removes the seat from
   turn order while preserving its ability to disprove. The accusation
   guess and the other cards in a hand remain private.
@@ -388,8 +391,8 @@ are keyed by suspect ID. A join adds a pawn even before the deal.
 ```
 
 `table.opening` is the public opening narration after `/start`.
-`table.closing` becomes public with `revealedSolution` once a detective
-wins. Both fields are nullable and are null for legacy deals.
+`table.closing` becomes public once a detective wins. `revealedSolution`
+is public when a detective wins or the case finishes unsolved. Both fields are nullable and are null for legacy deals.
 
 A lobby has no turn. A move-phase turn can include
 `"legalDestinations":[{"roomId":"L01","via":"room"},{"roomId":"L03","via":"room"},{"roomId":"L06","via":"secret-passage"}]` when leaving the Lounge.

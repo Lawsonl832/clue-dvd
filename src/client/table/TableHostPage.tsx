@@ -61,7 +61,10 @@ function HostDisproofSequence({
         ))}
       </div>
       <div className="table-cutscene-divider" aria-hidden="true"><i /><b /><i /></div>
-      <div className={`host-disproof-seats${responders.length > 5 ? " host-disproof-seats-crowded" : ""}`}>
+      <div
+        className={`host-disproof-seats${responders.length > 5 ? " host-disproof-seats-crowded" : ""}`}
+        style={{ "--seat-cols": Math.ceil(responders.length / 2) } as CSSProperties}
+      >
         {responders.map((seat) => {
           const seatStep = stepsByPlayer.get(seat.id);
           const isCurrent = seat.id === step.playerId;
@@ -146,6 +149,8 @@ export default function TableHostPage({ code }: { code: string }) {
   const { queue, dismiss } = usePublicReveals(table);
   const { moment: queuedMoment, dismiss: dismissMoment } = useHostMoments(table);
   const activeMoment = manualMoment ?? queuedMoment;
+  // A queued testimony or bulletin waits while the paced disproof goes around the table (item 54).
+  const disproofRunning = Boolean(table?.suggestion && table.currentDisproofStep?.suggestionId === table.suggestion.id);
 
   useEffect(() => {
     if (!move) return;
@@ -482,7 +487,7 @@ export default function TableHostPage({ code }: { code: string }) {
         <>
           <HostMomentStage
             moment={activeMoment}
-            blocked={playingMove || Boolean(queue[0])}
+            blocked={playingMove || Boolean(queue[0]) || disproofRunning}
             onDismiss={(id) => {
               if (manualMoment?.id === id) setManualMoment(undefined);
               else dismissMoment(id);

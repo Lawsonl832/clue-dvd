@@ -110,6 +110,14 @@ struct PublicMoment: Identifiable {
     var correctCount: Int? = nil
     var disprovedPrivately: Bool = false
 
+    /// Reading time before the moment continues by itself (matches the web host's momentReadMs):
+    /// nobody may be holding the remote during a phone-driven game.
+    var readSeconds: Double {
+        let words = detail.split(whereSeparator: { $0.isWhitespace }).count
+        let base: Double = kind == .accusation ? 9 : 7
+        return min(kind == .opening ? 45 : 24, max(9, base + Double(words) * 0.38))
+    }
+
     /// Whose server voice reads this announcement.
     var voice: TableAudio.Role? {
         switch art {

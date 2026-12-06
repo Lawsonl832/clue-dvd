@@ -55,8 +55,10 @@ struct GameView: View {
                 .overlay(Circle().stroke(Theme.gold.opacity(0.35)))
                 .frame(width: 44, height: 44)
         }
-        .padding(.trailing, 22)
-        .padding(.top, 26)
+        // In the band the join pages keep free at the top (html.clue-native), just left of the gold corner fan,
+        // which now sits on the safe-area edge (owner item 72).
+        .padding(.trailing, 54)
+        .padding(.top, 6)
         .accessibilityLabel("Server settings")
     }
 

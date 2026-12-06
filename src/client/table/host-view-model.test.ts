@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MoveEvent } from "../../table/model";
 import type { PublicTable } from "./api";
-import { buildHostTimeline, formatLiveNarration } from "./host-view-model";
+import { buildHostTimeline, formatLiveNarration, momentReadMs } from "./host-view-model";
 
 function makeTable(overrides: Partial<PublicTable> = {}): PublicTable {
   return {
@@ -111,5 +111,16 @@ describe("host-view-model", () => {
     }), null);
     expect(matching?.phaseLabel).toBe("Can Disprove");
     expect(matching?.narration).toContain("Alice can disprove");
+  });
+});
+
+describe("momentReadMs", () => {
+  it("gives every main-screen moment a bounded reading time so it continues by itself", () => {
+    expect(momentReadMs({ kind: "inspector", body: "A new note." })).toBe(9000);
+    const long = Array.from({ length: 60 }, () => "word").join(" ");
+    expect(momentReadMs({ kind: "butler", body: long })).toBe(24000);
+    const mid = Array.from({ length: 20 }, () => "word").join(" ");
+    expect(momentReadMs({ kind: "butler", body: mid })).toBe(7000 + 20 * 380);
+    expect(momentReadMs({ kind: "accusation", body: "Alice was wrong." })).toBeGreaterThanOrEqual(9000);
   });
 });

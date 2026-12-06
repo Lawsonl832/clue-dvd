@@ -31,6 +31,8 @@ struct HostScreen: View {
     @State private var settingsError: String?
     @State private var audio = TableAudio()
     @State private var revealed: Set<String> = []
+    /// Seconds each moment has been on screen; reading time adds up across interruptions.
+    @State private var momentShown: [String: Double] = [:]
     @FocusState private var focus: Focus?
 
     private var stage: Stage {
@@ -44,7 +46,9 @@ struct HostScreen: View {
     }
 
     private var moment: PublicMoment? {
-        if stage == .active, model.move != nil || model.activePublicReveal != nil {
+        // Moves, reveals and the paced around-the-table disproof (item 54) play first; a queued
+        // testimony or bulletin waits so it never covers the sequence everyone has to watch.
+        if stage == .active, model.move != nil || model.activePublicReveal != nil || model.table?.activeDisproofStep != nil {
             return nil
         }
         return model.moments.first
@@ -154,6 +158,20 @@ struct HostScreen: View {
             audio.stopNarration()
             if sheet == nil { focus = defaultFocus }
         }
+        .task(id: moment?.id) {
+            // Continue by itself after a reading time (and after any narration the viewer started),
+            // so a testimony or bulletin never covers the board for the rest of the case.
+            // Moves and the paced disproof hide a moment; its reading time adds up so a testimony is not
+            // brought back again and again for the rest of the case.
+            guard let shown = moment, sheet == nil else { return }
+            let already = momentShown[shown.id] ?? 0
+            let started = Date.now
+            try? await Task.sleep(for: .seconds(max(2.5, shown.readSeconds - already)))
+            momentShown[shown.id] = already + Date.now.timeIntervalSince(started)
+            while !Task.isCancelled, audio.isNarrating { try? await Task.sleep(for: .seconds(1)) }
+            guard !Task.isCancelled, sheet == nil, moment?.id == shown.id else { return }
+            model.dismissMoment()
+        }
         .onPlayPauseCommand(perform: handlePlayPause)
         .modifier(ExitHandler(enabled: stage != .home || modalIsOpen || model.move != nil || model.activePublicReveal != nil, action: goBack))
     }
@@ -201,8 +219,10 @@ struct HostScreen: View {
                 HeroStill(name: "hero-01-suspects-mansion")
                     .offset(y: -86)
                     .mask {
+                        // The lifted art ends about 86 pt above the screen's bottom edge, so fade it out
+                        // before that point; a fade lower down left a hard line under the suspects.
                         LinearGradient(
-                            stops: [.init(color: .white, location: 0.86), .init(color: .clear, location: 0.93)],
+                            stops: [.init(color: .white, location: 0.70), .init(color: .clear, location: 0.855)],
                             startPoint: .top, endPoint: .bottom
                         )
                         .ignoresSafeArea()

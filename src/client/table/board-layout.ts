@@ -19,6 +19,8 @@ export interface BoardLayout {
   aspect: number;
   rooms: Record<string, RoomSpot>;
   pawnSpots: Record<string, Point[]>;
+  /** Optional vertical nudge (board-height %) for a room's pawn group, keyed by room id or "*" for every room. */
+  pawnShift?: Record<string, number>;
   paths: Record<string, Point[]>;
   stairs: Record<string, Point>;
   /** The house walls in the placeholder drawing; ignored when an image is set. */
@@ -40,6 +42,9 @@ export const placeholderLayout: BoardLayout = {
     L11: room(91, 44, true), L10: room(59, 93, true),
   },
   pawnSpots: {},
+  // The drawn rooms print their name in a band along the bottom (the Evidence Room's sits at the top),
+  // so pawns stand in the artwork above it instead of covering the name.
+  pawnShift: { "*": -2.1, L10: -1.6, L11: -1.6, SPECIAL01: 1.9 },
   // Outdoor walks leave the house through a door and follow the grounds instead of crossing rooms.
   paths: {
     "L01-L11": [[47, 3], [91, 3]],
@@ -86,8 +91,10 @@ export const scanLayout: BoardLayout = {
 export function pawnSpot(roomId: string, index: number, count: number, layout: BoardLayout): Point | undefined {
   const spots = layout.pawnSpots[roomId];
   if (spots?.length) return spots[index % spots.length];
-  const spot = layout.rooms[roomId];
-  if (!spot) return undefined;
+  const room = layout.rooms[roomId];
+  if (!room) return undefined;
+  const shift = layout.pawnShift?.[roomId] ?? layout.pawnShift?.["*"] ?? 0;
+  const spot = shift ? { ...room, y: room.y + shift } : room;
   if (count <= 1) return [spot.x, spot.y + spot.h * .08];
   if (count <= 3) {
     const spacing = Math.min(5.2, Math.max(4.0, spot.w * .29));
@@ -118,6 +125,6 @@ export function pawnSpot(roomId: string, index: number, count: number, layout: B
   const rowGap = Math.min(5.4, Math.max(4.6, spot.h * .27));
   return [
     spot.x + (col - (inRow - 1) / 2) * spacing,
-    spot.y + (row - 1) * rowGap,
+    room.y + (row - 1) * rowGap,
   ];
 }

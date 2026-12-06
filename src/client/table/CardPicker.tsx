@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { SuggestionCards } from "../../table/rules";
 import { CardImg } from "./card-art";
 import { Card } from "./Card";
@@ -37,6 +37,9 @@ export function CardPicker({ mode, room, noWhere = false, hand, disabled, onSubm
   const choosable = included.filter(({ field }) => !(roomLocked && field === "locationId"));
   const [open, setOpen] = useState<Field>(choosable[0].field);
   const [confirming, setConfirming] = useState(false);
+  // "Seal this accusation?" opens at the foot of a long picker; bring it and its buttons into view.
+  const confirmRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (confirming) confirmRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [confirming]);
   const openCategory = categories.find(({ field }) => field === open && field !== left
     && !(roomLocked && field === "locationId")) ?? choosable.find(({ field }) => !picks[field]) ?? choosable[0];
   const complete = included.every(({ field }) => picks[field]);
@@ -106,7 +109,7 @@ export function CardPicker({ mode, room, noWhere = false, hand, disabled, onSubm
         ))}
       </div> : <p className="table-picker-hint" role="status">Choose a category to leave out.</p>}
 
-      {confirming && complete && <div className="table-picker-confirm" role="alertdialog" aria-label="Seal your accusation">
+      {confirming && complete && <div ref={confirmRef} className="table-picker-confirm" role="alertdialog" aria-label="Seal your accusation">
         <p>Seal this accusation?</p>
         <div className="table-picker-fan">{chosen.map((id, index) => <CardImg key={id} id={id} alt={cardNames[id]} sizes="76px"
           style={{ "--i": index - (chosen.length - 1) / 2 } as CSSProperties} />)}</div>
