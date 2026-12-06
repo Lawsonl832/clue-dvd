@@ -24,15 +24,15 @@ enum Manor {
 
     // === Borders ===
     static let borderSubtle = Color(hex: 0xb8a9c6).opacity(0.16)
-    static let borderBrass = Color(hex: 0xd4af37).opacity(0.32)
-    static let borderBrassStrong = Color(hex: 0xedd585).opacity(0.56)
-    static let borderFocus = Color(hex: 0xedd585)
+    static let borderBrass = Color(hex: 0xf2c230).opacity(0.32)
+    static let borderBrassStrong = Color(hex: 0xffdc6b).opacity(0.56)
+    static let borderFocus = Color(hex: 0xffdc6b)
     static let borderRuby = Color(hex: 0xeb6078).opacity(0.52)
 
     // === Brushed Antique Brass & Champagne Gold (12%) ===
-    static let gold = Color(hex: 0xd4af37)
-    static let lightGold = Color(hex: 0xedd585)
-    static let darkGold = Color(hex: 0xa6832c)
+    static let gold = Color(hex: 0xf2c230)
+    static let lightGold = Color(hex: 0xffdc6b)
+    static let darkGold = Color(hex: 0xc8941a)
     static let onGold = Color(hex: 0x160a21)
 
     // === Text Hierarchy (WCAG AAA on #1A0B26 / #271138) ===
@@ -68,11 +68,11 @@ enum Manor {
 
     // === Signature Gradients ===
     static let metal = LinearGradient(
-        colors: [Color(hex: 0xf1db92), gold, Color(hex: 0xa98324)],
+        colors: [Color(hex: 0xffe08a), gold, Color(hex: 0xcf9a1c)],
         startPoint: .top, endPoint: .bottom
     )
     static let goldText = LinearGradient(
-        colors: [Color(hex: 0xfff5d4), lightGold, Color(hex: 0xc69b2e)],
+        colors: [Color(hex: 0xfff5d4), lightGold, Color(hex: 0xe0a820)],
         startPoint: .top, endPoint: .bottom
     )
     static let velvetCard = LinearGradient(
@@ -821,7 +821,7 @@ struct CroppedCardArt: View {
         if let image = Art.load(named: key) {
             Image(uiImage: image)
                 .resizable()
-                .scaledToFit()
+                .scaledToFill()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Manor.abyss)
                 .clipped()
@@ -940,8 +940,9 @@ enum CardCategoryTheme {
                 if let img = loadedArtwork {
                     Image(uiImage: img)
                         .resizable()
-                        .scaledToFit()
+                        .scaledToFill()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipped()
                         .accessibilityHidden(true)
                 }
             }
@@ -1046,8 +1047,9 @@ private struct CardSizeModifier: ViewModifier {
                     ZStack {
                         Manor.abyss
                         Art(name: "\(suspectId)-480")
-                            .scaledToFit()
+                            .scaledToFill()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .clipped()
                     }
                     .clipShape(RoundedRectangle(cornerRadius: max(6, cardCorner - 2.5)))
                     .padding(2.5)

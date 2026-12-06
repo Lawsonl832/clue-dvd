@@ -16,7 +16,7 @@ struct HostScreen: View {
     private enum Stage: Equatable { case home, connecting, lobby, setup, active, ending }
     private enum Sheet: Equatable { case settings, newCase, close }
     private enum Focus: Hashable {
-        case newCase, resume, settings, home, retry, addBot, removeBot(String), prepare, begin, close, music, musicSetting
+        case newCase, resume, settings, home, retry, addBot, removeBot(String), rotateCode, prepare, begin, close, music, musicSetting
         case theme(CaseTheme), create, dismiss, save, server, joinAddress, continueMoment
         case narration, reveal(String)
     }
@@ -31,8 +31,6 @@ struct HostScreen: View {
     @State private var settingsError: String?
     @State private var audio = TableAudio()
     @State private var revealed: Set<String> = []
-    /// Seconds each moment has been on screen; reading time adds up across interruptions.
-    @State private var momentShown: [String: Double] = [:]
     @FocusState private var focus: Focus?
 
     private var stage: Stage {
@@ -48,12 +46,12 @@ struct HostScreen: View {
     private var moment: PublicMoment? {
         // Moves, reveals and the paced around-the-table disproof (item 54) play first; a queued
         // testimony or bulletin waits so it never covers the sequence everyone has to watch.
-        if stage == .active, model.move != nil || model.activePublicReveal != nil || model.table?.activeDisproofStep != nil {
+        if stage == .active, model.move != nil || model.activePublicReveal != nil || model.table?.visibleDisproofStep != nil {
             return nil
         }
         return model.moments.first
     }
-    private var modalIsOpen: Bool { sheet != nil || moment != nil }
+    private var modalIsOpen: Bool { sheet != nil || moment.map { $0.roomId == nil } == true }
     /// Testimony, Inspector Brown and confirmation interruptions pause the menu music.
     private var musicIsHeld: Bool {
         moment != nil || sheet == .close || (stage == .active && model.table?.turnIn != nil)
@@ -158,20 +156,6 @@ struct HostScreen: View {
             audio.stopNarration()
             if sheet == nil { focus = defaultFocus }
         }
-        .task(id: moment?.id) {
-            // Continue by itself after a reading time (and after any narration the viewer started),
-            // so a testimony or bulletin never covers the board for the rest of the case.
-            // Moves and the paced disproof hide a moment; its reading time adds up so a testimony is not
-            // brought back again and again for the rest of the case.
-            guard let shown = moment, sheet == nil else { return }
-            let already = momentShown[shown.id] ?? 0
-            let started = Date.now
-            try? await Task.sleep(for: .seconds(max(2.5, shown.readSeconds - already)))
-            momentShown[shown.id] = already + Date.now.timeIntervalSince(started)
-            while !Task.isCancelled, audio.isNarrating { try? await Task.sleep(for: .seconds(1)) }
-            guard !Task.isCancelled, sheet == nil, moment?.id == shown.id else { return }
-            model.dismissMoment()
-        }
         .onPlayPauseCommand(perform: handlePlayPause)
         .modifier(ExitHandler(enabled: stage != .home || modalIsOpen || model.move != nil || model.activePublicReveal != nil, action: goBack))
     }
@@ -183,7 +167,10 @@ struct HostScreen: View {
         case .close: return .dismiss
         case .none: break
         }
-        if moment != nil { return .continueMoment }
+        if let moment {
+            if moment.requiresContinue { return .continueMoment }
+            if moment.art != nil { return .narration }
+        }
         switch stage {
         case .home: return model.saved == nil ? .newCase : .resume
         case .connecting: return model.error != nil ? .retry : .home
@@ -191,7 +178,7 @@ struct HostScreen: View {
         case .setup: return model.online ? .begin : .home
         case .active: return .home
         case .ending:
-            if model.table?.winner != nil, model.table?.revealedSolution != nil {
+            if model.table?.revealedSolution != nil {
                 return .reveal("suspectId")
             }
             return .home
@@ -638,7 +625,9 @@ struct HostScreen: View {
         case .lobby: return "LOBBY"
         case .setup: return "SETUP"
         case .active: return model.table?.turn.map { "IN PROGRESS · TURN \($0.number)" } ?? "IN PROGRESS"
-        case .ending: return model.table?.winner == nil ? "CLOSED" : "CASE SOLVED"
+        case .ending:
+            if model.table?.winner != nil { return "CASE SOLVED" }
+            return model.table?.revealedSolution != nil ? "CASE CLOSED" : "CLOSED"
         }
     }
 
@@ -684,8 +673,14 @@ struct HostScreen: View {
                         .frame(minHeight: 262)
                         .accessibilityIdentifier("lobby-qr-unavailable")
                     }
+                    control("New Join Code", .rotateCode, icon: "arrow.clockwise") {
+                        Task { await model.rotateCode() }
+                    }
+                    .disabled(!model.online || model.busy)
+                    .accessibilityIdentifier("rotate-code")
                     Spacer(minLength: 0)
                 }
+                .focusSection()
                 .frame(width: 472)
                 .frame(maxHeight: .infinity)
                 .manorPanel(frosted: true)
@@ -1016,6 +1011,14 @@ struct HostScreen: View {
 
                 if let turnIn = table.turnIn {
                     TurnInBanner(announcement: turnIn, compact: currentSuggestion != nil || ordered.count > 5)
+                    if let directive = moment, directive.roomId != nil {
+                        let continuing = model.continuingMomentId == directive.id
+                        control(continuing ? "Continuing…" : "Continue", .continueMoment, primary: true) {
+                            Task { await model.continueCurrentMoment() }
+                        }
+                        .disabled(continuing || !model.online || !model.hasHostToken)
+                        .accessibilityIdentifier("continue-moment")
+                    }
                 }
 
                 if let suggestion = currentSuggestion {
@@ -1069,7 +1072,7 @@ struct HostScreen: View {
 
     private func turnOrderRow(_ player: PublicTable.Player, table: PublicTable, size: CGFloat, compact: Bool = false) -> some View {
         let isTurn = player.id == table.turn?.playerId
-        let activeStep = table.activeDisproofStep
+        let activeStep = table.visibleDisproofStep
         let disproofStep = table.activeDisproofSteps.first { $0.playerId == player.id }
         let isDisproofSpotlight = activeStep?.playerId == player.id
         let ring = Manor.ringAccent(player.suspectId)
@@ -1133,9 +1136,12 @@ struct HostScreen: View {
     }
 
     private func phaseStatus(_ turn: PublicTable.Turn, table: PublicTable) -> String {
-        if let step = table.activeDisproofStep {
+        if let step = table.visibleDisproofStep {
             let name = table.playerName(step.playerId)
-            return step.canDisprove ? "\(name) can disprove." : "\(name) cannot disprove."
+            if step.canDisprove, let suggestion = table.activeSuggestion {
+                return "\(name) can prove \(table.playerName(suggestion.playerId)) wrong."
+            }
+            return "\(name) cannot disprove."
         }
         let isBot = table.activePlayer?.isBot == true
         switch turn.phase {
@@ -1143,7 +1149,11 @@ struct HostScreen: View {
         case .action:
             if isBot { return "Bot is taking a turn…" }
             return "Choose an action on your phone."
-        case .disprove: return "A detective is responding privately."
+        case .disprove:
+            if let suggestion = table.activeSuggestion, let responderId = suggestion.responderId {
+                return "\(table.playerName(responderId)) can prove \(table.playerName(suggestion.playerId)) wrong."
+            }
+            return "Checking detectives around the table…"
         case .observation: return "A detective is attempting an observation challenge."
         case .surrender: return "Waiting for cards to be surrendered to the Evidence Room."
         case .complete: return isBot ? "Bot is finishing its turn…" : "Confirm the end of your turn on your phone."
@@ -1152,25 +1162,49 @@ struct HostScreen: View {
 
     private func ending(_ table: PublicTable) -> some View {
         VStack(spacing: 18) {
-            Heading(title: table.winner == nil ? "Investigation Ended" : "Case Closed", size: 70)
-            if let winner = table.winner, let solution = table.revealedSolution {
-                HStack(spacing: 14) {
-                    DetectiveMedallion(suspectId: winner.suspectId, diameter: 48, active: true)
-                    Text("WINNER · \(winner.name.uppercased())")
-                        .font(Manor.display(30))
-                        .tracking(2.2)
-                        .foregroundStyle(Manor.green)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+            Heading(title: table.revealedSolution != nil ? "Case Closed" : "Investigation Ended", size: 70)
+            if let solution = table.revealedSolution {
+                if let winner = table.winner {
+                    HStack(spacing: 14) {
+                        DetectiveMedallion(suspectId: winner.suspectId, diameter: 48, active: true)
+                        Text("WINNER · \(winner.name.uppercased())")
+                            .font(Manor.display(30))
+                            .tracking(2.2)
+                            .foregroundStyle(Manor.green)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 8)
+                    .background(
+                        LinearGradient(colors: [Manor.successDeep.opacity(0.24), Manor.velvet],
+                                       startPoint: .leading, endPoint: .trailing),
+                        in: Capsule()
+                    )
+                    .overlay { Capsule().strokeBorder(Manor.green.opacity(0.55), lineWidth: 1.2) }
+                } else {
+                    HStack(spacing: 12) {
+                        Image(systemName: "lock.open.fill")
+                            .font(.system(size: 24, weight: .semibold))
+                            .foregroundStyle(Manor.lightGold)
+                            .accessibilityHidden(true)
+                        Text("THE THIEF ESCAPED · CASE UNSOLVED")
+                            .font(Manor.display(28))
+                            .tracking(2.0)
+                            .foregroundStyle(Manor.lightGold)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 8)
+                    .background(
+                        LinearGradient(colors: [Manor.rubySoft, Manor.velvet],
+                                       startPoint: .leading, endPoint: .trailing),
+                        in: Capsule()
+                    )
+                    .overlay { Capsule().strokeBorder(Manor.borderRuby, lineWidth: 1.2) }
+                    .accessibilityIdentifier("unsolved-banner")
                 }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 8)
-                .background(
-                    LinearGradient(colors: [Manor.successDeep.opacity(0.24), Manor.velvet],
-                                   startPoint: .leading, endPoint: .trailing),
-                    in: Capsule()
-                )
-                .overlay { Capsule().strokeBorder(Manor.green.opacity(0.55), lineWidth: 1.2) }
 
                 HStack(spacing: 34) {
                     ForEach(Cards.categories, id: \.1) { label, key in
@@ -1182,16 +1216,21 @@ struct HostScreen: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 360)
                 .focusSection()
-                if let closing = model.closing, revealed.count == Cards.categories.count {
-                    Text(closing)
-                        .font(Manor.quote(29))
-                        .foregroundStyle(Manor.cream)
-                        .lineSpacing(4)
-                        .multilineTextAlignment(.center)
-                        .minimumScaleFactor(0.85)
-                        .frame(maxWidth: 1280)
-                        .manorPanel(frosted: true)
-                } else if revealed.count < Cards.categories.count {
+                if revealed.count == Cards.categories.count {
+                    let closingText = model.closing
+                        ?? (table.winner == nil ? "All detectives were eliminated before solving the mystery. The Case File has been opened for everyone." : nil)
+                    if let closingText {
+                        Text(closingText)
+                            .font(Manor.quote(29))
+                            .foregroundStyle(Manor.cream)
+                            .lineSpacing(4)
+                            .multilineTextAlignment(.center)
+                            .minimumScaleFactor(0.85)
+                            .frame(maxWidth: 1280)
+                            .manorPanel(frosted: true)
+                            .accessibilityIdentifier("case-closing-text")
+                    }
+                } else {
                     Text("Select each card to open the case file.").font(Manor.prose(29)).foregroundStyle(Manor.secondary)
                 }
             } else {
@@ -1345,27 +1384,76 @@ struct HostScreen: View {
         }
     }
 
+    /// Item 140 (owner): the TV keeps the verdict sealed while the phones run their accusation reveal, then shows it at
+    /// the same beat as the phone's stamp (AccusationReveal.tsx: 4600 ms + 380 ms per correct card), so nobody can look
+    /// up at the TV and spoil the result.
+    @ViewBuilder
     private func momentCard(_ moment: PublicMoment) -> some View {
+        if moment.kind == .accusation {
+            VerdictGate(delay: 4.6 + 0.38 * Double(moment.correctCount ?? 0),
+                        suspense: { verdictSuspense(moment) },
+                        verdict: { momentCardBody(moment) })
+                .id(moment.id)
+        } else {
+            momentCardBody(moment)
+        }
+    }
+
+    private func verdictSuspense(_ moment: PublicMoment) -> some View {
+        VStack(spacing: 22) {
+            Text(moment.turn.map { "❖  TURN \($0) · ACCUSATION" } ?? "❖  ACCUSATION")
+                .font(Manor.display(20))
+                .tracking(3.2)
+                .foregroundStyle(Manor.secondary)
+            if let suspectId = moment.suspectId {
+                DetectiveMedallion(suspectId: suspectId, diameter: 112, active: true)
+            }
+            Heading(title: "The Case File Opens", size: 46)
+            Ornament().frame(width: 360)
+            SealedCaseFileRow()
+            Text("Inspector Brown opens the case file…")
+                .font(Manor.quote(34))
+                .foregroundStyle(Manor.cream)
+                .shadow(color: .black.opacity(0.75), radius: 10, y: 3)
+        }
+        .padding(.horizontal, 64)
+        .padding(.vertical, 44)
+    }
+
+    private func momentCardBody(_ moment: PublicMoment) -> some View {
         let isAlert = moment.tone == .alert
         let crestColor: Color = isAlert ? Manor.red : (moment.tone == .violet ? Manor.textAccent("S09") : Manor.lightGold)
+        let moreWaiting = max(0, model.moments.count - 1)
+        let isContinuing = model.continuingMomentId == moment.id
+        let artHeight: CGFloat = moment.scopeLabel != nil ? 268 : 326
         let eyebrow: String = {
+            if moment.kind == .turnIn {
+                return "❖  EVIDENCE ROOM DIRECTIVE"
+            }
+            if moment.kind == .suggestion { return "❖  SUGGESTION RESULT" }
+            if moment.kind == .passage {
+                if let turn = moment.turn, turn > 0 {
+                    return "❖  TURN \(turn) · SECRET PASSAGE"
+                }
+                return "❖  SECRET PASSAGE"
+            }
             if let turn = moment.turn, turn > 0 {
                 return "❖  TURN \(turn) · \(moment.kind == .butler ? "ASHE’S TESTIMONY" : moment.kind == .accusation ? "VERDICT" : "INSPECTOR’S NOTE")"
             }
             return moment.kind == .butler ? "❖  ASHE THE BUTLER" : "❖  SCOTLAND YARD BULLETIN"
         }()
 
-        return VStack(spacing: 20) {
-            if isAlert {
-                RedReaderLensBadge(diameter: 68)
+        return VStack(spacing: 16) {
+            if isAlert && moment.kind == .accusation {
+                RedReaderLensBadge(diameter: 64)
             } else {
                 Image(systemName: moment.icon)
-                    .font(.system(size: 32, weight: .light))
+                    .font(.system(size: 30, weight: .light))
                     .foregroundStyle(crestColor)
-                    .padding(18)
+                    .padding(16)
                     .background(
                         RadialGradient(colors: [crestColor.opacity(0.28), Manor.plum.opacity(0.45)],
-                                       center: .center, startRadius: 4, endRadius: 44),
+                                       center: .center, startRadius: 4, endRadius: 42),
                         in: Circle()
                     )
                     .overlay { Circle().strokeBorder(crestColor.opacity(0.55), lineWidth: 1.4) }
@@ -1374,11 +1462,11 @@ struct HostScreen: View {
             }
 
             Text(eyebrow)
-                .font(Manor.display(21))
-                .tracking(3.4)
+                .font(Manor.display(20))
+                .tracking(3.2)
                 .foregroundStyle(isAlert ? Manor.red : Manor.secondary)
 
-            Heading(title: moment.title, size: 48)
+            Heading(title: moment.title, size: 46)
             Ornament().frame(width: 360)
 
             if let art = moment.art {
@@ -1386,18 +1474,18 @@ struct HostScreen: View {
                 ZStack {
                     Art(name: art)
                         .scaledToFill()
-                        .frame(width: 680, height: 356, alignment: .top)
+                        .frame(width: 660, height: artHeight, alignment: .top)
                         .clipped()
                     RadialGradient(
                         colors: [.clear, .clear, Manor.abyss.opacity(0.82)],
-                        center: .center, startRadius: 120, endRadius: 380
+                        center: .center, startRadius: 110, endRadius: 360
                     )
                     LinearGradient(
                         colors: [Manor.abyss.opacity(0.18), .clear, .clear, Manor.abyss.opacity(0.84)],
                         startPoint: .top, endPoint: .bottom
                     )
                 }
-                .frame(width: 680, height: 356)
+                .frame(width: 660, height: artHeight)
                 .clipShape(RoundedRectangle(cornerRadius: 20))
                 .overlay {
                     RoundedRectangle(cornerRadius: 20)
@@ -1413,6 +1501,8 @@ struct HostScreen: View {
                 }
                 .shadow(color: crestColor.opacity(0.26), radius: 34)
                 .shadow(color: .black.opacity(0.75), radius: 30, y: 12)
+            } else if moment.kind == .passage {
+                passageShowcase(moment)
             } else if moment.kind == .accusation {
                 VStack(spacing: 18) {
                     if let suspectId = moment.suspectId {
@@ -1438,29 +1528,78 @@ struct HostScreen: View {
                 .padding(.vertical, 6)
             }
 
+            if let scopeLabel = moment.scopeLabel {
+                Text(scopeLabel.uppercased())
+                    .font(Manor.display(18))
+                    .tracking(2.0)
+                    .foregroundStyle(Manor.lightGold)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 5)
+                    .background(Manor.gold.opacity(0.16), in: Capsule())
+                    .overlay { Capsule().strokeBorder(Manor.gold.opacity(0.45), lineWidth: 1) }
+            }
+
             Text(moment.detail)
-                .font(Manor.quote(36))
-                .lineSpacing(6)
+                .font(Manor.quote(34))
+                .lineSpacing(5)
                 .foregroundStyle(Manor.cream)
                 .multilineTextAlignment(.center)
                 .lineLimit(6)
-                .minimumScaleFactor(0.82)
-                .frame(maxWidth: 1020)
+                .minimumScaleFactor(0.78)
+                .frame(maxWidth: 1040)
                 .shadow(color: .black.opacity(0.75), radius: 10, y: 3)
                 .accessibilityIdentifier("moment-detail")
+
+            if let footerNote = moment.footerNote {
+                Text(footerNote)
+                    .font(Manor.prose(24))
+                    .foregroundStyle(Manor.lightGold)
+            }
 
             HStack(spacing: 32) {
                 if moment.art != nil {
                     control("Listen", .narration, icon: "speaker.wave.2") { narrate(moment.detail, as: moment.voice) }
                 }
-                control("Continue", .continueMoment, primary: true, action: model.dismissMoment)
+                if moment.requiresContinue {
+                    control(isContinuing ? "Continuing…" : "Continue", .continueMoment, primary: true) {
+                        Task { await model.continueCurrentMoment() }
+                    }
+                    .disabled(isContinuing || !model.online || !model.hasHostToken)
                     .accessibilityIdentifier("continue-moment")
+                }
             }
-            .padding(.top, 8)
+            .padding(.top, 4)
             .focusSection()
+
+            if let expiry = moment.expiresAt, let duration = moment.readingDuration, duration > 0 {
+                TimelineView(.periodic(from: .now, by: 0.1)) { time in
+                    GeometryReader { geometry in
+                        let remaining = min(1, max(0, expiry.timeIntervalSince(time.date) / duration))
+                        Capsule().fill(Manor.gold.opacity(0.18))
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(Manor.lightGold.opacity(0.82))
+                                    .frame(width: geometry.size.width * remaining)
+                            }
+                    }
+                }
+                .frame(width: 300, height: 3)
+                .accessibilityHidden(true)
+            }
+
+            if moreWaiting > 0 {
+                Text(moreWaiting == 1 ? "1 MORE WAITING" : "\(moreWaiting) MORE WAITING")
+                    .font(Manor.display(16))
+                    .tracking(1.6)
+                    .foregroundStyle(Manor.secondary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 5)
+                    .background(Manor.velvetDeep.opacity(0.78), in: Capsule())
+                    .overlay { Capsule().strokeBorder(Manor.borderSubtle, lineWidth: 1) }
+                    .accessibilityIdentifier("moment-queue-count")
+            }
         }
-        .padding(.horizontal, 60)
-        .padding(.vertical, 42)
+        .padding(.horizontal, 56)
+        .padding(.vertical, 32)
         .frame(maxWidth: 1320)
         .background {
             RoundedRectangle(cornerRadius: 28)
@@ -1474,8 +1613,109 @@ struct HostScreen: View {
             RoundedRectangle(cornerRadius: 28)
                 .strokeBorder(isAlert ? Manor.borderRuby : Manor.borderBrass, lineWidth: 1.4)
         }
+        .overlay {
+            if moment.kind == .passage {
+                ArtDecoViewportFrame(inset: 12, cornerSize: 32, opacity: 0.48)
+            }
+        }
         .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.94)))
         .focusSection()
+    }
+
+    @ViewBuilder
+    private func passageShowcase(_ moment: PublicMoment) -> some View {
+        let outcome = moment.passageOutcome ?? .clear
+        VStack(spacing: 16) {
+            if let lead = moment.leadQuote {
+                Text(lead)
+                    .font(Manor.quote(28))
+                    .foregroundStyle(Manor.lightGold)
+                    .multilineTextAlignment(.center)
+                    .shadow(color: Manor.gold.opacity(0.24), radius: 10)
+                    .accessibilityIdentifier("passage-lead")
+            }
+
+            HStack(spacing: 30) {
+                if let suspectId = moment.suspectId {
+                    VStack(spacing: 8) {
+                        DetectiveMedallion(
+                            suspectId: suspectId,
+                            diameter: moment.targetSuspectId != nil ? 96 : 112,
+                            active: outcome != .lost,
+                            pulse: outcome == .clear || outcome == .foundItem
+                        )
+                        .opacity(outcome == .lost ? 0.72 : 1.0)
+                        if let name = moment.playerName {
+                            Text(name.uppercased())
+                                .font(Manor.display(18))
+                                .tracking(1.6)
+                                .foregroundStyle(Manor.cream)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+
+                if outcome == .peek, let targetSuspectId = moment.targetSuspectId {
+                    HStack(spacing: 14) {
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(Manor.lightGold.opacity(0.85))
+                            .accessibilityHidden(true)
+                        passageCardToken(badgeIcon: "eye.fill", alert: false, tilt: 0)
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(Manor.lightGold.opacity(0.85))
+                            .accessibilityHidden(true)
+                    }
+
+                    VStack(spacing: 8) {
+                        DetectiveMedallion(suspectId: targetSuspectId, diameter: 96, active: false)
+                        if let targetName = moment.targetPlayerName {
+                            Text(targetName.uppercased())
+                                .font(Manor.display(18))
+                                .tracking(1.6)
+                                .foregroundStyle(Manor.cream)
+                                .lineLimit(1)
+                        }
+                    }
+                } else if outcome == .foundItem {
+                    passageCardToken(badgeIcon: "sparkles", alert: false, tilt: 5)
+                } else if outcome == .droppedEvidence {
+                    passageCardToken(badgeIcon: "rectangle.stack.fill", alert: true, tilt: -7)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("passage-outcome-card")
+    }
+
+    private func passageCardToken(badgeIcon: String, alert: Bool, tilt: Double) -> some View {
+        ZStack(alignment: .bottomTrailing) {
+            CardBackArt()
+                .frame(width: 78, height: 115)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(alert ? Manor.red.opacity(0.75) : Manor.lightGold.opacity(0.75), lineWidth: 1.6)
+                }
+                .shadow(color: (alert ? Manor.ruby : Manor.gold).opacity(0.36), radius: 18)
+                .shadow(color: .black.opacity(0.65), radius: 14, y: 6)
+
+            Image(systemName: badgeIcon)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(alert ? Manor.cream : Manor.onGold)
+                .frame(width: 34, height: 34)
+                .background(
+                    alert ? AnyShapeStyle(Manor.ruby) : AnyShapeStyle(Manor.metal),
+                    in: Circle()
+                )
+                .overlay { Circle().strokeBorder(Manor.aubergine, lineWidth: 2) }
+                .offset(x: 10, y: 10)
+                .accessibilityHidden(true)
+        }
+        .rotationEffect(.degrees(tilt))
+        .accessibilityHidden(true)
     }
 
     private func handlePlayPause() {
@@ -1517,7 +1757,7 @@ struct HostScreen: View {
     }
 
     private func narrate(_ text: String, as role: TableAudio.Role? = nil) {
-        audio.toggleNarration(text, role: role, session: model.session)
+        audio.toggleNarration(text, role: role, session: model.session, code: model.table?.code)
     }
 
     private func modal<Content: View>(_ title: String, icon: String, iconColor: Color = Manor.lightGold,
@@ -1580,7 +1820,9 @@ struct HostScreen: View {
     private func goBack() {
         guard !model.busy else { return }
         if sheet != nil { dismissSheet() }
-        else if moment != nil { model.dismissMoment() }
+        else if let moment {
+            if moment.requiresContinue { Task { await model.continueCurrentMoment() } }
+        }
         else if stage == .active, model.move != nil { model.skipMove() }
         else if stage == .active, model.activePublicReveal != nil { model.dismissPublicReveal() }
         else if stage == .setup { model.cancelSetup() }
@@ -1595,5 +1837,50 @@ private struct ExitHandler: ViewModifier {
     func body(content: Content) -> some View {
         if enabled { content.onExitCommand(perform: action) }
         else { content }
+    }
+}
+
+
+/// Holds a sealed "suspense" face for `delay` seconds, then reveals the verdict (item 140).
+@MainActor struct VerdictGate<Suspense: View, Verdict: View>: View {
+    let delay: Double
+    @ViewBuilder let suspense: () -> Suspense
+    @ViewBuilder let verdict: () -> Verdict
+    @State private var revealed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            if revealed {
+                verdict().transition(.opacity.combined(with: .scale(scale: 0.94)))
+            } else {
+                suspense().transition(.opacity)
+            }
+        }
+        .task {
+            try? await Task.sleep(nanoseconds: UInt64(max(0, delay) * 1_000_000_000))
+            withAnimation(reduceMotion ? nil : .spring(response: 0.55, dampingFraction: 0.82)) { revealed = true }
+        }
+    }
+}
+
+/// Four sealed case-file cards that breathe while the verdict is pending.
+@MainActor struct SealedCaseFileRow: View {
+    @State private var pulse = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 22) {
+            ForEach(0..<4, id: \.self) { index in
+                CardBackArt()
+                    .frame(width: 118, height: 174)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Manor.borderBrassStrong, lineWidth: 1.4) }
+                    .shadow(color: Manor.gold.opacity(pulse ? 0.42 : 0.12), radius: pulse ? 22 : 8)
+                    .scaleEffect(pulse ? 1.03 : 1)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 1.1).repeatForever().delay(Double(index) * 0.18), value: pulse)
+            }
+        }
+        .onAppear { pulse = true }
     }
 }

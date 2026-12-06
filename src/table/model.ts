@@ -3,6 +3,7 @@ import { LOCATIONS } from "../data/game-elements";
 import type { PhoneEliminations } from "../phone/types";
 import { emptyEliminations, generateHostToken, generateReconnectToken } from "../phone/utils";
 import { botNameForSuspect, pickFreeSuspect } from "./bots";
+import { newPassageSeed, passageOutcome, passageRandom, type PassageOutcome } from "./passage";
 import {
   destinations, EVIDENCE_ROOM, initialCardIds, itemIds,
   type CaseCards, type Command, type Destination, type Rules, type SuggestionCards,
@@ -32,13 +33,13 @@ type CaseProgress = {
 };
 type ObservationResult = { turn: number; roomId: string; cardId: string | null };
 type SentCard = { suggestionId: string; playerId: string; cardId: string };
-type ShownCard = { suggestionId: string; responderId: string; cardId: string; turn: number };
+type ShownCard = { suggestionId: string; responderId: string; cardId: string; turn: number; source?: "passage-peek" };
 type ReturnedCard = SentCard & { turn: number; reason: "acknowledged" | "automatic" };
 type CardTransfer = ShownCard & { playerId: string };
 type PublicCard = { cardId: string; playerId: string | null };
 type PublicCardEvent = {
   id: string;
-  type: "deal-leftovers" | "surrender" | "long-game-turn-in" | "legacy-evidence";
+  type: "deal-leftovers" | "surrender" | "long-game-turn-in" | "legacy-evidence" | "passage-drop";
   turn: number;
   cards: PublicCard[];
 };
@@ -46,14 +47,30 @@ type TurnInAnnouncement = {
   id: string;
   turn: number;
   type: "turn_in_card";
-  scope: "most-cards" | "everyone";
   message: string;
-  interruptionCount: number;
+  scope: "most-cards" | "everyone" | "location";
+  interruptionCount?: number;
+  roomId?: string;
+  playerIds?: string[];
 };
 type TurnIn = {
   playerIds: string[];
   choices: Record<string, string>;
 };
+type PassageChoice = {
+  id: string;
+  playerId: string;
+  turn: number;
+  outcome: "peek" | "dropped-evidence";
+};
+
+export type PublicMoment = { id: string; turn: number; title: string; message: string } & (
+  | { kind: "butler" | "inspector" | "suggestion" }
+  | { kind: "announcement"; announcementType: Announcement["type"] }
+  | { kind: "turn-in"; turnInId: string; scope: TurnInAnnouncement["scope"]; roomId?: string; playerIds?: string[] }
+  | { kind: "accusation"; playerId: string; suspectId: string; correctCount: number; surrenderCount?: number }
+  | { kind: "passage"; outcome: PassageOutcome; playerId: string; targetPlayerId?: string }
+);
 
 interface Player {
   id: string;
@@ -68,12 +85,13 @@ interface Player {
   notes: string;
   eliminations: PhoneEliminations;
   lastAccusation: PrivateAccusation | null;
+  acknowledgedAccusationTurn?: number;
   inspectorNotes: InspectorNote[];
   sentCards?: SentCard[];
   returnedCards?: ReturnedCard[];
   observations?: ObservationResult[];
   surrenderCount?: number;
-  lastButlerDraw?: { turn: number; cardId: string };
+  lastButlerDraw?: { turn: number; cardId: string; source?: "passage" };
   privateVersion?: number;
 }
 
@@ -128,8 +146,11 @@ export interface Table {
   turnOrder?: string[];
   startRequest?: { playerId: string; themeId: string | null };
   announcements?: Announcement[];
+  moments?: PublicMoment[];
+  momentDeadline?: { id: string; at: number };
   inspectorNotes: InspectorNote[];
   butlerOnTurn?: number;
+  locationTurnInAfterClue?: number;
   inspectorNoteTurns?: number[];
   observations?: Observation[];
   lockedPaths?: Deal["lockedPaths"];
@@ -139,6 +160,8 @@ export interface Table {
   turnIn?: TurnIn | null;
   lastTurnIn?: TurnInAnnouncement;
   turnInHistory?: TurnInAnnouncement[];
+  passageRandomState?: number;
+  passageChoice?: PassageChoice;
   turn: Turn | null;
   suggestion: Suggestion | null;
   suggestionHistory?: Suggestion[];
@@ -175,6 +198,7 @@ export function newTable(code: string, rules: Rules): Table {
   return {
     code, rules, hostToken: generateHostToken(), version: 1, status: "lobby",
     players: [], solution: null, pantry: [], butlerClues: [], lastButlerClue: null,
+    passageRandomState: newPassageSeed(),
     inspectorNotes: [], evidence: [], turn: null,
     suggestion: null, lastAccusation: null, winnerPlayerId: null,
   };
@@ -258,6 +282,8 @@ function revealCards(table: Table, event: PublicCardEvent) {
   table.evidence.push(...released);
 }
 
+const MAX_PANTRY_DEAL_TOP_UP = 4;
+
 function deal(table: Table, command: Deal) {
   const { solution, butlerClues, inspectorNotes } = command;
   if (table.status !== "lobby") throw new TableError(409, "This table has already left the lobby");
@@ -267,16 +293,22 @@ function deal(table: Table, command: Deal) {
   const pantry = table.rules.itemDeal === "pantry";
   const pool = pantry ? initialCardIds : [...initialCardIds, ...itemIds];
   const deck = shuffled(pool.filter((id) => !reserved.has(id)));
+  table.pantry = pantry ? shuffled(itemIds.filter((id) => !reserved.has(id))) : [];
   const handSize = Math.floor(deck.length / table.players.length);
   for (const player of table.players) player.hand = deck.splice(0, handSize);
+  const topUp = table.players.length - deck.length;
+  if (table.players.length >= 6 && deck.length > 0 && topUp <= MAX_PANTRY_DEAL_TOP_UP && table.pantry.length >= topUp) {
+    const finalRound = shuffled([...deck.splice(0), ...table.pantry.splice(-topUp)]);
+    for (const [index, player] of table.players.entries()) player.hand.push(finalRound[index]);
+  }
   revealCards(table, {
     id: "deal-leftovers", type: "deal-leftovers", turn: 1,
     cards: deck.map((cardId) => ({ cardId, playerId: null })),
   });
-  table.pantry = pantry ? shuffled(itemIds.filter((id) => !reserved.has(id))) : [];
   table.solution = solution;
   table.butlerClues = butlerClues;
   table.butlerOnTurn = command.butlerOnTurn;
+  table.locationTurnInAfterClue = command.locationTurnInAfterClue;
   table.inspectorNoteTurns = command.inspectorNoteTurns;
   table.observations = command.observations;
   table.lockedPaths = command.lockedPaths;
@@ -297,6 +329,7 @@ function seatsAfter(table: Table, playerId: string): Player[] {
 }
 
 function nextTurn(table: Table, turn: Turn) {
+  delete table.passageChoice;
   if (table.suggestion?.turn !== turn.number) table.suggestion = null;
   const next = seatsAfter(table, turn.playerId).find(({ retired }) => !retired);
   if (!next) {
@@ -305,21 +338,166 @@ function nextTurn(table: Table, turn: Turn) {
   }
   table.turn = { number: turn.number + 1, playerId: next.id, phase: "move" };
   returnCards(table, "automatic", (receipt) => receipt.turn < turn.number);
-  placeItems(table, turn.number + 1);
+  const nextNumber = table.turn.number;
+  const roomIds = placeItems(table, nextNumber);
+  const newNoteCount = table.caseProgress ? 0 : table.inspectorNotes.filter((_, index) =>
+    table.inspectorNoteTurns?.[index] === nextNumber).length;
+  const messages = roomIds.map((roomId) =>
+    `A facedown item can now be inspected in the ${LOCATIONS.find(({ id }) => id === roomId)!.name}.`);
+  if (newNoteCount) {
+    messages.unshift(`Inspector Brown has made ${newNoteCount === 1 ? "a new note" : "new notes"} available on your phones.`);
+  }
+  if (messages.length) {
+    enqueueMoment(table, {
+      id: `inspector-${nextNumber}`, turn: nextNumber, kind: "inspector",
+      title: "Inspector Brown", message: messages.join(" "),
+    });
+  }
 }
 
 function endPlay(table: Table, status: "finished" | "closed") {
   returnCards(table, "automatic", () => true);
   table.turnIn = null;
+  delete table.passageChoice;
+  table.moments = [];
+  table.momentDeadline = undefined;
   table.suggestion = null;
   table.status = status;
   table.turn = null;
 }
 
 function placeItems(table: Table, turn: number) {
+  const roomIds: string[] = [];
   for (const observation of table.observations ?? []) {
-    if (observation.onTurn === turn) observation.cardId = table.pantry.pop();
+    if (observation.onTurn !== turn) continue;
+    observation.cardId = table.pantry.pop();
+    if (observation.cardId) roomIds.push(observation.roomId);
   }
+  return roomIds;
+}
+
+function enqueueMoment(table: Table, moment: PublicMoment) {
+  (table.moments ??= []).push(moment);
+}
+
+function drawPassageRandom(table: Table): number {
+  const { state, value } = passageRandom(table.passageRandomState ?? newPassageSeed());
+  table.passageRandomState = state;
+  return value;
+}
+
+function passageTargets(table: Table, moverId: string): Player[] {
+  return table.players.filter(({ id, retired, hand }) => id !== moverId && !retired && hand.length > 0);
+}
+
+function announcePassage(table: Table, player: Player, turn: number, outcome: PassageOutcome, target?: Player) {
+  const messages: Record<PassageOutcome, string> = {
+    clear: `${player.name} found a clear passage.`,
+    peek: target
+      ? `${player.name} peeked at one of ${target.name}’s cards.`
+      : `${player.name} found no detective with a card to peek at.`,
+    "dropped-evidence": player.hand.length
+      ? `${player.name} dropped evidence and must turn in one card.`
+      : `${player.name} had no evidence to drop.`,
+    "found-item": `${player.name} found an item in the passage.`,
+    lost: `${player.name} got lost in the dark and their turn ended.`,
+  };
+  enqueueMoment(table, {
+    id: `passage-${turn}`, turn, kind: "passage", title: "Secret Passage", message: messages[outcome],
+    outcome, playerId: player.id, ...(target ? { targetPlayerId: target.id } : {}),
+  });
+}
+
+function drawPantryCard(table: Table, player: Player, turn: number, source?: "passage") {
+  const cardId = table.pantry.pop();
+  if (!cardId) return false;
+  player.hand.push(cardId);
+  player.lastButlerDraw = { turn, cardId, ...(source ? { source } : {}) };
+  return true;
+}
+
+function takePassage(table: Table, player: Player, turn: Turn) {
+  const drawn = passageOutcome(drawPassageRandom(table));
+  if ((drawn === "peek" && passageTargets(table, player.id).length > 0) ||
+    (drawn === "dropped-evidence" && player.hand.length > 0)) {
+    table.passageChoice = { id: crypto.randomUUID(), playerId: player.id, turn: turn.number, outcome: drawn };
+    if (drawn === "peek") return; // The announcement names the chosen detective.
+  }
+  const outcome = drawn === "found-item" && !drawPantryCard(table, player, turn.number, "passage") ? "clear" : drawn;
+  announcePassage(table, player, turn.number, outcome);
+  if (outcome === "lost") nextTurn(table, turn);
+}
+
+function choosePassageTarget(table: Table, player: Player, command: Extract<Command, { type: "choose-passage-target" }>) {
+  const { passageId, targetPlayerId, turn } = command;
+  const choice = table.passageChoice;
+  if (choice?.outcome !== "peek" || choice.id !== passageId || choice.turn !== turn) {
+    if (player.shownCards.some((card) => card.source === "passage-peek" && card.suggestionId === passageId &&
+      card.turn === turn && card.responderId === targetPlayerId)) return;
+    throw new TableError(409, "That passage peek is no longer active");
+  }
+  if (choice.playerId !== player.id) throw new TableError(403, "Only the mover may choose a detective");
+  const target = passageTargets(table, player.id).find(({ id }) => id === targetPlayerId);
+  if (!target) throw new TableError(409, "Choose another active detective who holds cards");
+  const cardId = target.hand[Math.floor(drawPassageRandom(table) * target.hand.length)];
+  player.shownCards.push({ suggestionId: passageId, responderId: target.id, cardId, turn, source: "passage-peek" });
+  delete table.passageChoice;
+  announcePassage(table, player, turn, "peek", target);
+}
+
+function dropPassageCard(table: Table, player: Player, choice: PassageChoice, cardId: string, turn: number) {
+  if (choice.turn !== turn) throw new TableError(409, "That passage choice belongs to a different turn");
+  if (choice.playerId !== player.id) throw new TableError(403, "Only the mover may drop evidence");
+  if (!player.hand.includes(cardId)) throw new TableError(409, "Choose a card from your hand");
+  player.hand = player.hand.filter((held) => held !== cardId);
+  revealCards(table, { id: choice.id, turn, type: "passage-drop", cards: [{ playerId: player.id, cardId }] });
+  delete table.passageChoice;
+  if (player.hand.length === 0) {
+    player.retired = true;
+    nextTurn(table, table.turn!);
+  }
+}
+
+function turnInMoment(announcement: TurnInAnnouncement): PublicMoment {
+  const { id, turn, message, scope, roomId, playerIds } = announcement;
+  return {
+    id: `turnin-${id}`, turn, kind: "turn-in", title: "Inspector Brown", message, turnInId: id, scope,
+    ...(roomId ? { roomId, playerIds } : {}),
+  };
+}
+
+export function restorePendingMoments(table: Table) {
+  // Older saves only tracked the active card directive, since clients owned their pop-ups.
+  table.moments ??= table.turnIn && table.lastTurnIn ? [turnInMoment(table.lastTurnIn)] : [];
+}
+
+function readingTime(moment: PublicMoment): number {
+  const words = moment.message.trim().split(/\s+/).length;
+  const reading = Math.max(8_000, Math.min(12_000, words * 300));
+  // Item 140: screens hold the verdict sealed for the phone reveal (4600 ms + 380 ms per correct card) before it can be read.
+  return moment.kind === "accusation" ? reading + 4_600 + 380 * moment.correctCount : reading;
+}
+
+function advanceMoments(table: Table, now: number): boolean {
+  let head = table.moments?.[0];
+  let changed = false;
+  if (head && table.momentDeadline?.id === head.id && now >= table.momentDeadline.at) {
+    table.moments!.shift();
+    head = table.moments![0];
+    changed = true;
+  }
+  if (!head || head.kind === "turn-in") {
+    if (!table.momentDeadline) return changed;
+    table.momentDeadline = undefined;
+    return true;
+  }
+  if (table.momentDeadline?.id === head.id) return changed;
+  table.momentDeadline = { id: head.id, at: now + readingTime(head) };
+  return true;
+}
+
+export function nextMomentAlarm(table: Table): number | null {
+  return table.status === "active" ? table.momentDeadline?.at ?? null : null;
 }
 
 function completeAction(table: Table, turn: Turn) {
@@ -352,8 +530,10 @@ function availableNotes(table: Table) {
 }
 
 function butlerAvailable(table: Table) {
-  return !!table.turn && table.turn.number >= (table.butlerOnTurn ?? 1)
-    && (table.butlerClues.length > 0 || (!table.caseProgress && table.pantry.length > 0));
+  if (!table.turn || table.turn.number < (table.butlerOnTurn ?? 1)) return false;
+  if (table.butlerClues.length > 0) return true;
+  // Custom deals also allow a card-only summon when they run out of testimony.
+  return !table.caseProgress && table.pantry.length > 0;
 }
 
 export function configureGeneratedCase(table: Table, scenario: GeneratedScenario, now: number) {
@@ -368,10 +548,28 @@ export function configureGeneratedCase(table: Table, scenario: GeneratedScenario
 
 const MINUTE = 60_000;
 
+function caseClockPaused(table: Table): boolean {
+  return !!table.turnIn;
+}
+
+function syncCasePause(table: Table, progress: CaseProgress, now: number): boolean {
+  const paused = caseClockPaused(table);
+  if (paused && progress.pausedAt === null) {
+    progress.pausedAt = now;
+    return true;
+  }
+  if (!paused && progress.pausedAt !== null) {
+    progress.pausedMs += Math.max(0, now - progress.pausedAt);
+    progress.pausedAt = null;
+    return true;
+  }
+  return false;
+}
+
 function interruptionDeadline(table: Table): number | null {
   const progress = table.caseProgress;
-  if (!progress || table.status !== "active" || table.turnIn) return null;
-  const count = table.lastTurnIn?.interruptionCount ?? 0;
+  if (!progress || table.status !== "active" || caseClockPaused(table)) return null;
+  const count = timedInterruptionCount(table);
   const minutes = [60, 70, 80][count] ?? 80 + 7 * (count - 2);
   return progress.startedAt + progress.pausedMs + minutes * MINUTE;
 }
@@ -382,11 +580,11 @@ function atTurnBoundary(table: Table) {
 
 export function nextCaseAlarm(table: Table, now: number): number | null {
   const progress = table.caseProgress;
-  if (!progress || table.status !== "active") return null;
+  if (!progress || table.status !== "active" || caseClockPaused(table)) return null;
   const unlockAt = progress.startedAt + progress.pausedMs + 22 * MINUTE;
   const turnInAt = interruptionDeadline(table);
   const due = [
-    ...(progress.lockedRooms.length && !table.turnIn ? [unlockAt] : []),
+    ...(progress.lockedRooms.length ? [unlockAt] : []),
     ...(turnInAt !== null && (turnInAt > now || atTurnBoundary(table)) ? [turnInAt] : []),
   ];
   return due.length ? Math.min(...due) : null;
@@ -395,31 +593,29 @@ export function nextCaseAlarm(table: Table, now: number): number | null {
 export function advanceCaseClock(table: Table, now: number): boolean {
   const progress = table.caseProgress;
   const turn = table.turn;
-  if (!progress || table.status !== "active" || !turn) return false;
-  let changed = false;
+  if (table.status !== "active" || !turn) return false;
+  let changed = advanceMoments(table, now);
+  if (scheduleLocationTurnIn(table, turn)) changed = true;
+  if (!progress) return advanceMoments(table, now) || changed;
+  changed = syncCasePause(table, progress, now) || changed;
+  if (table.turnIn) return changed;
+
   const announce = (announcement: Announcement) => {
     if (table.announcements?.some(({ id }) => id === announcement.id)) return;
     (table.announcements ??= []).push(announcement);
+    const title = announcement.type === "unlock_rooms" ? "Rooms Unlocked"
+      : announcement.type === "dramatic_event" ? "Manor Development" : "Inspector Brown";
+    enqueueMoment(table, {
+      id: `ann-${announcement.id}`, turn: announcement.turn, kind: "announcement",
+      title, message: announcement.message, announcementType: announcement.type,
+    });
     changed = true;
   };
-
-  if (table.turnIn) {
-    if (progress.pausedAt === null) {
-      progress.pausedAt = now;
-      changed = true;
-    }
-    return changed;
-  }
-  if (progress.pausedAt !== null) {
-    progress.pausedMs += Math.max(0, now - progress.pausedAt);
-    progress.pausedAt = null;
-    changed = true;
-  }
 
   const revealed = progress.totalClues - table.butlerClues.length;
   if (progress.lockedRooms.length && (
     turn.number > 10 ||
-    now >= progress.startedAt + progress.pausedMs + 22 * MINUTE ||
+    (!caseClockPaused(table) && now >= progress.startedAt + progress.pausedMs + 22 * MINUTE) ||
     (progress.totalClues > 0 && revealed >= Math.ceil(progress.totalClues * 0.75))
   )) {
     const roomIds = progress.lockedRooms;
@@ -447,7 +643,7 @@ export function advanceCaseClock(table: Table, now: number): boolean {
 
   const deadline = interruptionDeadline(table);
   if (deadline !== null && now >= deadline && atTurnBoundary(table)) {
-    const count = (table.lastTurnIn?.interruptionCount ?? 0) + 1;
+    const count = timedInterruptionCount(table) + 1;
     const intro = `Inspector Brown interrupts ${progress.settings.theme.name}.`;
     const instruction = count === 1
       ? "The player with the most cards must turn in one card face up in the Evidence Room. If two or more players are tied for the most cards, each tied player must turn in one card."
@@ -456,10 +652,10 @@ export function advanceCaseClock(table: Table, now: number): boolean {
       type: "interruption",
       interruption: { type: "turn_in_card", message: `${intro} ${instruction} If you have no cards left, you are eliminated.`, interruptionCount: count },
     });
-    if (table.turnIn) progress.pausedAt = now;
-    return true;
+    changed = true;
   }
-  return changed;
+  changed = advanceMoments(table, now) || changed;
+  return syncCasePause(table, progress, now) || changed;
 }
 
 function itemInRoom(table: Table, roomId: string) {
@@ -491,8 +687,7 @@ function announceDisproofStep(table: Table, turn: Turn, suggestion: Suggestion, 
   );
   if (!seat) {
     suggestion.status = "undisproved";
-    (table.suggestionHistory ??= []).push(suggestion);
-    completeAction(table, turn);
+    recordSuggestionResult(table, turn, suggestion);
     return null;
   }
   const canDisprove = matchingCards(seat, suggestion.cards).length > 0;
@@ -516,12 +711,8 @@ export function advanceDisproof(table: Table, now: number): { event: DisproofSte
   const suggestion = table.suggestion!;
   const turn = table.turn!;
   suggestion.disproof!.nextAt = null;
-  const responder = table.players.find(({ id }) => id === suggestion.responderId);
-  if (!responder) return { event: announceDisproofStep(table, turn, suggestion, now) };
-  const matches = matchingCards(responder, suggestion.cards);
-  if (table.rules.turnMode === "dvd" && matches.length === 1) {
-    showCard(table, responder, turn, suggestion, matches[0]);
-  }
+  if (suggestion.responderId === null) return { event: announceDisproofStep(table, turn, suggestion, now) };
+  // Every matching hand waits for an explicit choice after the same public beat.
   return { event: null };
 }
 
@@ -546,7 +737,18 @@ function showCard(table: Table, responder: Player, turn: Turn, suggestion: Sugge
   (responder.sentCards ??= []).push({ suggestionId: suggestion.id, playerId: suggester.id, cardId });
   suggestion.turn ??= turn.number;
   suggestion.status = "disproved";
+  recordSuggestionResult(table, turn, suggestion);
+}
+
+function recordSuggestionResult(table: Table, turn: Turn, suggestion: Suggestion) {
   (table.suggestionHistory ??= []).push(suggestion);
+  if (suggestion.status === "undisproved") {
+    const suggester = table.players.find(({ id }) => id === suggestion.playerId)?.name ?? "The detective";
+    enqueueMoment(table, {
+      id: `suggestion-${suggestion.id}`, turn: turn.number, kind: "suggestion",
+      title: "Suggestion Result", message: `Nobody could disprove ${suggester}’s suggestion.`,
+    });
+  }
   completeAction(table, turn);
 }
 
@@ -561,9 +763,46 @@ function returnCards(table: Table, reason: ReturnedCard["reason"], shouldReturn:
   });
 }
 
+function timedInterruptionCount(table: Table): number {
+  return (table.turnInHistory ?? (table.lastTurnIn ? [table.lastTurnIn] : []))
+    .findLast(({ interruptionCount }) => interruptionCount !== undefined)?.interruptionCount ?? 0;
+}
+
+function startTurnIn(table: Table, announcement: TurnInAnnouncement, playerIds: string[]) {
+  (table.turnInHistory ??= table.lastTurnIn ? [table.lastTurnIn] : []).push(announcement);
+  table.lastTurnIn = announcement;
+  table.turnIn = { playerIds, choices: {} };
+  enqueueMoment(table, turnInMoment(announcement));
+}
+
+function scheduleLocationTurnIn(table: Table, turn: Turn): boolean {
+  if (table.turnIn || (turn.phase !== "move" && turn.phase !== "complete") ||
+    !table.locationTurnInAfterClue || (table.butlerHistory?.length ?? 0) < table.locationTurnInAfterClue || table.turnInHistory?.some(({ scope }) => scope === "location")) {
+    return false;
+  }
+  const eligible = table.players.filter(({ retired, hand }) => !retired && hand.length > 0);
+  let room: typeof LOCATIONS[number] | undefined;
+  let players: Player[] = [];
+  for (const location of LOCATIONS) {
+    const occupants = eligible.filter(({ roomId }) => roomId === location.id);
+    if (occupants.length <= players.length) continue;
+    room = location;
+    players = occupants;
+  }
+  if (!room) return false;
+  const playerIds = players.map(({ id }) => id);
+  const names = new Intl.ListFormat("en").format(players.map(({ name }) => name));
+  startTurnIn(table, {
+    id: crypto.randomUUID(), turn: turn.number, type: "turn_in_card", scope: "location",
+    roomId: room.id, playerIds,
+    message: `Inspector Brown calls on the detectives in the ${room.name}. ${names} must each turn in one card face up in the Evidence Room.`,
+  }, playerIds);
+  return true;
+}
+
 function takeInterruption(table: Table, { interruption }: Extract<Command, { type: "interruption" }>) {
   const { type, message, interruptionCount } = interruption;
-  const previousCount = table.lastTurnIn?.interruptionCount ?? 0;
+  const previousCount = timedInterruptionCount(table);
   if (interruptionCount <= previousCount) return;
   if (table.caseProgress && interruptionCount !== previousCount + 1) {
     throw new TableError(409, "That Inspector interruption is out of sequence");
@@ -579,10 +818,13 @@ function takeInterruption(table: Table, { interruption }: Extract<Command, { typ
   const minimum = scope === "most-cards" ? Math.max(1, ...active.map(({ hand }) => hand.length)) : 1;
   const playerIds = active.filter(({ hand }) => hand.length >= minimum).map(({ id }) => id);
   const announcement = { id: crypto.randomUUID(), turn: turn.number, type, scope, message, interruptionCount } as const;
-  (table.turnInHistory ??= table.lastTurnIn ? [table.lastTurnIn] : []).push(announcement);
-  table.lastTurnIn = announcement;
-  if (playerIds.length) table.turnIn = { playerIds, choices: {} };
-  else endPlay(table, "finished");
+  if (!playerIds.length) {
+    (table.turnInHistory ??= table.lastTurnIn ? [table.lastTurnIn] : []).push(announcement);
+    table.lastTurnIn = announcement;
+    endPlay(table, "finished");
+    return;
+  }
+  startTurnIn(table, announcement, playerIds);
 }
 
 function retireEmptyHands(table: Table) {
@@ -593,6 +835,11 @@ function retireEmptyHands(table: Table) {
 
 function chooseTurnIn(table: Table, player: Player, command: Extract<Command, { type: "choose-turn-in" }>) {
   const { turnInId, cardId } = command;
+  const passage = table.passageChoice;
+  if (passage?.outcome === "dropped-evidence" && passage.id === turnInId) {
+    dropPassageCard(table, player, passage, cardId, command.turn);
+    return;
+  }
   const announcement = table.lastTurnIn;
   const turnIn = table.turnIn;
   if (!turnIn || announcement?.id !== turnInId || announcement.turn !== command.turn) {
@@ -607,7 +854,8 @@ function chooseTurnIn(table: Table, player: Player, command: Extract<Command, { 
 }
 
 function resolveTurnIn(table: Table, turnIn: TurnIn, announcement: TurnInAnnouncement) {
-  if (!turnIn.playerIds.every((id) => turnIn.choices[id])) return;
+  if (table.moments?.some((moment) => moment.kind === "turn-in" && moment.turnInId === announcement.id) ||
+    !turnIn.playerIds.every((id) => turnIn.choices[id])) return;
 
   const cards = turnIn.playerIds.map((playerId) => ({ playerId, cardId: turnIn.choices[playerId] }));
   for (const card of cards) {
@@ -639,19 +887,29 @@ function accuse(table: Table, player: Player, turn: Turn, cards: CaseCards) {
     endPlay(table, "finished");
     return;
   }
+  let surrenderCount: number | undefined;
   if (table.rules.wrongAccusation === "surrender") {
     const debt = 4 - correctCount;
     if (debt <= player.hand.length) {
-      player.surrenderCount = debt;
+      player.surrenderCount = surrenderCount = debt;
       turn.phase = "surrender";
-      return;
+    } else {
+      surrenderCards(table, player, player.hand);
+      player.retired = true;
     }
-    surrenderCards(table, player, player.hand);
-    player.retired = true;
   } else {
     player.retired = table.rules.wrongAccusation === "retire";
   }
-  nextTurn(table, turn);
+  const verdict = `${player.name}’s accusation was incorrect.`;
+  const message = player.retired ? `${verdict} ${player.name} is eliminated from the case.`
+    : surrenderCount ? `${verdict} Surrender ${surrenderCount} ${surrenderCount === 1 ? "card" : "cards"} to the Evidence Room.`
+    : verdict;
+  enqueueMoment(table, {
+    id: `acc-${turn.number}-${player.id}`, turn: turn.number, kind: "accusation",
+    title: "Accusation Incorrect", message, playerId: player.id, suspectId: player.suspectId,
+    correctCount, surrenderCount: player.retired ? 0 : surrenderCount,
+  });
+  if (surrenderCount === undefined) nextTurn(table, turn);
 }
 
 function surrenderCards(table: Table, player: Player, cards: string[], id = `surrender-${table.turn!.number}`) {
@@ -691,6 +949,10 @@ function leaveTable(table: Table, player: Player, now: number): DisproofStepEven
   if (turn.playerId === player.id) {
     if (turn.phase === "disprove") table.suggestion = null;
     nextTurn(table, turn);
+  } else if (table.passageChoice?.outcome === "peek" && !passageTargets(table, turn.playerId).length) {
+    delete table.passageChoice;
+    const mover = table.players.find(({ id }) => id === turn.playerId)!;
+    announcePassage(table, mover, turn.number, "peek");
   } else if (turn.phase === "disprove" && table.suggestion?.responderId === player.id) {
     const suggestion = table.suggestion;
     suggestion.responderId = null;
@@ -701,23 +963,43 @@ function leaveTable(table: Table, player: Player, now: number): DisproofStepEven
 
 export function applyCommand(table: Table, audience: Audience, command: Command, now = Date.now()): TableEvent | null {
   const hadTurnIn = !!table.turnIn;
+  const passageChoice = table.passageChoice;
   const lastTurnIn = table.lastTurnIn;
+  const headMomentId = table.moments?.[0]?.id;
   const event = apply(table, audience, command, now);
-  const privateOnly = command.type === "pad" || command.type === "ack-shown-card"
-    || (command.type === "choose-turn-in" && (!hadTurnIn || !!table.turnIn))
-    || (command.type === "interruption" && lastTurnIn === table.lastTurnIn);
+  const privateOnly = command.type === "pad" || command.type === "ack-shown-card" || command.type === "ack-accusation"
+    || (command.type === "choose-turn-in" && (!hadTurnIn || !!table.turnIn) && passageChoice === table.passageChoice)
+    || (command.type === "choose-passage-target" && passageChoice === table.passageChoice)
+    || (command.type === "interruption" && lastTurnIn === table.lastTurnIn)
+    || (command.type === "continue-moment" && command.momentId !== headMomentId);
   if (!privateOnly) advanceCaseClock(table, now);
   return event;
 }
 
 function apply(table: Table, audience: Audience, command: Command, now: number): TableEvent | null {
+  if (command.type === "continue-moment") {
+    if (audience.role !== "host" && !(audience.role === "player" && table.players.some(
+      ({ id, bot, token }) => id === audience.playerId && !bot && token
+    ))) {
+      throw new TableError(403, "Only a human detective or the host may continue a moment");
+    }
+    const head = table.moments?.[0];
+    if (head?.id === command.momentId) {
+      table.moments!.shift();
+      if (head.kind === "turn-in" && table.turnIn && table.lastTurnIn?.id === head.turnInId) {
+        resolveTurnIn(table, table.turnIn, table.lastTurnIn);
+      }
+    }
+    return null;
+  }
   if (command.type === "deal" || command.type === "close" || command.type === "interruption") {
     if (audience.role !== "host") throw new TableError(403, "Host authorization required");
     if (command.type === "deal") deal(table, command);
     else if (command.type === "interruption") {
       const deadline = interruptionDeadline(table);
-      if (command.interruption.nextAtMinutes !== undefined && deadline !== null && now < deadline &&
-        command.interruption.interruptionCount > (table.lastTurnIn?.interruptionCount ?? 0)) {
+      if (command.interruption.nextAtMinutes !== undefined &&
+        command.interruption.interruptionCount > timedInterruptionCount(table) &&
+        (caseClockPaused(table) || (deadline !== null && now < deadline))) {
         throw new TableError(409, "The Inspector interruption is not due yet");
       }
       takeInterruption(table, command);
@@ -742,8 +1024,12 @@ function apply(table: Table, audience: Audience, command: Command, now: number):
     if (command.eliminations !== undefined) player.eliminations = command.eliminations;
     return null;
   }
+  if (command.type === "ack-accusation") {
+    if (player.lastAccusation?.turn === command.turn) player.acknowledgedAccusationTurn = command.turn;
+    return null;
+  }
   if (command.type === "ack-shown-card") {
-    const receipt = player.shownCards.find(({ suggestionId }) => suggestionId === command.suggestionId);
+    const receipt = player.shownCards.find(({ suggestionId, source }) => suggestionId === command.suggestionId && !source);
     if (!receipt) throw new TableError(403, "Only the suggester may return this card");
     if (receipt.turn !== command.turn) throw new TableError(409, "That receipt belongs to a different turn");
     returnCards(table, "acknowledged", ({ suggestionId }) => suggestionId === command.suggestionId);
@@ -751,6 +1037,10 @@ function apply(table: Table, audience: Audience, command: Command, now: number):
   }
   if (command.type === "choose-turn-in") {
     chooseTurnIn(table, player, command);
+    return null;
+  }
+  if (command.type === "choose-passage-target") {
+    choosePassageTarget(table, player, command);
     return null;
   }
   if (table.turnIn) throw new TableError(409, "Complete the Inspector interruption to continue");
@@ -763,6 +1053,7 @@ function apply(table: Table, audience: Audience, command: Command, now: number):
     return null;
   }
   if (turn.playerId !== player.id) throw new TableError(403, "It is not your turn");
+  if (table.passageChoice) throw new TableError(409, "Resolve the secret passage outcome before taking an action");
   if (turn.phase === "disprove") throw new TableError(409, "Wait for the responder");
   if (turn.phase === "surrender") {
     if (command.type !== "surrender" || command.cardIds.length !== player.surrenderCount ||
@@ -809,6 +1100,7 @@ function apply(table: Table, audience: Audience, command: Command, now: number):
       player.roomId = target.roomId;
       turn.phase = "action";
       if (table.suggestion?.turn !== turn.number) table.suggestion = null;
+      if (target.via === "secret-passage") takePassage(table, player, turn);
       return {
         type: "move", version: table.version + 1, turn: turn.number,
         playerId: player.id, suspectId: player.suspectId, fromRoomId,
@@ -819,16 +1111,16 @@ function apply(table: Table, audience: Audience, command: Command, now: number):
       return suggest(table, player, turn, command.cards, now);
     case "summon-butler": {
       if (!butlerAvailable(table)) throw new TableError(409, "Ashe is unavailable");
-      const card = table.pantry.pop();
+      drawPantryCard(table, player, turn.number);
       const text = table.butlerClues.shift();
-      if (card) {
-        player.hand.push(card);
-        player.lastButlerDraw = { turn: turn.number, cardId: card };
-      }
       if (text) {
         const testimony = { turn: turn.number, text };
         (table.butlerHistory ??= table.lastButlerClue ? [table.lastButlerClue] : []).push(testimony);
         table.lastButlerClue = testimony;
+        enqueueMoment(table, {
+          id: `butler-${turn.number}`, turn: turn.number, kind: "butler",
+          title: "Ashe’s Testimony", message: text,
+        });
       }
       completeAction(table, turn);
       break;
@@ -877,6 +1169,13 @@ function privateSnapshot(table: Table, player: Player) {
     ...table.lastTurnIn!, cardIds: player.hand,
     selectedCardId: table.turnIn.choices[player.id] ?? null,
   } : null;
+  const choice = table.passageChoice;
+  const passageChoice = choice?.playerId === player.id ? {
+    id: choice.id, turn: choice.turn,
+    ...(choice.outcome === "peek" ? {
+      outcome: choice.outcome, targetPlayerIds: passageTargets(table, player.id).map(({ id }) => id),
+    } : { outcome: choice.outcome, cardIds: player.hand }),
+  } : null;
   return {
     playerId: player.id, privateVersion: player.privateVersion ?? 0,
     hand: player.hand, shownCards: player.shownCards, autoMarks,
@@ -885,7 +1184,7 @@ function privateSnapshot(table: Table, player: Player) {
       .map(({ suggestionId, responderId, cardId, turn }) => ({ suggestionId, responderId, cardId, turn })),
     pendingSentCards: pending.filter(({ responderId }) => responderId === player.id)
       .map(({ suggestionId, playerId, cardId }) => ({ suggestionId, playerId, cardId })),
-    returnedCards: player.returnedCards ?? [], turnIn,
+    returnedCards: player.returnedCards ?? [], turnIn, passageChoice,
     observation: challenge ? { scene: challenge.scene, question: challenge.question, choices: challenge.choices } : null,
     surrenderCount: player.surrenderCount ?? 0,
     surrenderOptions: table.turn?.phase === "surrender" && table.turn.playerId === player.id
@@ -895,13 +1194,16 @@ function privateSnapshot(table: Table, player: Player) {
       .filter(({ id }) => !player.inspectorNotes.some((note) => note.id === id))
       .map(({ id }) => id),
     notes: player.notes, eliminations: player.eliminations, disproofOptions,
-    lastAccusation: player.lastAccusation, inspectorNotes: player.inspectorNotes,
+    lastAccusation: player.lastAccusation,
+    pendingAccusation: player.lastAccusation?.turn === player.acknowledgedAccusationTurn
+      ? null : player.lastAccusation,
+    inspectorNotes: player.inspectorNotes,
   };
 }
 
 function turnActions(table: Table, player: Player | undefined, moves: Destination[]): Command["type"][] {
   const turn = table.turn;
-  if (!turn || !player || table.turnIn) return [];
+  if (!turn || !player || table.turnIn || table.passageChoice) return [];
   const flexible = table.rules.turnMode === "flexible";
   switch (turn.phase) {
     case "complete": return ["end-turn"];
@@ -959,6 +1261,12 @@ export function snapshot(table: Table, audience: Audience) {
       turnOrder: table.turnOrder ?? table.players.map(({ id }) => id),
       lockedRooms: table.caseProgress?.lockedRooms ?? [],
       announcements: table.announcements ?? [],
+      moments: (table.moments ?? []).map((moment, index) => ({
+        ...moment,
+        expiresAt: index === 0 && table.momentDeadline?.id === moment.id ? table.momentDeadline.at : null,
+        durationMs: moment.kind === "turn-in" ? null : readingTime(moment),
+      })),
+      clockPaused: caseClockPaused(table),
       nextInterruptionAt: interruptionDeadline(table),
       inspectorNoteIds: availableNotes(table).map(({ id }) => id),
       itemRooms: (table.observations ?? []).flatMap(({ cardId, roomId }) => cardId ? [roomId] : []),
@@ -971,7 +1279,7 @@ export function snapshot(table: Table, audience: Audience) {
       accusationHistory: table.accusationHistory ?? (table.lastAccusation ? [table.lastAccusation] : []),
       winnerPlayerId: table.winnerPlayerId,
       // A finished case always opens the Case File, even when nobody solved it.
-      revealedSolution: table.winnerPlayerId || table.status === "finished" ? table.solution : null,
+      revealedSolution: table.status === "finished" ? table.solution : null,
       opening: table.narrative?.opening ?? null,
       closing: table.winnerPlayerId ? table.narrative?.closing ?? null : null,
     },
@@ -981,6 +1289,6 @@ export function snapshot(table: Table, audience: Audience) {
   return { ...result, me: privateSnapshot(table, player) };
 }
 
-function publicSuggestion({ disproof: _disproof, ...suggestion }: Suggestion) {
-  return suggestion;
+function publicSuggestion({ turn, id, playerId, cards, status, responderId, passedPlayerIds }: Suggestion): Omit<Suggestion, "disproof"> {
+  return { id, playerId, cards, status, responderId, passedPlayerIds, ...(turn !== undefined ? { turn } : {}) };
 }
