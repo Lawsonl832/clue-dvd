@@ -16,6 +16,8 @@ window.addEventListener("vite:preloadError", (event) => {
   window.location.reload();
 });
 
+sessionStorage.removeItem("clue-entry-reload"); // the app loaded; a later stale page may retry once again
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />

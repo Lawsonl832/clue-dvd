@@ -890,3 +890,12 @@ html:has(.table-flight-received, .table-reveal) .table-dock { visibility: hidden
 .table-picker-quick.ready:active { transform: scale(.96); }
 /* Keep the kicker and title clear of the button on narrow screens. */
 @media (max-width: 520px) { .table-picker-head .table-picker-kicker, .table-picker-head h3 { padding-inline: 74px; } }
+/* 115 (owner photo): the room card fills the space between the top of the panel and the progress bar, upright, and sits
+   left of the corner fan instead of under it. */
+.turn-hero.turn-hero-mine .turn-hero-room { --cb-w: auto; top: 12px; height: calc(100% - 56px); width: auto !important; aspect-ratio: .68;
+  right: 42px; rotate: 0deg; z-index: 2; }
+
+/* 116 (owner photos): the hand ran out above an empty band at the bottom (the home-indicator inset). The cards now
+   continue to the very bottom edge; only their tops are tapped, so the home swipe is unaffected. */
+.table-dock { padding-bottom: 0 !important; }
+.table-dock-fan { height: calc(var(--dock-card-h) * .74 + 16px + env(safe-area-inset-bottom)); }
