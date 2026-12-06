@@ -405,3 +405,6 @@ html.phone-mode:has(.table-lobby) body { padding-bottom: 0 !important; }
 .table-phone .table-lobby[data-rows="2"] .table-lobby-lineup small { font-size: .62rem; }
 .table-phone .table-lobby.table-lobby[data-rows="2"] { margin-top: clamp(14vh, calc(100vw * .45 - 60px), 30vh) !important; }
 .table-phone .table-lobby .table-lobby-lineup { grid-template-rows: repeat(var(--rows, 1), auto); align-content: center; row-gap: 14px; }
+/* Item 107 fix: no size containment (Safari collapsed the rows); card width comes from --cardw set by the page. */
+.table-phone .table-lobby .table-lobby-lineup { container-type: normal; overflow: hidden; }
+.table-phone .table-lobby .table-lobby-lineup .table-join-cardframe { width: var(--cardw, 84px); }

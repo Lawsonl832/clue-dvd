@@ -350,7 +350,7 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
           <h2 className="phone-section-title">Waiting for the host to deal<i className="ui-dots" aria-hidden="true"><b /><b /><b /></i></h2>
           <p className="table-lobby-count">{table.players.length} {table.players.length === 1 ? "detective" : "detectives"} at the table</p>
           {/* The detectives as their cards in a lineup, each in their colour (owner item 62). */}
-          <ul className="table-lobby-lineup" style={lobbyGrid(table.players.length)}>{table.players.map((seat, index) => (
+          <ul className="table-lobby-lineup" ref={fitLobbyLineup} style={lobbyGrid(table.players.length)}>{table.players.map((seat, index) => (
             <li key={seat.id} className={seat.id === me?.playerId ? "me" : ""}
               style={{ "--suspect": pawnColors[seat.suspectId], "--i": index } as CSSProperties}>
               <span className="table-join-cardframe"><Card id={seat.suspectId} size="fill" sizes="(min-width: 700px) 120px, 26vw" label="" /></span>
@@ -422,4 +422,26 @@ function lobbyGrid(count: number): CSSProperties {
   const n = Math.max(1, count);
   const cols = n <= 4 ? n : n <= 6 ? 3 : n <= 8 ? 4 : 5;
   return { "--cols": cols, "--rows": Math.ceil(n / cols) } as CSSProperties;
+}
+
+/** Sizes the lineup cards to the space the list really has (Safari mis-sizes container-query cards). */
+const lobbyObservers = new WeakMap<HTMLElement, ResizeObserver>();
+function fitLobbyLineup(list: HTMLUListElement | null) {
+  if (!list || lobbyObservers.has(list) || typeof ResizeObserver === "undefined") return;
+  const fit = () => {
+    const style = getComputedStyle(list);
+    const cols = Number(style.getPropertyValue("--cols")) || 3;
+    const rows = Number(style.getPropertyValue("--rows")) || 1;
+    const width = list.clientWidth, height = list.clientHeight - 6;
+    if (!width || !height) return;
+    const byWidth = (width - (cols - 1) * 10) / cols;
+    const byHeight = ((height - (rows - 1) * 14) / rows - 40) * 0.68;
+    const next = `${Math.max(36, Math.floor(Math.min(130, byWidth, byHeight)))}px`;
+    if (list.style.getPropertyValue("--cardw") !== next) list.style.setProperty("--cardw", next); // no observer loop
+  };
+  const observer = new ResizeObserver(fit);
+  observer.observe(list);
+  new MutationObserver(fit).observe(list, { childList: true, attributes: true, attributeFilter: ["style"] });
+  lobbyObservers.set(list, observer);
+  fit();
 }
