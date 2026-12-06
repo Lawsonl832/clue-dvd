@@ -8,7 +8,7 @@ import { Board } from "./Board";
 import { DisproofRound } from "./DisproofRound";
 import { CardPicker, rememberAccusation } from "./CardPicker";
 import { ArtCard } from "./common";
-import { cardNames, evidenceRoom, pawnColors, pickerOrder, sortHand } from "./data";
+import { cardNames, evidenceRoom, pawnColors, sortHand } from "./data";
 import { Icon, type IconName } from "./icons";
 import { Sheet } from "./Sheet";
 import { cluepadGuide } from "./cluepad-guide";
@@ -176,29 +176,6 @@ function SuggestionStrip({ table, me, suggesterName }: { table: PublicTable; me:
 }
 
 
-/** The case at a glance: how much of each category this detective has ruled out on the Cluepad (owner item 67). */
-function CaseGlance({ me }: { me: PlayerView }) {
-  const known = new Set(me.autoMarks.map(({ cardId }) => cardId));
-  return (
-    <section className="turn-glance ui-enter" aria-label="Your case at a glance">
-      <span className="ui-kicker"><Icon name="note" size={13} /> Your case so far</span>
-      <ul>
-        {pickerOrder.map(({ field, pad, label, cards }, index) => {
-          const out = new Set([...me.eliminations[pad], ...cards.filter(({ id }) => known.has(id)).map(({ id }) => id)]);
-          const left = cards.filter(({ id }) => !out.has(id));
-          const solved = left.length === 1;
-          return <li key={field} className={solved ? "solved" : ""} style={{ "--i": index, "--done": out.size / cards.length } as CSSProperties}>
-            <span className="turn-glance-label">{label}</span>
-            <span className="turn-glance-bar" aria-hidden="true"><i /></span>
-            <span className="turn-glance-count">{solved ? left[0].name : `${left.length} of ${cards.length} left`}</span>
-            {solved && <Card id={left[0].id} size="tiny" sizes="48px" className="turn-glance-card" />}
-          </li>;
-        })}
-      </ul>
-    </section>
-  );
-}
-
 export function TurnActions({ me, table, disabled, command, suggesterName, scanUrl }: {
   me: PlayerView; table: PublicTable; disabled: boolean; command: (input: CommandInput) => Promise<boolean>; suggesterName?: string; scanUrl?: string;
 }) {
@@ -349,7 +326,6 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
         <span className="ui-kicker"><Icon name="butler" size={14} /> Ashe testifies</span>
         <blockquote>{recentButler.text}</blockquote>
       </section>}
-      {!pickerOpen && !(turn && isMine && turn.phase === "move") && <CaseGlance me={me} />}
       {latest && turn && latest.turn === turn.number && <section className="turn-clue turn-clue-private ui-enter" aria-label="Observation result">
         <span className="ui-kicker"><Icon name="lock" size={12} /> Only you · Item observed</span>
         {latest.cardId ? <div className="turn-observed"><Card id={latest.cardId} size="small" className="turn-mini-card" /><p>Marked on your Cluepad.</p></div>
