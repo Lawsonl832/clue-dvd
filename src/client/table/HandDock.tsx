@@ -1,0 +1,242 @@
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { Card } from "./Card";
+import { cardNames } from "./data";
+
+// Match the CSS pivot at 50% 120%. The farthest corner is at the top
+// of the card on the side the rotation leans toward.
+function overhang(angle: number, scale: number, cardW: number, cardH: number) {
+  const radians = Math.abs(angle) * Math.PI / 180;
+  return scale * (Math.sin(radians) * cardH * 1.2 + Math.cos(radians) * cardW / 2) - cardW / 2;
+}
+
+/** The printed cards are 640 × 942: the fan shows the whole face, name included (owner item 32). */
+const CARD_ASPECT = .68;
+
+type Geometry = { width: number; cardW: number; cardH: number };
+
+function useGeometry(count: number, spread: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [geometry, setGeometry] = useState<Geometry>({ width: 340, cardW: 80, cardH: 111 });
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const measure = () => {
+      const width = element.clientWidth;
+      // Cards stay legible on a 393 pt phone and short enough for the Duo's 635 pt landscape height.
+      const maxWidth = Math.max(54, Math.min(width / (count > 9 ? 4.8 : 4.2), window.innerHeight * .135, 108));
+      const rotatedWidth = 1 + 2 * overhang(spread / 2, 1, 1, 1 / CARD_ASPECT);
+      const fanWidth = width - 12 - Math.max(0, count - 1) * 9;
+      const cardW = Math.floor(Math.min(maxWidth, Math.max(40, fanWidth / rotatedWidth)));
+      setGeometry({ width, cardW, cardH: Math.round(cardW / CARD_ASPECT) });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    window.addEventListener("resize", measure);
+    return () => { observer.disconnect(); window.removeEventListener("resize", measure); };
+  }, [count, spread]);
+  return [ref, geometry] as const;
+}
+
+/**
+ * The private hand, held as a fan along the bottom of every tab. Press and roll a finger across it to lift each card
+ * in turn; tap to hold one up. When a suggestion asks for a card, the cards that can answer it rise out of the hand.
+ */
+/** A full-screen moment for answering a suggestion, styled like the received-card overlay. */
+export type DockStage = { eyebrow: string; title: string; detail?: string; note?: string };
+
+function ChoiceStage({ stage, choices, verb, disabled, onChoose }: {
+  stage: DockStage; choices: string[]; verb: string; disabled?: boolean; onChoose: (cardId: string, element: HTMLElement) => void;
+}) {
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => { setPicked(null); }, [choices.join()]);
+  // Space the cards across the stage: large for one or two, smaller as more qualify.
+  const many = choices.length > 3;
+  return (
+    <div className={`table-stage${many ? " table-stage-many" : ""}`} role="dialog" aria-modal="true" aria-labelledby="table-stage-title"
+      style={{ "--n": choices.length } as CSSProperties}>
+      <p className="table-stage-caption">
+        <span>{stage.eyebrow}</span>
+        <strong id="table-stage-title">{stage.title}</strong>
+      </p>
+      {stage.detail && <p className="table-stage-detail">{stage.detail}</p>}
+      <div className="table-stage-cards">
+        {choices.map((id, index) => (
+          <button key={id} type="button" className={`table-stage-card${picked === id ? " picked" : picked ? " passed" : ""}`}
+            style={{ "--i": index } as CSSProperties} disabled={disabled || !!picked} aria-label={`${verb} ${cardNames[id]}`}
+            onClick={(event) => { setPicked(id); onChoose(id, event.currentTarget); }}>
+            <Card id={id} size="fill" sizes="(orientation: landscape) min(30vh, 220px), min(40vw, 260px)" label="" />
+          </button>
+        ))}
+      </div>
+      {stage.note && <p className="table-stage-note">{stage.note}</p>}
+    </div>
+  );
+}
+
+export function HandDock({ cards, choices = [], prompt = "Choose which card to show", verb = "Show", note, away = [], returning, onChoose, disabled, hidden, stage, selected, confirm }: {
+  cards: string[];
+  prompt?: string;
+  verb?: string;
+  note?: string;
+  choices?: string[];
+  away?: string[];
+  returning?: string | null;
+  onChoose?: (cardId: string, element: HTMLElement) => void;
+  disabled?: boolean;
+  hidden?: boolean;
+  /** Show the choice as a full-screen stage over everything instead of raising cards out of the fan. */
+  stage?: DockStage;
+  /** A card picked but not yet sent: it stays raised and glowing until the player confirms (owner item 57). */
+  selected?: string | null;
+  confirm?: { label: string; onConfirm: () => void };
+}) {
+  const count = cards.length;
+  const spread = count > 1 ? Math.min(count * 4.5, 40) : 0;
+  const [fanRef, { width, cardW, cardH }] = useGeometry(count, spread);
+  const [active, setActive] = useState<number | null>(null);
+  const [pinned, setPinned] = useState<number | null>(null);
+  const press = useRef<{ x: number; y: number; time: number; id: number; card: string | undefined } | null>(null);
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const dock = useRef<HTMLDivElement>(null);
+  // Keep the page's last lines scrollable above the dock, whatever its height.
+  useLayoutEffect(() => {
+    const element = dock.current;
+    if (!element) return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty("--dock-space", `${Math.ceil(element.offsetHeight + 12)}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => { observer.disconnect(); root.style.removeProperty("--dock-space"); };
+  });
+  const staged = !!stage && choices.length > 0 && !!onChoose;
+  const choosing = !staged && choices.length > 0 && !!onChoose;
+  // A few answering cards leave the fan side by side; when most of the hand qualifies the fan itself is the choice.
+  const lineUp = choices.length <= 4;
+  const edge = (angle: number, scale: number) => overhang(angle, scale, cardW, cardH) + 6;
+  const inset = edge(spread / 2, 1);
+  const step = count > 1 ? Math.max(0, Math.min(cardW * .68, (width - cardW - 2 * inset) / (count - 1))) : 0;
+
+  useEffect(() => { setPinned(null); }, [choosing, count]);
+  useEffect(() => {
+    if (pinned !== null && (away.includes(cards[pinned]) || cards[pinned] === returning)) setPinned(null);
+  }, [away, cards, pinned, returning]);
+
+  const centerX = (index: number) => width / 2 + (index - (count - 1) / 2) * step;
+  const indexAt = (clientX: number) => {
+    const box = fanRef.current?.getBoundingClientRect();
+    if (!box || !count) return null;
+    const x = clientX - box.left;
+    let best: number | null = null;
+    for (let index = 0; index < count; index++) {
+      if (away.includes(cards[index])) continue;
+      if (best === null || Math.abs(centerX(index) - x) < Math.abs(centerX(best) - x)) best = index;
+    }
+    return best;
+  };
+
+  function choose(index: number) {
+    const id = cards[index];
+    const element = buttons.current[index];
+    if (choosing && !disabled && choices.includes(id) && element) onChoose?.(id, element);
+  }
+
+  function onPointerDown(event: PointerEvent<HTMLDivElement>) {
+    if (press.current || (event.pointerType === "mouse" && event.button !== 0)) return;
+    const card = (event.target as HTMLElement).closest<HTMLElement>(".table-dock-card")?.dataset.card;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    press.current = { x: event.clientX, y: event.clientY, time: event.timeStamp, id: event.pointerId, card };
+    setActive(card ? cards.indexOf(card) : indexAt(event.clientX));
+  }
+  function onPointerMove(event: PointerEvent<HTMLDivElement>) {
+    if (press.current?.id !== event.pointerId) return;
+    setActive(indexAt(event.clientX));
+  }
+  function onPointerUp(event: PointerEvent<HTMLDivElement>) {
+    const start = press.current;
+    if (!start || start.id !== event.pointerId) return;
+    press.current = null;
+    setActive(null);
+    const index = start.card ? cards.indexOf(start.card) : -1;
+    const tap = Math.hypot(event.clientX - start.x, event.clientY - start.y) < 12 && event.timeStamp - start.time < 650;
+    if (index < 0 || !tap) return;
+    if (choosing && choices.includes(cards[index])) choose(index);
+    else setPinned((current) => current === index ? null : index);
+  }
+
+  if (hidden || !count) return null;
+  const fallback = choices.map((id) => (
+    <button key={id} type="button" className="table-link" disabled={disabled}
+      onClick={() => { const index = cards.indexOf(id); if (index >= 0) choose(index); }}>
+      {verb} {cardNames[id]}
+    </button>
+  ));
+  const selectedIndex = selected && choosing ? cards.indexOf(selected) : -1;
+  const raised = active ?? pinned ?? (selectedIndex >= 0 ? selectedIndex : null);
+
+  return (<>
+    {staged && <ChoiceStage stage={stage!} choices={choices} verb={verb} disabled={disabled} onChoose={(id, element) => {
+      const index = cards.indexOf(id);
+      if (index >= 0) onChoose?.(id, element);
+    }} />}
+    <div ref={dock} className={`table-dock${choosing ? " table-dock-choosing" : ""}${staged ? " table-dock-staged" : ""}`} role="region" aria-label="Your hand"
+      style={{ "--dock-card-w": `${cardW}px`, "--dock-card-h": `${cardH}px` } as CSSProperties}>
+      {choosing && <div className="table-dock-prompt" role="status">
+        <strong>{prompt}</strong>
+        {confirm && <button type="button" className="phone-button table-dock-confirm" disabled={disabled}
+          onClick={confirm.onConfirm}>{confirm.label}</button>}
+        {lineUp ? <span className="table-dock-fallback">{fallback}</span> : <details className="table-dock-list">
+          <summary className="table-link">Choose from a list</summary>
+          <span className="table-dock-fallback">{fallback}</span>
+        </details>}
+      </div>}
+      {note && !choosing && <p className="table-dock-note" role="status">{note}</p>}
+      <div className="table-dock-fan" ref={fanRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp} onLostPointerCapture={(event) => {
+          if (press.current?.id === event.pointerId) { press.current = null; setActive(null); }
+        }}>
+        {cards.map((id, index) => {
+          const u = count > 1 ? (index - (count - 1) / 2) / ((count - 1) / 2) : 0;
+          const choice = choosing && choices.includes(id);
+          const up = raised === index;
+          const distance = raised === null ? 0 : index - raised;
+          // Neighbours lean away from a lifted card so its face is clear.
+          const nudge = raised === null || distance === 0 ? 0 : Math.sign(distance) * cardW * .3 / Math.abs(distance) ** .7;
+          const lift = up ? cardH * (choosing ? .56 : .72) : choice ? cardH * (lineUp ? .5 : .12) : 0;
+          // Cards that can answer a suggestion leave the fan and line up above it, side by side.
+          const slot = choices.indexOf(id);
+          const x = choice && lineUp ? width * (slot + 1) / (choices.length + 1) - cardW / 2 : centerX(index) - cardW / 2 + nudge;
+          const scale = up ? (choosing ? 1.16 : 1.42) : choice ? 1.08 : 1;
+          const angle = up || (choice && lineUp) ? 0 : u * spread / 2;
+          const expansion = edge(angle, scale);
+          const style = {
+            "--x": `${Math.max(expansion, Math.min(x, width - cardW - expansion))}px`,
+            "--y": `${(choice && lineUp ? 0 : u * u * cardH * .12) - lift}px`,
+            "--r": `${angle}deg`,
+            "--s": scale,
+            zIndex: up ? 60 : choice ? 30 + index : index + 1,
+          } as CSSProperties;
+          return (
+            <button key={id} type="button" ref={(element) => { buttons.current[index] = element; }}
+              className={`table-dock-card${up ? " table-dock-card-up" : ""}${selected === id && choosing ? " table-dock-card-selected" : ""}${choice ? " table-dock-card-choice" : ""}${choosing && !choice ? " table-dock-card-muted" : ""}${away.includes(id) ? " table-dock-card-away" : ""}${returning === id ? " table-dock-card-returning" : ""}`}
+              style={style} data-card={id}
+              aria-label={choice ? `${verb} ${cardNames[id]}` : cardNames[id]}
+              aria-hidden={away.includes(id) || undefined}
+              tabIndex={away.includes(id) ? -1 : undefined}
+              aria-disabled={choosing && (!choice || disabled) ? true : undefined}
+              onFocus={() => setActive(index)} onBlur={() => setActive(null)}
+              onClick={(event) => {
+                // Pointer presses are handled on the fan; this path is for the keyboard and switch control.
+                if (event.detail !== 0) return;
+                if (choice) choose(index);
+                else setPinned((current) => current === index ? null : index);
+              }}>
+              <Card id={id} size="fill" sizes={`${Math.round(cardW * (choosing ? 1.9 : 1.45))}px`} label="" />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  </>);
+}

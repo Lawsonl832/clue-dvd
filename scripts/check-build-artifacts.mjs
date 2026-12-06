@@ -18,3 +18,7 @@ inspect(distDirectory);
 if (prohibitedArtifacts.length > 0) {
   throw new Error("Build output contains prohibited local-development variable artifacts.");
 }
+
+if (existsSync(new URL("client/images/board/", distDirectory))) {
+  throw new Error("Build output contains private board art.");
+}

@@ -1,0 +1,10 @@
+timestamp_utc,mystery_slot,attempt,seed,scenario_id,call_index,stage,tool_name,transport,model,http_status,stop_reason,input_tokens,output_tokens,cache_write_tokens,cache_read_tokens,call_cost_usd,cumulative_cost_usd,duration_ms,outcome
+2026-12-05T17:35:56.743Z,1,1,202,SCN-V2-202-mxap0tvr,1,dossier,submit_case_dossier,anthropic-direct,claude-fable-5,200,tool_use,2365,589,0,0,0.053100,0.053100,12335,success
+2026-12-05T17:36:14.139Z,1,1,202,SCN-V2-202-mxap0tvr,2,render,submit_rendered_mystery,anthropic-direct,claude-fable-5,200,tool_use,6804,1222,0,0,0.129140,0.182240,17356,success
+2026-12-05T17:36:21.360Z,1,1,202,SCN-V2-202-mxap0tvr,3,closing,submit_case_closing,anthropic-direct,claude-fable-5,200,tool_use,2160,321,0,0,0.037650,0.219890,7208,success
+2026-12-05T17:46:18.729Z,2,2,101,SCN-V2-101-mxaperub,4,dossier,submit_case_dossier,anthropic-direct,claude-fable-5,200,tool_use,2398,568,0,0,0.052380,0.272270,9226,success
+2026-12-05T17:46:32.075Z,2,2,101,SCN-V2-101-mxaperub,5,render,submit_rendered_mystery,anthropic-direct,claude-fable-5,200,tool_use,6226,1128,0,0,0.118660,0.390930,13338,success
+2026-12-05T17:46:38.014Z,2,2,101,SCN-V2-101-mxaperub,6,closing,submit_case_closing,anthropic-direct,claude-fable-5,200,tool_use,2114,248,0,0,0.033540,0.424470,5936,success
+2026-12-05T17:46:47.744Z,3,1,1007,SCN-V2-1007-mxapfejm,7,dossier,submit_case_dossier,anthropic-direct,claude-fable-5,200,tool_use,2451,581,0,0,0.053560,0.478030,8289,success
+2026-12-05T17:47:04.216Z,3,1,1007,SCN-V2-1007-mxapfejm,8,render,submit_rendered_mystery,anthropic-direct,claude-fable-5,200,tool_use,6532,1219,0,0,0.126270,0.604300,16467,success
+2026-12-05T17:47:09.450Z,3,1,1007,SCN-V2-1007-mxapfejm,9,closing,submit_case_closing,anthropic-direct,claude-fable-5,200,tool_use,2154,280,0,0,0.035540,0.639840,5231,success

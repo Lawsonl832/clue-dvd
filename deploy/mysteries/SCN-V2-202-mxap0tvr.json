@@ -1,0 +1,131 @@
+{
+  "id": "SCN-V2-202-mxap0tvr",
+  "campaignId": "CMP-V2-202-S09-I09-L10-T03",
+  "theme": {
+    "id": "AI01",
+    "name": "AI Mystery",
+    "description": "A bespoke evening at Tudor Mansion, generated for each investigation"
+  },
+  "solution": {
+    "suspectId": "S09",
+    "itemId": "I09",
+    "locationId": "L10",
+    "timeId": "T03"
+  },
+  "clues": [
+    {
+      "id": "C001",
+      "position": 1,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "My rounds took me through the Conservatory and the Billiard Room, and I checked each with care; nothing in either had been disturbed at all.",
+      "act": "act1_setup"
+    },
+    {
+      "id": "C002",
+      "position": 2,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "It was during Night that Mr. Boddy first noticed something was missing, so whatever happened had already happened by then.",
+      "act": "act1_setup"
+    },
+    {
+      "id": "C003",
+      "position": 3,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "Staging the prize blooms at the Fountain filled all of Breakfast, with every guest together with Mrs. White and Rusty arranging flower stands and misting the delicate specimens. I saw the whole company through it, and not one of them departed the scene.",
+      "act": "act1_setup"
+    },
+    {
+      "id": "C004",
+      "position": 4,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "Late Morning found Miss Scarlet, Colonel Mustard, Mr. Green, Professor Plum, and Rusty together in the Ballroom comparing cultivation notes, keeping one another company the whole while. When I removed the occasion materials afterward, the Ballroom stood exactly as arranged, with nothing disturbed or missing.",
+      "act": "act1_setup"
+    },
+    {
+      "id": "C005",
+      "position": 5,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "Tying award rosettes occupied the Kitchen from Tea Time through Dinner, with Mrs. White, Mrs. Peacock, Mrs. Meadow-Brook, Prince Azure, and Lady Lavender present throughout and nobody stirring. After the company moved on, Inspector Brown's check found the Kitchen untouched, every furnishing and display still where it belonged.",
+      "act": "act2_confrontation"
+    },
+    {
+      "id": "C006",
+      "position": 6,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "The judging of the blooms held the Rose Garden through Early Afternoon, and the entire household stood for it, each guest together with Mrs. White and Rusty, watching the judges mark their sheets and debating every tick beside the entries. Not one person broke away from the garden.",
+      "act": "act2_confrontation"
+    },
+    {
+      "id": "C007",
+      "position": 7,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "What began as comparing cultivation notes beside the judging sheets became a proper little scene in the Ballroom, and Miss Scarlet, Colonel Mustard, and Mr. Green remained together there from Late Morning through Lunch.",
+      "act": "act2_confrontation"
+    },
+    {
+      "id": "C008",
+      "position": 8,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "Dawn found the whole house still abed, each guest together with Mrs. White and Rusty behind shut bedroom doors; the halls stood empty, not a soul about.",
+      "act": "act2_confrontation"
+    },
+    {
+      "id": "C009",
+      "position": 9,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "From Tea Time through Dinner the Ballroom echoed again with cultivation notes, Miss Scarlet, Colonel Mustard, Mr. Green, Professor Plum, and Rusty back over their pages; each of them can answer for the others through that whole stretch.",
+      "act": "act3_resolution"
+    },
+    {
+      "id": "C010",
+      "position": 10,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "The Study had its own little party during Late Morning, with Mrs. White, Mrs. Peacock, Mrs. Meadow-Brook, and Prince Azure misting delicate specimens, none of them going anywhere. On through Lunch the Study held Mrs. White, Mrs. Meadow-Brook, and Prince Azure still at the misting, flower stands close by. The final clearing of the Study found every furnishing and display exactly where it belonged.",
+      "act": "act3_resolution"
+    }
+  ],
+  "dramaticEvents": [],
+  "lockedRooms": [],
+  "inspectorNotes": [
+    {
+      "id": "N1",
+      "text": "As of Tea Time, nothing had touched the Jade Hairpin or the Crystal Paperweight; each sat just where Mr. Boddy keeps it.",
+      "relatedClues": [
+        5
+      ]
+    },
+    {
+      "id": "N2",
+      "text": "During Dusk, the rounds found the Revolver and the Billfold in their usual spots, all quite undisturbed.",
+      "relatedClues": [
+        5
+      ]
+    }
+  ],
+  "narrative": {
+    "opening": "Mr. Boddy has thrown open Tudor Mansion for his first horticultural prize gathering, drawing the county's keenest growers and grandest guests to a weekend crowned by the presentation of the silver rose. Entries are staged, judged, and feted while exhibitors tie rosettes and debate the judges' marks. The air hums with watering cans and whispered rivalries, and beneath the civility old grudges and unsettled debts bloom as readily as the prize specimens.",
+    "setting": "A private gathering at Tudor Mansion.",
+    "atmosphere": "Polite ceremony gives way to careful observation.",
+    "closing": "Bravo, detectives—the Silver Rose Rivalry is settled at last. All through that Late Morning, the household seemed accounted for: Scarlet, Mustard, Green, Plum, and Rusty compared cultivation notes in the Ballroom while Mrs. White, Mrs. Peacock, Mrs. Meadow-Brook, and Prince Azure misted delicate specimens in the Study—yet one guest appeared on no one's list. Lady Lavender stood alone and unwatched in the Rose Garden, and it was there, at Late Morning, that she took the Pocket Watch. The testimony narrowed the field, and your sharp eyes settled what remained. In her confession, Lavender admitted to a taste for luxury that far outruns the family allowance—a weakness no clue had revealed, but one she could no longer hide. Case closed, and splendidly done."
+  },
+  "metadata": {
+    "difficulty": "expert",
+    "totalClues": 10,
+    "seed": 202,
+    "createdAt": "2026-12-05T17:35:18.075Z",
+    "version": "3.0.0",
+    "engineVersion": "3.1-scene",
+    "mysterySignature": "horticultural prize gathering | exhibitors' rivalries and disputed judging marks | misted blooms, specimen labels, silver rose dais",
+    "cluePatternSignature": "continuing-scene|story:3|kinds:discovery:1,gathering:2,group_presence:1,item_intact:2,retired_gathering:1,room_undisturbed:1,scene_continuation:1,scene_evidence:3|episodes:continuation,fused,setup|openers:direct:9,time:0,place:1,greeting:0,unique:9"
+  }
+}

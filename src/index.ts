@@ -9,6 +9,7 @@ import setup from "./routes/setup";
 import scenarios from "./routes/scenarios";
 import tts from "./routes/tts";
 import phone from "./phone/routes";
+import table from "./table/routes";
 export { PhoneSessionHub } from "./phone/session-hub";
 
 const app = new Hono<{ Bindings: CloudflareBindings }>();
@@ -24,5 +25,6 @@ app.route("/api/setup", setup);
 app.route("/api/scenarios", scenarios);
 app.route("/api", tts);
 app.route("/api/phone", phone);
+app.route("/api/table", table);
 
 export default app;

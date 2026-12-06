@@ -221,14 +221,14 @@ function shuffleArray<T>(array: T[]): T[] {
   return result;
 }
 
-function getNextInterruptionMinute(interruptionCount: number): number {
+export function getNextInterruptionMinute(interruptionCount: number): number {
   if (interruptionCount <= 0) return 60;
   if (interruptionCount === 1) return 70;
   if (interruptionCount === 2) return 80;
   return 80 + 7 * (interruptionCount - 2);
 }
 
-function buildInterruptionMessage(game: LocalGame): string {
+export function buildInterruptionMessage(game: Pick<LocalGame, "theme" | "interruptionCount">): string {
   const themeName = game.theme?.name || "the evening";
   const intros = [
     `Inspector Brown interrupts ${themeName}.`,

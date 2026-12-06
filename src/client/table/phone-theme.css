@@ -1,0 +1,250 @@
+/*
+ * Phone & iPad theme layer — Royal Aubergine & Gilded Brass (docs/digital/theme/THEME.md §7.7).
+ * Loaded after phone.css and phone-ui.css. Owner item 46: one plum/gold base everywhere; the
+ * player's suspect colour (--phone-accent / --who) is an ACCENT only: active tab rim, selection
+ * rings, medallion rim, Your Turn edge and a faint header tint. Never a page background.
+ * Stills are CSS backgrounds on elements that only exist on those screens, so nothing decodes early.
+ */
+
+.table-phone, .lux-join {
+  --ui-panel: linear-gradient(160deg, rgba(43, 18, 63, .92), rgba(21, 9, 32, .96));
+  --ui-hair: rgba(212, 175, 55, .3);
+  --phone-card-bg: linear-gradient(160deg, rgba(43, 18, 63, .9), rgba(21, 9, 32, .95));
+  --phone-border: rgba(212, 175, 55, .3);
+  --lux-fan: 38px;
+  background: var(--grad-stage);
+}
+html.phone-mode:has(.table-phone, .lux-join), html.phone-mode:has(.table-phone, .lux-join) body {
+  background: var(--bg-abyss) !important;
+}
+
+/* Stage: prism planes + fingerprint watermark behind everything */
+.table-phone::before, .lux-join::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    var(--motif-fingerprint) right -40px bottom -30px / 230px auto no-repeat,
+    var(--grad-prism);
+  opacity: 1;
+}
+
+/* Corner fans: a fixed filigree frame on the screen edge (inside the safe area) */
+.phone-shell > .lux-frame.phone-fans {
+  position: fixed; z-index: 0;
+  inset: calc(env(safe-area-inset-top) + 4px) calc(env(safe-area-inset-right) + 4px)
+    calc(env(safe-area-inset-bottom) + 4px) calc(env(safe-area-inset-left) + 4px);
+  border-color: rgba(212, 175, 55, .16);
+  border-radius: 4px;
+  opacity: .8;
+}
+
+/* Hero stills (portrait crops on phones, landscape on iPad / Duo inner) */
+.phone-shell > .phone-still.phone-still {
+  position: absolute; z-index: -1; inset: 0 0 auto; height: min(78vh, 720px); pointer-events: none;
+  background-repeat: no-repeat; background-size: cover; background-position: center top;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, .85) 45%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, .85) 45%, transparent 100%);
+}
+.phone-shell > .phone-still.phone-still::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(14, 7, 21, .5) 0%, rgba(14, 7, 21, .35) 28%, rgba(14, 7, 21, .82) 70%, #0e0715 100%);
+}
+.phone-still-join { background-image: url("/images/theme/hero-04-tudor-mansion-twilight-portrait.webp"); }
+.phone-still-lobby { background-image: url("/images/theme/hero-01-suspects-mansion-portrait.webp"); }
+.phone-still-connect { background-image: url("/images/theme/hero-03-evidence-room-portrait.webp"); }
+.phone-still-end { background-image: url("/images/theme/hero-05-box-medallion-montage-portrait.webp"); }
+@media (min-width: 700px) {
+  .phone-still-join { background-image: url("/images/theme/hero-04-tudor-mansion-twilight-960.webp"); }
+  .phone-still-lobby { background-image: url("/images/theme/hero-01-suspects-mansion-960.webp"); }
+  .phone-still-connect { background-image: url("/images/theme/hero-03-evidence-room-960.webp"); }
+  .phone-still-end { background-image: url("/images/theme/hero-05-box-medallion-montage-960.webp"); }
+}
+
+/* Top glow: royal amethyst stage light, with only a whisper of the suspect colour */
+.table-phone .phone-top-flare, .lux-join .phone-top-flare {
+  background:
+    radial-gradient(circle at 50% 0%, rgba(var(--phone-accent-rgb), .12), transparent 55%),
+    radial-gradient(ellipse 80% 70% at 40% 0%, rgba(116, 35, 149, .34), transparent 75%);
+}
+.table-phone .phone-top-deco-diamond, .lux-join .phone-top-deco-diamond { background: var(--accent-gold); box-shadow: 0 0 10px rgba(212, 175, 55, .6); }
+.table-phone .phone-top-deco-line, .lux-join .phone-top-deco-line {
+  background: linear-gradient(90deg, transparent, rgba(212, 175, 55, .6), transparent); box-shadow: none;
+}
+
+/* Header: gilded Cinzel title, lilac-ivory subtitle */
+.table-phone .phone-header h1 {
+  background: var(--grad-gold-text); -webkit-background-clip: text; background-clip: text; color: transparent;
+  text-shadow: none; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .5));
+}
+.table-phone .phone-subtitle { color: var(--text-secondary); }
+.table-phone .phone-header::after {
+  content: ""; display: block; height: 1px; margin-top: 8px;
+  background: linear-gradient(90deg, rgba(212, 175, 55, .55), rgba(212, 175, 55, .08) 70%, transparent);
+}
+
+/* Cards and panels: plum velvet with a champagne top highlight */
+.table-phone .phone-card, .lux-join .phone-card {
+  background: var(--phone-card-bg);
+  border-color: var(--phone-border);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(237, 213, 133, .15);
+}
+.table-phone .phone-section-title, .lux-join .phone-section-title { color: var(--text-gold); letter-spacing: .24em; }
+.table-phone .phone-section-title::before, .lux-join .phone-section-title::before { content: "❖"; margin-right: .6em; color: var(--text-gold-deep); letter-spacing: 0; }
+
+/* Buttons: gilded primary, plum secondary — never suspect-coloured fills */
+.table-phone .phone-button:not(.secondary), .lux-join .phone-button:not(.secondary) {
+  background: var(--grad-cta-gold); color: var(--text-on-gold); font-weight: 700; letter-spacing: .16em;
+  border: 1px solid rgba(255, 245, 210, .55);
+  box-shadow: 0 8px 22px rgba(212, 175, 55, .28), inset 0 1px 0 rgba(255, 250, 230, .7);
+}
+.table-phone .phone-button:not(.secondary):disabled, .lux-join .phone-button:not(.secondary):disabled {
+  background: linear-gradient(180deg, #4a3a5c, #2e1f3d); color: #d9cfe2; border-color: rgba(212, 175, 55, .25); box-shadow: none; opacity: 1;
+}
+.table-phone .phone-button.secondary, .lux-join .phone-button.secondary {
+  background: var(--grad-cta-plum); border: 1px solid var(--border-brass-strong); color: var(--text-primary);
+  box-shadow: inset 0 1px 0 rgba(237, 213, 133, .14);
+}
+
+/* Notebook tabs: velvet rail, gold-rimmed thumb with the suspect colour as an underglow */
+.table-phone .ui-tabs.table-tabs {
+  background: linear-gradient(180deg, rgba(39, 17, 56, .9), rgba(20, 8, 30, .9));
+  border-color: rgba(212, 175, 55, .34);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(237, 213, 133, .14);
+}
+.table-phone .ui-tabs-thumb {
+  background: linear-gradient(180deg, rgba(78, 26, 104, .95), rgba(46, 18, 66, .95));
+  border: 1px solid rgba(237, 213, 133, .6);
+  box-shadow: inset 0 -2px 0 var(--phone-accent), 0 6px 18px rgba(var(--phone-accent-rgb), .28), inset 0 1px 0 rgba(255, 245, 210, .25);
+}
+.table-phone .ui-tabs .phone-tab { color: rgba(209, 194, 224, .7); }
+.table-phone .ui-tabs .phone-tab.active { color: var(--text-gold); }
+
+/* Your turn hero & waiting card: gold frame, suspect edge on the left, medallion rim in their colour */
+.table-phone .turn-hero, .table-phone .turn-waiting {
+  border: 1px solid rgba(212, 175, 55, .42);
+  background:
+    radial-gradient(circle at 8% -20%, color-mix(in srgb, var(--who) 16%, transparent), transparent 55%),
+    var(--grad-velvet-card);
+  box-shadow: inset 3px 0 0 var(--who), 0 16px 34px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(237, 213, 133, .16);
+}
+.table-phone .turn-hero::before, .table-phone .turn-waiting::before {
+  content: ""; position: absolute; top: 6px; right: 6px; width: 30px; aspect-ratio: 1; pointer-events: none; opacity: .75;
+  background: var(--motif-fan) no-repeat center / contain; transform: scaleX(-1);
+}
+.table-phone .turn-hero h2, .table-phone .turn-waiting h2 {
+  background: var(--grad-gold-text); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.table-phone .turn-steps li.now { color: var(--text-gold); }
+
+/* Your-turn banner (turn transition): velvet pill, gold rim, suspect glow */
+.table-phone .ui-turn-banner {
+  background:
+    linear-gradient(90deg, rgba(14, 7, 21, .55), rgba(14, 7, 21, .2)),
+    url("/images/theme/hero-05-box-medallion-montage-960.webp") 30% 50% / cover,
+    var(--surface-velvet);
+  border: 1px solid var(--border-brass-strong);
+  box-shadow: inset 3px 0 0 var(--who), 0 12px 28px rgba(0, 0, 0, .55), 0 0 26px color-mix(in srgb, var(--who) 35%, transparent);
+}
+.table-phone .ui-turn-banner strong { color: var(--text-gold); }
+
+/* Board picker on the phone: brass bezel */
+.table-phone .table-board { box-shadow: inset 0 0 0 4px #180a24, inset 0 0 0 5px rgba(237, 213, 133, .32), inset 0 0 60px rgba(0, 0, 0, .55); }
+
+/* Case File header with the Evidence Room still */
+.tl-hero {
+  position: relative; display: grid; gap: 2px; margin: 0 0 12px; padding: 18px 16px 16px; overflow: hidden;
+  border-radius: 16px; border: 1px solid rgba(212, 175, 55, .4);
+  background:
+    linear-gradient(90deg, rgba(14, 7, 21, .92) 0%, rgba(22, 9, 34, .72) 48%, rgba(22, 9, 34, .2) 100%),
+    url("/images/theme/hero-03-evidence-room-960.webp") 70% 55% / cover,
+    var(--surface-velvet);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(237, 213, 133, .18);
+}
+.tl-hero::after {
+  content: ""; position: absolute; top: 5px; right: 5px; width: 30px; aspect-ratio: 1; opacity: .8;
+  background: var(--motif-fan) no-repeat center / contain; transform: scaleX(-1);
+}
+.tl-hero-kicker { font: .62rem var(--font-display); letter-spacing: .3em; text-transform: uppercase; color: var(--text-gold-deep); }
+.tl-hero strong {
+  font: 700 1.45rem var(--font-display); letter-spacing: .1em; text-transform: uppercase;
+  background: var(--grad-gold-text); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.tl-hero-sub { font-style: italic; color: var(--text-secondary); font-size: .95rem; }
+
+/* Lobby waiting card and Case Closed sit over the stills: give them glass */
+.table-phone .table-lobby, .table-phone .table-phone-solved {
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.table-phone .table-lobby { margin-top: 32vh; background: var(--surface-glass); border-color: var(--border-brass-strong); }
+.table-phone .table-lobby ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.table-phone .table-lobby li { padding: 8px 12px; border-radius: 10px; background: rgba(24, 10, 36, .7); border: 1px solid var(--border-subtle); }
+.table-phone .table-lobby li::before { content: "❖"; margin-right: 8px; color: var(--text-gold-deep); font-size: .8em; }
+
+/* Join */
+.lux-join .phone-join-hero {
+  margin-top: 26vh;
+  background: var(--surface-glass);
+  border: 1px solid var(--border-brass-strong);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(237, 213, 133, .18);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.lux-join .phone-join-hero::after { border: 1px solid rgba(212, 175, 55, .22); }
+.lux-join .phone-join-crest { color: var(--text-gold-deep); }
+.lux-join .phone-join-title {
+  font-size: 1.65rem; font-weight: 700;
+  background: var(--grad-gold-text); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.lux-join .phone-join-lede { color: var(--text-secondary); }
+.lux-join .phone-join-code-input { font-family: var(--font-display); letter-spacing: .3em; color: var(--text-gold); font-size: 1.3rem; }
+.lux-join .phone-join-card-tag { border-color: var(--border-brass); color: var(--text-gold); background: rgba(212, 175, 55, .1); }
+.lux-join .phone-join-suspect.selected { box-shadow: 0 0 0 2px var(--suspect), 0 0 0 4px rgba(237, 213, 133, .55), 0 0 22px color-mix(in srgb, var(--suspect) 50%, transparent); }
+
+@media (min-width: 700px) {
+  .lux-join .phone-join-hero { margin-top: 36vh; }
+  .table-phone .table-lobby { margin-top: 40vh; }
+  .phone-shell > .phone-still.phone-still { height: min(70vh, 760px); }
+  .table-phone, .lux-join { --lux-fan: 52px; }
+}
+@media (max-height: 700px) and (orientation: landscape) {
+  .lux-join .phone-join-hero { margin-top: 18vh; }
+  .table-phone .table-lobby { margin-top: 20vh; }
+}
+
+/* ---- Batch 3 (owner items 59, 66, 71). Global, so the #/phone code page gets them too. ---- */
+
+/* 66: the page scrolls on <html> only. With <body> also set to scroll it became its own box that never scrolls,
+   and sticky bars (notebook tabs, Cluepad mark bar) stopped sticking. */
+html.phone-mode:has(.table-phone, .lux-join, .phone-shell) body { overflow: visible !important; }
+
+/* 59: content centred on the whole screen. A side cutout or status column pads both sides equally (this beats the iOS
+   app's injected one-sided padding), and the corner frame keeps clear of the status bar and the app's gear. */
+html body .phone-shell.phone-shell {
+  padding-left: max(16px, env(safe-area-inset-left), env(safe-area-inset-right)) !important;
+  padding-right: max(16px, env(safe-area-inset-left), env(safe-area-inset-right)) !important; }
+.phone-shell > .lux-frame.phone-fans {
+  left: calc(max(env(safe-area-inset-left), env(safe-area-inset-right)) + 4px);
+  right: calc(max(env(safe-area-inset-left), env(safe-area-inset-right)) + 4px); }
+html.phone-join-mode .phone-shell > .lux-frame.phone-fans { top: calc(env(safe-area-inset-top) + 64px); }
+html.phone-join-mode .phone-shell > .phone-top-deco { top: calc(env(safe-area-inset-top) + 58px); }
+
+/* 71: stills are crisp. Phones use crops of only the sharp part of each portrait still (the old files had a blurred
+   extension at the top), drawn full width from the top; iPads use the 1376 px art. A soft scrim sits only where text is. */
+.phone-shell > .phone-still.phone-still { background-size: 100% auto; background-position: center top;
+  height: calc(100vw * var(--still-ratio, 1.1) + 40px); max-height: 82vh;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 62%, transparent 100%); mask-image: linear-gradient(180deg, #000 0%, #000 62%, transparent 100%); }
+.phone-shell > .phone-still.phone-still::after {
+  background: linear-gradient(180deg, rgba(14, 7, 21, .42) 0%, rgba(14, 7, 21, 0) 16%, rgba(14, 7, 21, 0) 55%, rgba(14, 7, 21, .7) 85%, #0e0715 100%); }
+.phone-shell > .phone-still-join.phone-still { --still-ratio: 1.111; background-image: url("/images/theme/hero-04-tudor-mansion-twilight-phone.webp"); }
+.phone-shell > .phone-still-lobby.phone-still { --still-ratio: .806; background-image: url("/images/theme/hero-01-suspects-mansion-phone.webp"); }
+.phone-shell > .phone-still-connect.phone-still { --still-ratio: 1.269; background-image: url("/images/theme/hero-03-evidence-room-phone.webp"); }
+.phone-shell > .phone-still-end.phone-still { --still-ratio: .981; background-image: url("/images/theme/hero-05-box-medallion-montage-phone.webp"); }
+.lux-join .phone-join-hero { margin-top: clamp(24vh, calc(100vw * 1.111 - 150px), 46vh); }
+.table-phone .table-lobby { margin-top: clamp(24vh, calc(100vw * .806 - 40px), 40vh); }
+@media (min-width: 700px) {
+  .phone-shell > .phone-still.phone-still { background-size: cover; height: min(78vh, calc(100vw * .558 + 60px)); max-height: none; }
+  .phone-shell > .phone-still-join.phone-still { background-image: url("/images/theme/hero-04-tudor-mansion-twilight-1376.webp"); }
+  .phone-shell > .phone-still-lobby.phone-still { background-image: url("/images/theme/hero-01-suspects-mansion-1376.webp"); }
+  .phone-shell > .phone-still-connect.phone-still { background-image: url("/images/theme/hero-03-evidence-room-1376.webp"); }
+  .phone-shell > .phone-still-end.phone-still { background-image: url("/images/theme/hero-05-box-medallion-montage-1376.webp"); }
+  .lux-join .phone-join-hero { margin-top: clamp(20vh, calc(100vw * .558 - 160px), 40vh); }
+  .table-phone .table-lobby { margin-top: clamp(20vh, calc(100vw * .558 - 120px), 40vh); }
+}

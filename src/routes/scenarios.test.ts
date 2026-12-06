@@ -84,6 +84,8 @@ describe("scenario V2 integration", () => {
     });
     const run = vi.fn(async () => ({}));
     const aiEnv = {
+      DB: { prepare: () => ({ bind: () => ({ run: async () => ({ meta: { changes: 1 } }) }) }) },
+      AI_LIVE_GENERATION: "on",
       AI: { run },
       AI_GATEWAY_ID: "production",
       ANTHROPIC_API_KEY: "fallback-key",

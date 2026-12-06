@@ -36,6 +36,12 @@ export const PLAYER_CONFIG = {
   validPlayerCounts: [3, 4, 5] as const,
 } as const;
 
+/** Digital Table seats: one pawn per suspect. The physical DVD mode keeps PLAYER_CONFIG. */
+export const TABLE_PLAYER_CONFIG = {
+  minPlayers: 2,
+  maxPlayers: 10,
+} as const;
+
 // ============================================
 // GAME SETTING
 // ============================================

@@ -1,0 +1,133 @@
+{
+  "id": "SCN-V2-1007-mxapfejm",
+  "campaignId": "CMP-V2-1007-S05-I10-L07-T02",
+  "theme": {
+    "id": "AI01",
+    "name": "AI Mystery",
+    "description": "A bespoke evening at Tudor Mansion, generated for each investigation"
+  },
+  "solution": {
+    "suspectId": "S05",
+    "itemId": "I10",
+    "locationId": "L07",
+    "timeId": "T02"
+  },
+  "clues": [
+    {
+      "id": "C001",
+      "position": 1,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "The Study and the Conservatory were each gone over carefully afterward, and I may report with some satisfaction that nothing in either was out of place and nothing was missing.",
+      "act": "act1_setup"
+    },
+    {
+      "id": "C002",
+      "position": 2,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "At Dusk I made a point of glancing at the Crystal Paperweight and the Pocket Watch, and both sat precisely where they belonged, every one present and accounted for at that hour.",
+      "act": "act1_setup"
+    },
+    {
+      "id": "C003",
+      "position": 3,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "Over Lunch, Miss Scarlet, Mr. Green, Mrs. Peacock, Professor Plum, and Rusty were together in the Library, arguing over the amendment with considerable feeling; Rusty stepped away in the Early Afternoon, offering only that he had left the attendance list elsewhere, while the other four argued on. Miss Scarlet, Mr. Green, and Professor Plum kept at it with committee folders close at hand, still in the Library from Lunch clear through Tea Time. Inspector Brown's later pass through that room found it exactly as arranged, with nothing disturbed or gone.",
+      "act": "act1_setup"
+    },
+    {
+      "id": "C004",
+      "position": 4,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "Lady Lavender kept disappearing toward the Dining Room at Late Morning, and Lady Lavender was oddly short with anyone who dared to ask why.",
+      "act": "act1_setup"
+    },
+    {
+      "id": "C005",
+      "position": 5,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "At Dawn the entire household was still abed, each guest together with Mrs. White and Rusty behind shut bedroom doors, and the halls held not a soul besides myself.",
+      "act": "act2_confrontation"
+    },
+    {
+      "id": "C006",
+      "position": 6,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "Inspector Brown's inspection of the Ballroom and the Hall found everything accounted for, with nothing amiss in either place, which rather spared me the trouble of saying so myself.",
+      "act": "act2_confrontation"
+    },
+    {
+      "id": "C007",
+      "position": 7,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "From Lunch through Tea Time the Rose Garden held the same continuing company of Mrs. White, Mrs. Meadow-Brook, Prince Azure, and Lady Lavender, comparing committee minutes with subscription forms near to hand. Mrs. Meadow-Brook, I noticed, was checking a private subscription of her own.",
+      "act": "act2_confrontation"
+    },
+    {
+      "id": "C008",
+      "position": 8,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "By Dusk, Mr. Boddy had noticed something was missing, so whatever happened had already happened by then, which is the sort of arithmetic even I can manage.",
+      "act": "act2_confrontation"
+    },
+    {
+      "id": "C009",
+      "position": 9,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "Mrs. Meadow-Brook says that during the Early Afternoon an unidentified guest broke away from comparing committee minutes in the Rose Garden, murmuring something about needing to redraft the amendment. The matching committee folders, she admits, kept her from telling one departing back from another.",
+      "act": "act3_resolution"
+    },
+    {
+      "id": "C010",
+      "position": 10,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "Late Morning brought the members' consultations in the Lounge, where every guest together with Mrs. White and Rusty compared tallies of promised subscriptions in murmured pairs; I saw the company through it without a single departure, a small miracle this weekend.",
+      "act": "act3_resolution"
+    }
+  ],
+  "dramaticEvents": [],
+  "lockedRooms": [],
+  "inspectorNotes": [
+    {
+      "id": "N1",
+      "text": "Colonel Mustard, Mrs. Meadow-Brook, Prince Azure, and Lady Lavender fell in together comparing committee minutes in the Rose Garden during Breakfast, staying with it to the end of the hour.",
+      "relatedClues": [
+        4,
+        5
+      ]
+    },
+    {
+      "id": "N2",
+      "text": "Tea Time rounds found the Gold Pen, Spyglass, and Letter Opener each in their usual spots, all quite undisturbed.",
+      "relatedClues": [
+        3,
+        7
+      ]
+    }
+  ],
+  "narrative": {
+    "opening": "Mr. Boddy summoned the full subscription committee to Tudor Mansion for a weekend devoted to settling the charitable fund once and for all. The guests arrived with minute books and folders under their arms, and the house hummed with the civility of tallied pledges and addressed envelopes. Beneath it all ran a thinner current, for a contested amendment had divided loyalties, and nobody seemed entirely certain how a neighbor's voting slip might fall when the final resolution was read.",
+    "setting": "A private gathering at Tudor Mansion.",
+    "atmosphere": "Polite ceremony gives way to careful observation.",
+    "closing": "Splendid work, detectives—the case of The Resolution Reckoning is closed. While the committee minutes drew Colonel Mustard, Mrs. Meadow-Brook, Prince Azure, and Lady Lavender together in the Rose Garden through the Breakfast hour, one guest's whereabouts went quietly unaccounted for. It was Mrs. Peacock who took the Jade Hairpin at the Billiard Room at Breakfast, slipping in with no witness to say what happened there. She has since confessed her reason: creditors in town had stopped writing politely, and the hairpin promised to quiet them—a motive no testimony revealed, offered only now in her own words. The witnesses narrowed the field, and you settled the rest. Bravo."
+  },
+  "metadata": {
+    "difficulty": "expert",
+    "totalClues": 10,
+    "seed": 1007,
+    "createdAt": "2026-12-05T17:46:38.050Z",
+    "version": "3.0.0",
+    "engineVersion": "3.1-scene",
+    "mysterySignature": "subscription committee weekend | a contested amendment and private debts straining a charitable vote | minute books, reminder envelopes, voting slips at the chairman's table",
+    "cluePatternSignature": "witness-centric|story:3|kinds:discovery:1,gathering:1,group_presence:1,item_intact:2,retired_gathering:1,room_undisturbed:2,scene_continuation:1,scene_evidence:1,thread_color:1,witness_account:1|episodes:continuation,fused,witness|openers:direct:6,time:3,place:1,greeting:0,unique:9"
+  }
+}

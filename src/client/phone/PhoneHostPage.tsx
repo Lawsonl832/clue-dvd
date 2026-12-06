@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { closeSession, createSession } from "./api";
-import { clearHostSessionCode, storeHostSessionCode } from "./storage";
+import { clearHostSessionCode, loadHostSessionToken, storeHostSessionCode } from "./storage";
 import { gameStore, type GenerationProgress } from "../hooks/useGameStore";
 import type { PhoneSessionSummary } from "../../phone/types";
 import { connectPhoneSessionSocket } from "./ws";
@@ -112,6 +112,7 @@ export default function PhoneHostPage({ onNavigate }: Props) {
       },
       {
         getLastEventId: () => lastEventIdRef.current,
+        hostToken: loadHostSessionToken(),
       }
     );
     return () => disconnect();

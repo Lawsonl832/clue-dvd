@@ -1,5 +1,5 @@
 :root {
-  --phone-card-bg: rgba(20, 18, 14, 0.94);
+  --phone-card-bg: rgba(22, 11, 28, 0.94);
   --phone-border: rgba(212, 175, 55, 0.26);
   --phone-gap: 12px;
   --suspect-scale: 1.08;
@@ -44,7 +44,7 @@
   border-radius: 18px;
   background:
     linear-gradient(135deg, color-mix(in oklab, var(--color-gold) 12%, transparent), transparent 60%),
-    rgba(22, 18, 13, 0.92);
+    rgba(23, 11, 29, 0.92);
   border: 1px solid rgba(212, 175, 55, 0.2);
   box-shadow: var(--phone-shadow-lg);
   overflow: hidden;
@@ -106,7 +106,7 @@
   max-width: min(88vw, 520px);
   padding: 12px 16px;
   border-radius: 14px;
-  background: rgba(12, 18, 30, 0.92);
+  background: rgba(28, 10, 38, 0.92);
   border: 1px solid rgba(var(--phone-accent-rgb), 0.28);
   color: rgba(255, 255, 255, 0.9);
   text-align: center;
@@ -137,7 +137,7 @@
 .phone-action-card-dim {
   position: absolute;
   inset: 0;
-  background: rgba(6, 8, 12, 0.5);
+  background: rgba(13, 5, 17, 0.5);
   border-radius: 16px;
   z-index: 2;
 }
@@ -274,7 +274,7 @@
   font-size: 0.6rem;
   letter-spacing: 0.12em;
   color: color-mix(in oklab, var(--color-cream) 60%, transparent);
-  background: rgba(18, 15, 11, 0.7);
+  background: rgba(19, 9, 24, 0.7);
 }
 
 .phone-join-step.active {
@@ -377,7 +377,7 @@
   align-items: center;
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(20, 16, 12, 0.9);
+  background: rgba(21, 10, 27, 0.9);
   border: 1px solid rgba(212, 175, 55, 0.25);
   box-shadow: 0 0 18px rgba(var(--phone-accent-rgb), 0.12);
 }
@@ -401,7 +401,7 @@
 }
 
 .phone-join-suspect {
-  background: rgba(18, 14, 10, 0.9);
+  background: rgba(19, 8, 24, 0.9);
   border-color: rgba(212, 175, 55, 0.18);
 }
 
@@ -487,7 +487,7 @@
 }
 
 .phone-input {
-  background: rgba(26, 22, 18, 0.94);
+  background: rgba(28, 15, 36, 0.94);
   border: 1px solid rgba(212, 175, 55, 0.22);
   border-radius: 12px;
   color: var(--color-cream);
@@ -518,7 +518,7 @@
   width: 100%;
   padding: 12px 16px;
   background: linear-gradient(135deg, rgba(var(--phone-accent-rgb), 0.95), rgba(var(--phone-accent-rgb), 0.65));
-  color: #1a1a1a;
+  color: #21112a;
   border: none;
   border-radius: 14px;
   font-family: var(--font-display);
@@ -600,7 +600,7 @@
 
 .phone-action-tile {
   border: 1px solid rgba(218, 200, 160, 0.22);
-  background: rgba(16, 22, 34, 0.86);
+  background: rgba(32, 12, 44, 0.86);
   padding: 14px;
   border-radius: 16px;
   text-align: left;
@@ -612,7 +612,7 @@
 
 .phone-action-tile:hover {
   border-color: rgba(199, 176, 124, 0.55);
-  background: rgba(14, 20, 32, 0.85);
+  background: rgba(30, 11, 41, 0.85);
   box-shadow: 0 12px 24px rgba(0, 0, 0, 0.25);
   transform: translateY(-2px);
 }
@@ -635,7 +635,7 @@
 
 .phone-action-tile-accuse {
   border-color: rgba(206, 95, 72, 0.6);
-  background: linear-gradient(140deg, rgba(140, 52, 42, 0.92), rgba(28, 12, 12, 0.92));
+  background: linear-gradient(140deg, rgba(150, 24, 52, 0.92), rgba(38, 8, 26, 0.92));
 }
 
 .phone-action-tile-accuse .phone-action-subtitle {
@@ -661,7 +661,7 @@
 .phone-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(6, 8, 12, 0.8);
+  background: rgba(13, 5, 17, 0.8);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   display: flex;
@@ -699,7 +699,7 @@
 }
 
 .phone-tab {
-  background: rgba(18, 24, 38, 0.85);
+  background: rgba(36, 14, 49, 0.85);
   border: 1px solid rgba(218, 200, 160, 0.22);
   color: rgba(255, 255, 255, 0.75);
   padding: 10px 6px;
@@ -741,7 +741,7 @@
 }
 
 .phone-option {
-  background: rgba(18, 24, 38, 0.82);
+  background: rgba(36, 14, 49, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 12px;
   padding: 10px;
@@ -755,7 +755,7 @@
 
 .phone-option:hover:not(.selected):not(:disabled) {
   border-color: rgba(255, 255, 255, 0.2);
-  background: rgba(18, 24, 38, 0.8);
+  background: rgba(36, 14, 49, 0.8);
 }
 
 .phone-option.selected {
@@ -814,7 +814,7 @@
   text-transform: uppercase;
   letter-spacing: 0.14em;
   font-size: 0.65rem;
-  background: rgba(15, 20, 32, 0.85);
+  background: rgba(31, 12, 42, 0.85);
   border: 1px solid var(--phone-border);
 }
 
@@ -836,7 +836,7 @@
   right: 4px;
   padding: 2px 5px;
   border-radius: 999px;
-  background: rgba(15, 20, 32, 0.9);
+  background: rgba(31, 12, 42, 0.9);
   border: 1px solid var(--phone-border);
   color: rgba(255, 255, 255, 0.85);
   font-size: 0.5rem;
@@ -859,7 +859,7 @@
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
-  background: rgba(14, 19, 31, 0.7);
+  background: rgba(30, 11, 40, 0.7);
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   color: rgba(255, 255, 255, 0.75);
@@ -870,7 +870,7 @@
 
 .phone-checkbox:hover {
   border-color: rgba(255, 255, 255, 0.15);
-  background: rgba(18, 24, 38, 0.75);
+  background: rgba(36, 14, 49, 0.75);
 }
 
 .phone-deduction-sheet {
@@ -885,8 +885,8 @@
 
 .phone-deduction-paper {
   width: min(100%, 680px);
-  background: #1c1a18;
-  border: 1px solid #4a4540;
+  background: #21112a;
+  border: 1px solid #542c6c;
   border-radius: 18px;
   padding: 16px;
   box-shadow: 0 14px 24px rgba(0, 0, 0, 0.25);
@@ -939,7 +939,7 @@
   font-size: 0.55rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgba(227, 221, 214, 0.6);
+  color: rgba(229, 217, 234, 0.6);
   white-space: nowrap;
 }
 
@@ -948,7 +948,7 @@
   font-size: 0.8rem;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: #ded9d2;
+  color: #e1d3e7;
   margin: 0;
 }
 
@@ -963,14 +963,14 @@
   gap: 8px;
   align-items: center;
   padding-bottom: 4px;
-  border-bottom: 1px solid #3b3631;
+  border-bottom: 1px solid #422355;
 }
 
 .phone-deduction-header-cell {
   font-family: "Georgia", "Times New Roman", serif;
   font-size: 0.6rem;
   letter-spacing: 0.1em;
-  color: #b9b1a8;
+  color: #bca5c6;
   text-align: center;
 }
 
@@ -979,13 +979,13 @@
   font-size: 0.65rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: #c1bab1;
+  color: #c4b0cc;
   margin-top: 2px;
 }
 
 .phone-deduction-divider {
   height: 1px;
-  background: #4f4943;
+  background: #592e72;
 }
 
 .phone-deduction-row {
@@ -999,7 +999,7 @@
   text-align: left;
   font-family: "Georgia", "Times New Roman", serif;
   font-size: 0.85rem;
-  color: #e3ddd6;
+  color: #e5d9ea;
   cursor: pointer;
   position: relative;
   width: 100%;
@@ -1020,11 +1020,11 @@
 }
 
 .phone-deduction-row.marked .phone-deduction-row-label-btn {
-  color: #b9b1a8;
+  color: #bca5c6;
 }
 
 .phone-deduction-row.final .phone-deduction-row-label-btn {
-  border: 1px solid rgba(227, 221, 214, 0.8);
+  border: 1px solid rgba(229, 217, 234, 0.8);
   border-radius: 999px;
   padding: 2px 8px;
 }
@@ -1035,13 +1035,13 @@
 
 @keyframes deduction-uncircle {
   0% {
-    box-shadow: 0 0 0 0 rgba(227, 221, 214, 0.6);
+    box-shadow: 0 0 0 0 rgba(229, 217, 234, 0.6);
   }
   60% {
-    box-shadow: 0 0 0 6px rgba(227, 221, 214, 0.25);
+    box-shadow: 0 0 0 6px rgba(229, 217, 234, 0.25);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(227, 221, 214, 0);
+    box-shadow: 0 0 0 0 rgba(229, 217, 234, 0);
   }
 }
 
@@ -1052,7 +1052,7 @@
   right: 0;
   top: 50%;
   height: 1px;
-  background: rgba(227, 221, 214, 0.5);
+  background: rgba(229, 217, 234, 0.5);
 }
 
 .phone-deduction-row-label {
@@ -1069,8 +1069,8 @@
 .phone-deduction-cell {
   width: 20px;
   height: 20px;
-  border: 1px solid #8e867d;
-  background: #2a2622;
+  border: 1px solid #9571a4;
+  background: #2f193c;
   padding: 0;
   display: grid;
   place-items: center;
@@ -1080,7 +1080,7 @@
 }
 
 .phone-deduction-row.marked .phone-deduction-cell {
-  background: #3b3631;
+  background: #422355;
   position: relative;
 }
 
@@ -1089,7 +1089,7 @@
 }
 
 .phone-deduction-cell-button.marked {
-  background: #544d46;
+  background: #5e3178;
 }
 
 .phone-deduction-quad {
@@ -1145,8 +1145,8 @@
   position: fixed;
   left: 50%;
   bottom: calc(12px + env(safe-area-inset-bottom));
-  background: #221f1b;
-  border: 1px solid #4a4540;
+  background: #261431;
+  border: 1px solid #542c6c;
   padding: 10px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1159,9 +1159,9 @@
 }
 
 .phone-deduction-tool {
-  border: 1px solid #4a4540;
-  background: #2a2622;
-  color: #d9d2c8;
+  border: 1px solid #542c6c;
+  background: #2f193c;
+  color: #dbc9e2;
   border-radius: 10px;
   padding: 8px 4px;
   display: grid;
@@ -1177,8 +1177,8 @@
 }
 
 .phone-deduction-tool:hover:not(:disabled):not(.active) {
-  background: #332e28;
-  border-color: #5a554e;
+  background: #381d48;
+  border-color: #61456d;
 }
 
 .phone-deduction-tool:active:not(:disabled) {
@@ -1191,9 +1191,9 @@
 }
 
 .phone-deduction-tool.active {
-  border-color: #b9b1a8;
+  border-color: #bca5c6;
   color: #f2ede6;
-  background: #3a342e;
+  background: #402152;
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 
@@ -1233,14 +1233,14 @@
   justify-content: space-between;
   padding: 12px 14px;
   border-radius: 14px;
-  background: rgba(14, 19, 31, 0.75);
+  background: rgba(30, 11, 40, 0.75);
   border: 1px solid rgba(255, 255, 255, 0.08);
   transition: border-color var(--phone-transition), background var(--phone-transition);
 }
 
 .phone-roster-item:hover {
   border-color: rgba(255, 255, 255, 0.15);
-  background: rgba(18, 24, 38, 0.8);
+  background: rgba(36, 14, 49, 0.8);
 }
 
 .phone-roster-item span {
@@ -1276,7 +1276,7 @@
   gap: 8px;
   padding: 7px 14px;
   border-radius: 999px;
-  background: rgba(15, 20, 32, 0.9);
+  background: rgba(31, 12, 42, 0.9);
   border: 1px solid rgba(var(--phone-accent-rgb), 0.28);
   font-size: 0.68rem;
   letter-spacing: 0.14em;
@@ -1300,7 +1300,7 @@
 .phone-scrim {
   position: fixed;
   inset: 0;
-  background: rgba(6, 8, 14, 0.82);
+  background: rgba(14, 5, 19, 0.82);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   display: grid;
@@ -1318,7 +1318,7 @@
 }
 
 .phone-scrim-card {
-  background: rgba(12, 18, 30, 0.95);
+  background: rgba(28, 10, 38, 0.95);
   border: 1px solid rgba(var(--phone-accent-rgb), 0.32);
   border-radius: 18px;
   padding: 20px 24px;
@@ -1440,7 +1440,7 @@
 }
 
 .phone-notes-filter-btn {
-  background: rgba(14, 19, 31, 0.7);
+  background: rgba(30, 11, 40, 0.7);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   padding: 8px 6px;
@@ -1468,7 +1468,7 @@
 
 .phone-notes-filter-option {
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(12, 18, 30, 0.75);
+  background: rgba(28, 10, 38, 0.75);
   border-radius: 999px;
   padding: 6px 10px;
   text-align: center;
@@ -1544,7 +1544,7 @@
 }
 
 .phone-notes-insert-btn {
-  background: rgba(14, 19, 31, 0.7);
+  background: rgba(30, 11, 40, 0.7);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   padding: 9px 6px;
@@ -1559,7 +1559,7 @@
 
 .phone-notes-insert-btn:hover:not(.active) {
   border-color: rgba(255, 255, 255, 0.22);
-  background: rgba(18, 24, 38, 0.75);
+  background: rgba(36, 14, 49, 0.75);
 }
 
 .phone-notes-insert-btn:active {
@@ -1577,7 +1577,7 @@
   flex-wrap: wrap;
   gap: 6px;
   padding: 10px;
-  background: rgba(10, 14, 22, 0.95);
+  background: rgba(21, 8, 29, 0.95);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 12px;
   max-height: 180px;
@@ -1585,7 +1585,7 @@
 }
 
 .phone-notes-insert-option {
-  background: rgba(20, 26, 40, 0.9);
+  background: rgba(38, 16, 52, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
   padding: 7px 11px;
@@ -1756,7 +1756,7 @@
   gap: 8px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(14, 19, 31, 0.7);
+  background: rgba(30, 11, 40, 0.7);
   border: 1px solid rgba(255, 255, 255, 0.12);
   font-size: 0.65rem;
   letter-spacing: 0.08em;
@@ -1879,4 +1879,22 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+.phone-shell-join {
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+}
+
+.phone-shell-join > .phone-join-hero,
+.phone-shell-join > .phone-stack,
+.phone-player-lobby,
+.phone-shell-player:has(.phone-player-lobby) > .phone-header {
+  width: min(100%, 620px);
+  margin-inline: auto;
+}
+
+.phone-button.phone-start-game {
+  background: linear-gradient(135deg, #f2cf77, #dcb057);
+  color: #1f0b2b;
+  font-weight: 700;
 }

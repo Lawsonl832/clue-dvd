@@ -1,5 +1,6 @@
+import { CaseClosed, CaseWinner } from "../components/CaseClosed";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { ArrowLeft, Search, Gavel, CheckCircle, Users, Sparkles, Clock, BookOpen, DoorOpen, Bell, MessageCircle } from "lucide-react";
+import { ArrowLeft, Search, Gavel, Users, Sparkles, Clock, BookOpen, DoorOpen, Bell, MessageCircle } from "lucide-react";
 import { gameStore, type GameDataFormatted } from "../hooks/useGameStore";
 import ClueDisplay from "../components/ClueDisplay";
 import AccusationPanel from "../components/AccusationPanel";
@@ -13,7 +14,7 @@ import { IconStat } from "@/client/components/ui/icon-stat";
 import type { EliminationState } from "../../shared/api-types";
 import { getLocationName, getSuspectName } from "../../shared/game-elements";
 import { closeSession, sendAccusationResult, sendInspectorNoteResult, sendTurnActionResult, updateInspectorNoteAvailability, updateInterruptionStatus, updateSessionTurn } from "../phone/api";
-import { clearHostSessionCode, setHostAutoCreate } from "../phone/storage";
+import { clearHostSessionCode, loadHostSessionToken, setHostAutoCreate } from "../phone/storage";
 import type { PhoneEvent, PhonePlayer, PhoneSessionStatus } from "../../phone/types";
 import { normalizePassageRequestId } from "../../phone/utils";
 import { createEventPipeline, matchesPendingSource, parseSuggestionCategories, resolveCurrentActor } from "../hooks/turn-authority";
@@ -201,14 +202,31 @@ export default function GamePage({ gameId, onNavigate, onMusicPauseChange }: Pro
 
   const playVoiceover = useCallback(async (text: string, role: "butler" | "inspector") => {
     if (!text) return;
+    const speakLocally = () => {
+      if (!("speechSynthesis" in window)) return;
+      audioRef.current?.pause();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "en-GB";
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utterance);
+    };
+    const token = loadHostSessionToken();
+    if (!phoneSessionCode || !token) {
+      speakLocally();
+      return;
+    }
     try {
       const response = await fetch("/api/tts", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, role }),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ text, role, code: phoneSessionCode }),
       });
-      if (!response.ok) return;
+      if (!response.ok) {
+        speakLocally();
+        return;
+      }
       const blob = await response.blob();
+      window.speechSynthesis?.cancel();
       const audio = audioRef.current ?? new Audio();
       audioRef.current = audio;
       audio.pause();
@@ -218,9 +236,9 @@ export default function GamePage({ gameId, onNavigate, onMusicPauseChange }: Pro
       audio.onended = () => URL.revokeObjectURL(url);
       await audio.play();
     } catch {
-      // Ignore voiceover errors to keep gameplay moving.
+      speakLocally();
     }
-  }, []);
+  }, [phoneSessionCode]);
   const butlerImageIndex = game ? game.currentClueIndex % butlerClueImages.length : 0;
   const inspectorInterruptionImages = [
     "/images/ui/Inspector Brown 2.png",
@@ -564,6 +582,7 @@ export default function GamePage({ gameId, onNavigate, onMusicPauseChange }: Pro
       },
       {
         getLastEventId: () => eventCursorRef.current,
+        hostToken: loadHostSessionToken(),
       }
     );
     return () => {
@@ -1167,16 +1186,7 @@ export default function GamePage({ gameId, onNavigate, onMusicPauseChange }: Pro
 
           {/* Solved State Header */}
           {!isInProgress && isSolved && game.solvedBy?.playerName && (
-            <div className="game-header-solved">
-              <div className="game-header-solved-badge">
-                <CheckCircle className="h-6 w-6" />
-                <span>Case Solved</span>
-              </div>
-              <div className="game-header-solved-winner">
-                <span className="game-header-solved-winner-label">Winner</span>
-                <span className="game-header-solved-winner-name">{game.solvedBy.playerName}</span>
-              </div>
-            </div>
+            <CaseWinner name={game.solvedBy.playerName} />
           )}
 
           {/* Progress Section */}
@@ -1501,59 +1511,13 @@ export default function GamePage({ gameId, onNavigate, onMusicPauseChange }: Pro
         </main>
       )}
 
-      {/* Solved */}
       {isSolved && game.solution && (
-        <main className="game-solved">
-          <div className="game-solved-inner">
-            {/* Victory Header */}
-            <div className="game-solved-header">
-              <div className="game-solved-header-deco">
-                <span className="game-solved-header-deco-line" />
-                <span className="game-solved-header-deco-diamond" />
-                <span className="game-solved-header-deco-line" />
-              </div>
-              <h2 className="game-solved-title">Case Closed</h2>
-              <p className="game-solved-subtitle">The mystery has been unraveled.</p>
-            </div>
-
-            {/* Solution Reveal Cards */}
-            <div className="game-solved-cards">
-              {[
-                { label: "WHO", value: game.solution.suspectName, id: game.solution.suspectId },
-                { label: "WHAT", value: game.solution.itemName, id: game.solution.itemId },
-                { label: "WHERE", value: game.solution.locationName, id: game.solution.locationId },
-                { label: "WHEN", value: game.solution.timeName, id: game.solution.timeId },
-              ].map((card, index) => (
-                <RevealCard
-                  key={card.label}
-                  label={card.label}
-                  value={card.value}
-                  imageSrc={solutionImageById[card.id]}
-                  imageAlt={card.value}
-                  index={index}
-                />
-              ))}
-            </div>
-
-            {/* Closing Narrative */}
-            {game.narrative?.closing && (
-              <div className="game-solved-narrative">
-                <div className="game-solved-narrative-icon">
-                  <BookOpen className="w-5 h-5" />
-                </div>
-                <p className="game-solved-narrative-text">{game.narrative.closing}</p>
-              </div>
-            )}
-
-            {/* Return Button */}
-            <div className="game-solved-actions">
-              <button className="game-solved-return-btn" onClick={() => onNavigate("/")}>
-                <ArrowLeft className="w-4 h-4" />
-                Return to Case Files
-              </button>
-            </div>
-          </div>
-        </main>
+        <CaseClosed cards={[
+          { label: "WHO", value: game.solution.suspectName, imageSrc: solutionImageById[game.solution.suspectId] },
+          { label: "WHAT", value: game.solution.itemName, imageSrc: solutionImageById[game.solution.itemId] },
+          { label: "WHERE", value: game.solution.locationName, imageSrc: solutionImageById[game.solution.locationId] },
+          { label: "WHEN", value: game.solution.timeName, imageSrc: solutionImageById[game.solution.timeId] },
+        ]} closing={game.narrative?.closing} onReturn={() => onNavigate("/")} />
       )}
 
       {/* Accusation Modal */}
@@ -1830,47 +1794,5 @@ export default function GamePage({ gameId, onNavigate, onMusicPauseChange }: Pro
         </div>
       )}
     </div>
-  );
-}
-
-function RevealCard({
-  label,
-  value,
-  index,
-  imageSrc,
-  imageAlt,
-}: {
-  label: string;
-  value: string;
-  index: number;
-  imageSrc?: string;
-  imageAlt?: string;
-}) {
-  const [flipped, setFlipped] = useState(false);
-
-  return (
-    <button
-      className={`reveal-card ${flipped ? "reveal-card-flipped" : ""}`}
-      onClick={() => setFlipped((current) => !current)}
-      aria-label={`Reveal ${label}`}
-      style={{ transitionDelay: `${index * 60}ms` }}
-      type="button"
-    >
-      <div className="reveal-card-inner">
-        <div className="reveal-card-face reveal-card-front">
-          <span className="reveal-card-label">{label}</span>
-          <span className="reveal-card-divider" aria-hidden="true" />
-          <span className="reveal-card-hint">Tap to reveal</span>
-        </div>
-        <div className="reveal-card-face reveal-card-back">
-          <span className="reveal-card-label">{label}</span>
-          {imageSrc && (
-            <div className="reveal-card-media">
-              <img className="reveal-card-image" src={imageSrc} alt={imageAlt || value} />
-            </div>
-          )}
-        </div>
-      </div>
-    </button>
   );
 }

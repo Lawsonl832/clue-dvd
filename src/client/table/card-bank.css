@@ -1,0 +1,38 @@
+/* Card bank (owner item 38): one frame system for every card. The art is shown whole (contain on its own 640 x 942
+   aspect), never cropped and never re-labelled. Sizes set --cb-w; a parent may override it. */
+.cb { --cb-w: 128px; --cb-edge: rgba(243, 211, 130, .55); position: relative; display: inline-block; flex: none; vertical-align: top;
+  width: var(--cb-w); aspect-ratio: 640 / 942; border-radius: calc(var(--cb-w) * .065); overflow: hidden; background: #0d0b09;
+  border: 1px solid var(--cb-edge);
+  box-shadow: 0 calc(var(--cb-w) * .06) calc(var(--cb-w) * .14) rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(0, 0, 0, .35);
+  transition: transform 280ms cubic-bezier(.2, .8, .25, 1), box-shadow 280ms cubic-bezier(.2, .8, .25, 1), filter 280ms; }
+.cb picture { display: contents; }
+.cb img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.cb-tiny { --cb-w: 46px; border-radius: 5px; }
+.cb-small { --cb-w: min(24vw, 104px); }
+.cb-medium { --cb-w: min(28vw, 140px); }
+.cb-large { --cb-w: min(72vw, 52dvh * .68, 380px); --cb-edge: #d4af37; border-width: 1.5px;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, .65), 0 0 0 1px rgba(0, 0, 0, .4), 0 0 44px rgba(212, 175, 55, .3); }
+.cb-fill { --cb-w: 100%; width: 100%; height: 100%; aspect-ratio: auto; border: 0; border-radius: inherit; box-shadow: none; background: transparent; }
+
+/* States. "selected" is the picker's chosen look the owner likes, now the standard everywhere. */
+.cb-selected { --cb-edge: #f3d382; transform: translateY(-6px) rotate(-1.5deg);
+  box-shadow: 0 14px 24px rgba(0, 0, 0, .55), 0 0 0 2px #f3d382, 0 0 22px rgba(243, 211, 130, .55); }
+.cb-choice { --cb-edge: #f3d382; animation: cb-beckon 1.8s ease-in-out infinite; }
+@keyframes cb-beckon { 50% { box-shadow: 0 10px 22px rgba(0, 0, 0, .55), 0 0 0 1px #f3d382, 0 0 26px 6px rgba(232, 187, 107, .6); } }
+.cb-muted { filter: brightness(.5) saturate(.6); }
+.cb-back { --cb-edge: rgba(143, 115, 63, .8); }
+
+.cb-medallion { position: relative; display: inline-block; flex: none; width: var(--size); height: var(--size); border-radius: 50%;
+  filter: drop-shadow(0 calc(var(--size) * .06) calc(var(--size) * .1) rgba(0, 0, 0, .55)); }
+.cb-medallion img { display: block; width: 100%; height: 100%; }
+.cb-live::after { content: ""; position: absolute; inset: -5%; border-radius: 50%; border: 2px solid var(--who); opacity: 0;
+  animation: cb-ring 2.2s cubic-bezier(.2, .8, .25, 1) infinite; }
+@keyframes cb-ring { 0% { opacity: .85; transform: scale(1); } 100% { opacity: 0; transform: scale(1.32); } }
+.cb-pawn { display: block; width: var(--size); height: var(--size); filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .6)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .cb, .cb-selected { transition: none; }
+  .cb-selected { transform: none; }
+  .cb-choice, .cb-live::after { animation: none; }
+}
+.cb-portrait { display: block; width: 100%; aspect-ratio: .86; object-fit: cover; }

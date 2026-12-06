@@ -426,18 +426,19 @@ export default function PhonePlayerPage({ code, onNavigate }: Props) {
     saveFinalSelections(storageKey, finalSelections);
   }, [code, finalSelections, player]);
 
+  const socketPlayerId = player?.id;
   useEffect(() => {
-    if (!player) return;
+    if (!socketPlayerId || !token) return;
     const disconnect = connectPhoneSessionSocket(code, {
       onSession: (data) => {
         if (data.session.status === "closed") {
-          clearAccusationMessageHistory(code, player.id);
+          clearAccusationMessageHistory(code, socketPlayerId);
           clearStoredPlayer(code);
           onNavigate("/phone");
           return;
         }
         setSession(data);
-        const refreshedPlayer = data.players.find((entry) => entry.id === player.id);
+        const refreshedPlayer = data.players.find((entry) => entry.id === socketPlayerId);
         if (refreshedPlayer) {
           setPlayer((prev) =>
             prev
@@ -525,9 +526,9 @@ export default function PhonePlayerPage({ code, onNavigate }: Props) {
           }
         }
       },
-    });
+    }, { playerToken: token });
     return () => disconnect();
-  }, [code, player]);
+  }, [code, socketPlayerId, token]);
 
   useEffect(() => {
     if (!player || !token) return;
@@ -1516,7 +1517,7 @@ export default function PhonePlayerPage({ code, onNavigate }: Props) {
 
 
       {!isActive && (
-        <div className="phone-stack">
+        <div className="phone-stack phone-player-lobby">
           {isLead ? (
             <div className="phone-card phone-stack">
               <div className="phone-section-title">Start the Investigation</div>
@@ -1551,7 +1552,7 @@ export default function PhonePlayerPage({ code, onNavigate }: Props) {
                   ))}
                 </select>
               </div>
-              <button type="button" className="phone-button" onClick={startGame} style={plumButtonStyle}>
+              <button type="button" className="phone-button phone-start-game" onClick={startGame}>
                 Start Game
               </button>
             </div>

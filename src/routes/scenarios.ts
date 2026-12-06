@@ -16,6 +16,7 @@ import type { GenerateCampaignRequest } from "../types/campaign";
 import type { GeneratedScenario } from "../types/campaign";
 import { createMysteryScenarioShell, createMysterySetup } from "../services/ai-mystery-setup";
 import { mysteryProviderRuntimeFromEnv } from "../services/ai-mystery-provider";
+import { generateWithinBudget, saveCachedMystery, takeCachedMystery, type MysteryAudience } from "../services/ai-spend-guard";
 
 const scenarios = new Hono<{ Bindings: CloudflareBindings }>();
 const DEFAULT_THEME_ID = "AI01";
@@ -23,10 +24,11 @@ const AI_THEME_ID = "AI01";
 
 type ScenarioRequestBody = GenerateCampaignRequest & { theme?: string };
 
-async function generateForRequest(
-  c: Context<{ Bindings: CloudflareBindings }>,
+export async function generateForRequest(
+  env: CloudflareBindings,
   body: ScenarioRequestBody,
-  onProgress?: (event: MysteryProgressEvent) => void | Promise<void>
+  onProgress?: (event: MysteryProgressEvent) => void | Promise<void>,
+  audience: MysteryAudience = "public"
 ) {
   const rawThemeId = body.themeId || body.theme;
   const themeId = typeof rawThemeId === "string" && rawThemeId.trim().length > 0
@@ -45,37 +47,54 @@ async function generateForRequest(
     recentCluePatternSignatures: body.recentCluePatternSignatures?.slice(0, 5),
   };
 
-  let scenario: GeneratedScenario;
-  if (themeId === AI_THEME_ID) {
-    const setup = createMysterySetup(request);
-    const baseScenario = createMysteryScenarioShell(setup);
-    const mystery = await generateMysteryV2(
-      mysteryProviderRuntimeFromEnv(c.env as unknown as Record<string, unknown>),
-      {
-        setup,
-        recentSignatures: request.recentMysterySignatures,
-        recentCluePatternSignatures: request.recentCluePatternSignatures,
-        onProgress,
-      }
-    );
-    scenario = applyMysteryPackage(baseScenario, mystery);
-  } else {
-    scenario = generateScenarioWithPlan(request).scenario;
-    await onProgress?.({ stage: "complete", message: "Case ready.", progress: 100, elapsedMs: 0 });
+  let scenario: GeneratedScenario | null = null;
+  if (themeId === AI_THEME_ID && env.DB) {
+    const settings = env as unknown as Record<string, unknown>;
+    const runtime = mysteryProviderRuntimeFromEnv(settings);
+    try {
+      scenario = await generateWithinBudget(env.DB, settings, runtime, async (provider) => {
+        const setup = createMysterySetup(request);
+        const baseScenario = createMysteryScenarioShell(setup);
+        const mystery = await generateMysteryV2(runtime, {
+          setup,
+          recentSignatures: request.recentMysterySignatures,
+          recentCluePatternSignatures: request.recentCluePatternSignatures,
+          onProgress: (event) => event.stage === "complete" ? undefined : onProgress?.(event),
+          provider,
+          publishDebug: audience === "public",
+        });
+        const generated = applyMysteryPackage(baseScenario, mystery);
+        if (!validateScenario(generated).valid) throw new Error("AI scenario failed validation.");
+        return generated;
+      });
+    } catch (error) {
+      console.error("Unable to access the AI budget ledger", error);
+    }
+    try {
+      if (scenario) await saveCachedMystery(env.DB, audience, scenario);
+      else scenario = await takeCachedMystery(env.DB, audience, request);
+    } catch (error) {
+      console.error("Unable to access the AI mystery cache", error);
+    }
   }
+
+  scenario ??= generateScenarioWithPlan({
+    ...request, themeId: themeId === AI_THEME_ID ? "DEV01" : themeId,
+  }).scenario;
 
   const validation = validateScenario(scenario);
   if (!validation.valid) {
     const details = validation.errors.map((error) => error.message).join(" ");
     throw new Error(`Generated scenario failed validation. ${details}`.trim());
   }
+  await onProgress?.({ stage: "complete", message: "Case ready.", progress: 100, elapsedMs: 0 });
   return { scenario, validation };
 }
 
 const handleGenerateScenario = async (c: Context<{ Bindings: CloudflareBindings }>) => {
   try {
     const body = await c.req.json<ScenarioRequestBody>().catch(() => ({}));
-    const { scenario, validation } = await generateForRequest(c, body);
+    const { scenario, validation } = await generateForRequest(c.env, body);
     return c.json({
       success: true,
       scenario,
@@ -108,7 +127,7 @@ scenarios.post("/generate-stream", async (c) => {
       await writer.write(`${JSON.stringify(event)}\n`);
     };
     try {
-      const { scenario, validation } = await generateForRequest(c, body, async (progress) => {
+      const { scenario, validation } = await generateForRequest(c.env, body, async (progress) => {
         await writeEvent({ type: "progress", ...progress });
       });
       await writeEvent({ type: "complete", success: true, scenario, validation });

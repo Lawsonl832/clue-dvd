@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { rosterFor } from "./session-view";
 import {
   createEvent,
   createPlayer,
@@ -18,14 +19,14 @@ import {
   verifyHostToken,
 } from "./session-store";
 import { isTurnOwnedPhoneAction, normalizePassageRequestId, normalizeSessionCode } from "./utils";
-import type { PhoneEliminations, PhoneEvent, PhoneEventType, PhoneWsMessage } from "./types";
+import type { PhoneEliminations, PhoneEvent, PhoneEventType } from "./types";
 
 const phone = new Hono<{ Bindings: CloudflareBindings }>();
 
 const broadcastMessage = async (
   env: CloudflareBindings,
   code: string,
-  message: PhoneWsMessage
+  message: { type: "session" } | { type: "event"; event: PhoneEvent }
 ) => {
   const normalized = normalizeSessionCode(code);
   const id = env.PHONE_SESSION_HUB.idFromName(normalized);
@@ -42,10 +43,7 @@ const broadcastMessage = async (
 };
 
 const broadcastSessionSnapshot = async (env: CloudflareBindings, code: string) => {
-  const session = await getSessionByCode(env.DB, code);
-  if (!session) return;
-  const players = await listPlayers(env.DB, session.id);
-  await broadcastMessage(env, code, { type: "session", session, players });
+  await broadcastMessage(env, code, { type: "session" });
 };
 
 const broadcastEvent = async (env: CloudflareBindings, code: string, event: PhoneEvent) => {
@@ -57,6 +55,7 @@ phone.post("/sessions", async (c) => {
   try {
     const { session, hostToken } = await createSession(c.env.DB);
     // hostToken is returned only here, to the creating host.
+    c.header("Cache-Control", "no-store");
     return c.json({ session, players: [], hostToken });
   } catch (error) {
     return c.json(
@@ -74,7 +73,8 @@ phone.get("/sessions/:code", async (c) => {
     return c.json({ error: "Session not found" }, 404);
   }
   const players = await listPlayers(c.env.DB, session.id);
-  return c.json({ session, players });
+  c.header("Cache-Control", "no-store");
+  return c.json({ session, players: rosterFor(players) });
 });
 
 // WebSocket connection for live session updates
@@ -87,12 +87,9 @@ phone.get("/sessions/:code/ws", async (c) => {
   const url = `http://phone-session-hub/ws?code=${code}`;
   const id = c.env.PHONE_SESSION_HUB.idFromName(code);
   const stub = c.env.PHONE_SESSION_HUB.get(id);
-  return stub.fetch(
-    new Request(url, {
-      method: "GET",
-      headers: c.req.raw.headers,
-    })
-  );
+  const headers = new Headers(c.req.raw.headers);
+  headers.delete("Cookie");
+  return stub.fetch(new Request(url, { headers }));
 });
 
 // Fail-closed guard for host-only mutations: the creating host proves
@@ -314,6 +311,7 @@ phone.post("/sessions/:code/join", async (c) => {
       body.name.trim(),
       body.suspectId
     );
+    c.header("Cache-Control", "no-store");
     await broadcastSessionSnapshot(c.env, code);
     return c.json({ session, player, reconnectToken });
   } catch (error) {
@@ -345,6 +343,7 @@ phone.post("/sessions/:code/reconnect", async (c) => {
   }
 
   await touchPlayer(c.env.DB, player.id);
+  c.header("Cache-Control", "no-store");
   return c.json({ session, player, reconnectToken: body.reconnectToken });
 });
 
@@ -382,6 +381,7 @@ phone.patch("/players/:playerId", async (c) => {
   if (!player) {
     return c.json({ error: "Player not found" }, 404);
   }
+  c.header("Cache-Control", "no-store");
   return c.json({ player });
 });
 

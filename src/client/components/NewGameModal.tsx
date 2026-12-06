@@ -20,10 +20,12 @@ import {
 } from "@/client/components/ui/select";
 import { Label } from "@/client/components/ui/label";
 import GenerationProgressPanel from "./GenerationProgressPanel";
+import { openDigitalTable } from "../table/api";
 
 interface Props {
   onClose: () => void;
   onCreated: (gameId: string) => void;
+  onTableCreated: (code: string) => void;
 }
 
 interface PlayerSetup {
@@ -124,7 +126,8 @@ function SuspectPickerCard({
   );
 }
 
-export default function NewGameModal({ onClose, onCreated }: Props) {
+export default function NewGameModal({ onClose, onCreated, onTableCreated }: Props) {
+  const [mode, setMode] = useState<"physical" | "digital">("physical");
   const [themeId, setThemeId] = useState(DEFAULT_THEME_ID);
   const [playerCount, setPlayerCount] = useState("3");
   const [players, setPlayers] = useState<PlayerSetup[]>(() => buildDefaultPlayers(3));
@@ -139,7 +142,7 @@ export default function NewGameModal({ onClose, onCreated }: Props) {
   };
 
   useEffect(() => {
-    if (themeId !== DEV_THEME_ID) return;
+    if (themeId !== DEV_THEME_ID || mode === "digital") return;
     setPlayerCount("3");
     setPlayers(DEV_PLAYERS);
     setPickerPlayerIndex(null);
@@ -148,6 +151,8 @@ export default function NewGameModal({ onClose, onCreated }: Props) {
 
   const handlePlayerCountChange = (value: string) => {
     setPlayerCount(value);
+    // Digital detectives join from their phones, so only the physical roster follows the count.
+    if (mode === "digital") return;
     const nextCount = Number(value);
     setPlayers((current) => {
       if (current.length === nextCount) return current;
@@ -186,6 +191,14 @@ export default function NewGameModal({ onClose, onCreated }: Props) {
   const handleCreate = async () => {
     setCreating(true);
     setError(null);
+    if (mode === "digital") {
+      try { onTableCreated(await openDigitalTable(themeId)); }
+      catch (problem) {
+        setError(problem instanceof Error ? problem.message : "Unable to open a digital table.");
+        setCreating(false);
+      }
+      return;
+    }
     setGenerationProgress({
       stage: "occasion",
       message: "Starting the case architect.",
@@ -229,6 +242,18 @@ export default function NewGameModal({ onClose, onCreated }: Props) {
         </DialogHeader>
 
         <div className="space-y-5 py-4">
+          <fieldset className="table-mode-picker">
+            <legend>Play mode</legend>
+            <label><input type="radio" name="table-mode" checked={mode === "physical"} onChange={() => {
+              setMode("physical");
+              setThemeId(DEFAULT_THEME_ID);
+              setPlayerCount(String(players.length));
+            }} /> Physical Board</label>
+            <label><input type="radio" name="table-mode" checked={mode === "digital"} onChange={() => {
+              setMode("digital");
+              setThemeId("DEV01");
+            }} /> Digital Table</label>
+          </fieldset>
           <div className="space-y-2">
             <Label htmlFor="theme">Theme</Label>
             <Select value={themeId} onValueChange={handleThemeChange}>
@@ -245,77 +270,79 @@ export default function NewGameModal({ onClose, onCreated }: Props) {
             </Select>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="players">Players</Label>
-            <Select value={playerCount} onValueChange={handlePlayerCountChange}>
-              <SelectTrigger id="players">
-                <SelectValue placeholder="Select player count" />
-              </SelectTrigger>
-              <SelectContent>
-                {PLAYER_COUNTS.map((n) => (
-                  <SelectItem key={n} value={String(n)}>
-                    {n} Player{n > 1 ? "s" : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {mode === "physical" ? <>
+            <div className="space-y-2">
+              <Label htmlFor="players">Players</Label>
+              <Select value={playerCount} onValueChange={handlePlayerCountChange}>
+                <SelectTrigger id="players">
+                  <SelectValue placeholder="Select player count" />
+                </SelectTrigger>
+                <SelectContent>
+                  {PLAYER_COUNTS.map((n) => (
+                    <SelectItem key={n} value={String(n)}>
+                      {n} Player{n > 1 ? "s" : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-          <div className="space-y-4">
-            <Label>Players & Characters</Label>
-            {players.map((player, index) => {
-              const playerNumber = index + 1;
-              return (
-                <div key={playerNumber} className="grid gap-3 md:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor={`player-name-${playerNumber}`}>
-                      Player {playerNumber} Name
-                    </Label>
-                    <input
-                      id={`player-name-${playerNumber}`}
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                      placeholder={`Player ${playerNumber}`}
-                      value={player.name}
-                      onChange={(event) =>
-                        updatePlayer(index, { name: event.target.value })
-                      }
-                    />
+            <div className="space-y-4">
+              <Label>Players & Characters</Label>
+              {players.map((player, index) => {
+                const playerNumber = index + 1;
+                return (
+                  <div key={playerNumber} className="grid gap-3 md:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor={`player-name-${playerNumber}`}>
+                        Player {playerNumber} Name
+                      </Label>
+                      <input
+                        id={`player-name-${playerNumber}`}
+                        className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        placeholder={`Player ${playerNumber}`}
+                        value={player.name}
+                        onChange={(event) =>
+                          updatePlayer(index, { name: event.target.value })
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor={`player-character-${playerNumber}`}>
+                        Character
+                      </Label>
+                      <button
+                        id={`player-character-${playerNumber}`}
+                        type="button"
+                        className="suspect-picker-trigger"
+                        style={{
+                          ["--suspect-color" as never]: player.suspectId
+                            ? suspectColorById[player.suspectId]
+                            : "transparent",
+                        }}
+                        onClick={() => openPicker(index)}
+                      >
+                        {player.suspectId ? (
+                          <>
+                            <img
+                              className="suspect-picker-thumb"
+                              src={suspectImageById[player.suspectId]}
+                              alt={SUSPECTS.find((s) => s.id === player.suspectId)?.name || "Suspect"}
+                            />
+                            <span className="suspect-picker-name">
+                              {SUSPECTS.find((s) => s.id === player.suspectId)?.name}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="suspect-picker-placeholder">Select character</span>
+                        )}
+                      </button>
+                    </div>
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor={`player-character-${playerNumber}`}>
-                      Character
-                    </Label>
-                    <button
-                      id={`player-character-${playerNumber}`}
-                      type="button"
-                      className="suspect-picker-trigger"
-                      style={{
-                        ["--suspect-color" as never]: player.suspectId
-                          ? suspectColorById[player.suspectId]
-                          : "transparent",
-                      }}
-                      onClick={() => openPicker(index)}
-                    >
-                      {player.suspectId ? (
-                        <>
-                          <img
-                            className="suspect-picker-thumb"
-                            src={suspectImageById[player.suspectId]}
-                            alt={SUSPECTS.find((s) => s.id === player.suspectId)?.name || "Suspect"}
-                          />
-                          <span className="suspect-picker-name">
-                            {SUSPECTS.find((s) => s.id === player.suspectId)?.name}
-                          </span>
-                        </>
-                      ) : (
-                        <span className="suspect-picker-placeholder">Select character</span>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          </> : <p className="text-sm text-muted-foreground">Players join from their phones in the lobby (2–10 detectives) and choose their own characters. Start whenever everyone is ready.</p>}
         </div>
 
         {error && (
@@ -341,7 +368,7 @@ export default function NewGameModal({ onClose, onCreated }: Props) {
             ) : (
               <>
                 <Sparkles className="mr-2 h-4 w-4" />
-                Begin Investigation
+                {mode === "digital" ? "Open Digital Table" : "Begin Investigation"}
               </>
             )}
           </Button>

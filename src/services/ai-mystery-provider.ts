@@ -103,6 +103,7 @@ type StructuredCallParams<T> = {
   maxTokens: number;
   allowNonStrictFallback?: boolean;
   fetchImpl?: typeof fetch;
+  singleAttempt?: boolean;
 };
 
 export async function callStructured<T>(params: StructuredCallParams<T>): Promise<StructuredCallResult<T>> {
@@ -112,7 +113,7 @@ export async function callStructured<T>(params: StructuredCallParams<T>): Promis
         params as StructuredCallParams<T> & { runtime: MysteryProviderRuntime }
       );
     } catch (error) {
-      if (!canUseDirectAnthropicFallback(params.runtime)) throw error;
+      if (params.singleAttempt || !canUseDirectAnthropicFallback(params.runtime)) throw error;
       return callAnthropicStructured({ ...params, apiKey: params.runtime.anthropicApiKey });
     }
   }
@@ -141,7 +142,8 @@ async function callAnthropicStructured<T>(
     params.runtime?.reasoningEffort ?? DEFAULT_AI_MYSTERY_REASONING_EFFORT
   );
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  const attempts = params.singleAttempt ? 1 : 3;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     let response: Response;
     try {
       response = await fetchImpl(ANTHROPIC_API_URL, {
@@ -168,7 +170,7 @@ async function callAnthropicStructured<T>(
       });
     } catch (error) {
       lastError = errorText(error);
-      if (attempt < 2) {
+      if (attempt + 1 < attempts) {
         await waitForRetry(attempt);
         continue;
       }
@@ -183,12 +185,12 @@ async function callAnthropicStructured<T>(
         params.allowNonStrictFallback !== false &&
         response.status === 400 &&
         /compiled grammar is too large|grammar.*performance issues/i.test(lastError) &&
-        attempt < 2
+        attempt + 1 < attempts
       ) {
         strictSchema = false;
         continue;
       }
-      if (RETRYABLE_STATUSES.has(response.status) && attempt < 2) {
+      if (RETRYABLE_STATUSES.has(response.status) && attempt + 1 < attempts) {
         await waitForRetry(attempt);
         continue;
       }
@@ -245,7 +247,8 @@ async function callCloudflareStructured<T>(
   let lastStatus: number | undefined;
   const input = cloudflareInput(params);
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  const attempts = params.singleAttempt ? 1 : 3;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     let envelope: unknown;
     let transport: StructuredCallResult<T>["transport"];
     try {
@@ -261,7 +264,7 @@ async function callCloudflareStructured<T>(
           transport = "cloudflare-binding";
         } catch (bindingError) {
           if (isPermanentCloudflareError(bindingError)) throw bindingError;
-          if (!hasCloudflareRestCredentials(params.runtime)) throw bindingError;
+          if (params.singleAttempt || !hasCloudflareRestCredentials(params.runtime)) throw bindingError;
           const rest = await callCloudflareRest(params, input);
           envelope = rest.envelope;
           lastStatus = rest.status;
@@ -277,7 +280,7 @@ async function callCloudflareStructured<T>(
       const status = cloudflareErrorStatus(error);
       lastStatus = status;
       lastError = errorText(error);
-      if (!isPermanentCloudflareError(error) && isRetryableCloudflareError(status) && attempt < 2) {
+      if (!isPermanentCloudflareError(error) && isRetryableCloudflareError(status) && attempt + 1 < attempts) {
         await waitForRetry(attempt);
         continue;
       }

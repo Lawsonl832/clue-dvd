@@ -1,4 +1,38 @@
 @import "tailwindcss";
+@import "./theme.css";
+
+@font-face {
+  font-family: "Cinzel";
+  src: url("/fonts/Cinzel.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Crimson Text";
+  src: url("/fonts/CrimsonText-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Crimson Text";
+  src: url("/fonts/CrimsonText-SemiBold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Crimson Text";
+  src: url("/fonts/CrimsonText-Italic.ttf") format("truetype");
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+
 
 /*
  * Clue DVD Game - 1920s Mystery Theme
@@ -7,45 +41,45 @@
 
 @theme {
   /* Colors - 1920s Art Deco Mystery Palette */
-  --color-background: #0f0d0a;
-  --color-foreground: #ece6dc;
+  --color-background: #0e0715;
+  --color-foreground: #f4eef6;
 
-  --color-card: #1c1814;
-  --color-card-foreground: #ece6dc;
+  --color-card: #271138;
+  --color-card-foreground: #f4eef6;
 
-  --color-popover: #1c1814;
-  --color-popover-foreground: #ece6dc;
+  --color-popover: #271138;
+  --color-popover-foreground: #f4eef6;
 
   --color-primary: #d4af37;
-  --color-primary-foreground: #0f0d0a;
+  --color-primary-foreground: #160a21;
 
-  --color-secondary: #1a1613;
-  --color-secondary-foreground: #ece6dc;
+  --color-secondary: #180a24;
+  --color-secondary-foreground: #f4eef6;
 
-  --color-muted: #252019;
-  --color-muted-foreground: #9a8e7f;
+  --color-muted: #2e1442;
+  --color-muted-foreground: #a695b8;
 
-  --color-accent: #2a241c;
-  --color-accent-foreground: #ece6dc;
+  --color-accent: #3b1650;
+  --color-accent-foreground: #f4eef6;
 
-  --color-destructive: #a33c3c;
-  --color-destructive-foreground: #f5efe6;
+  --color-destructive: #c91e3a;
+  --color-destructive-foreground: #f4eef6;
 
-  --color-success: #2d6b4a;
-  --color-success-foreground: #f5efe6;
+  --color-success: #4e9a74;
+  --color-success-foreground: #f4eef6;
 
-  --color-border: #3d352a;
-  --color-input: #1a1613;
+  --color-border: rgba(212, 175, 55, 0.30);
+  --color-input: #180a24;
   --color-ring: #d4af37;
 
   /* Additional theme colors */
   --color-gold: #d4af37;
-  --color-gold-light: #e8d078;
-  --color-gold-dark: #a68a2a;
-  --color-cream: #f5efe6;
-  --color-burgundy: #722f37;
+  --color-gold-light: #edd585;
+  --color-gold-dark: #a6832c;
+  --color-cream: #f4eef6;
+  --color-burgundy: #5f133f;
   --color-emerald: #1d4a3a;
-  --color-navy: #1a2a3a;
+  --color-navy: #36144a;
 
   /* Typography */
   --font-display: "Cinzel", serif;
@@ -79,17 +113,15 @@ html,
 body {
   height: 100%;
   margin: 0;
-  background-color: #0b0e16;
-  background:
-    radial-gradient(circle at top, rgba(182, 139, 45, 0.22), transparent 55%),
-    linear-gradient(180deg, #0b0e16 0%, #111826 60%, #0b0e16 100%);
+  background-color: var(--bg-abyss);
+  background: var(--grad-stage);
   background-attachment: scroll;
 }
 
 @media (max-width: 768px) {
   html,
   body {
-    background: #0b0e16;
+    background: var(--bg-abyss);
   }
 }
 
@@ -104,7 +136,9 @@ body {
   line-height: 1.6;
   /* Subtle noise texture overlay */
   background-image:
-    radial-gradient(ellipse at top, rgba(212, 175, 55, 0.03) 0%, transparent 50%),
+    var(--grad-prism),
+    radial-gradient(ellipse 68% 48% at 32% 0%, rgba(116, 35, 149, 0.30), transparent 68%),
+    radial-gradient(ellipse 52% 45% at 88% 92%, rgba(95, 19, 63, 0.28), transparent 68%),
     url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
   background-attachment: fixed;
 }
@@ -131,13 +165,13 @@ html.phone-mode {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: auto;
   overscroll-behavior-y: contain;
-  background-color: #0f1218;
+  background-color: #190d20;
   background-image: none;
 }
 
 body.phone-mode.phone-join-mode,
 html.phone-mode.phone-join-mode {
-  background-color: #1c1814;
+  background-color: #1e1027;
 }
 
 body.phone-mode {
@@ -147,7 +181,7 @@ body.phone-mode {
 }
 
 html.phone-mode {
-  background-color: #0b0e16 !important;
+  background-color: #16091d !important;
   background-image: none !important;
 }
 
@@ -156,13 +190,13 @@ html.phone-mode {
 @supports (-webkit-touch-callout: none) {
   html.phone-mode,
   body.phone-mode {
-    background-color: #0f1218 !important;
+    background-color: #190d20 !important;
     background-image: none !important;
   }
 
   html.phone-mode.phone-join-mode,
   body.phone-mode.phone-join-mode {
-    background-color: #1c1814 !important;
+    background-color: #1e1027 !important;
   }
 
   html.phone-mode.phone-join-mode,
@@ -293,7 +327,7 @@ h3 {
   @apply relative overflow-hidden;
   background:
     radial-gradient(ellipse at top center, rgba(212, 175, 55, 0.08) 0%, transparent 50%),
-    linear-gradient(180deg, #1a1613 0%, #0f0d0a 100%);
+    linear-gradient(180deg, #1c0f24 0%, #100915 100%);
   border-bottom: 1px solid rgba(212, 175, 55, 0.3);
 }
 
@@ -512,7 +546,7 @@ h3 {
 .game-item {
   @apply p-4 bg-card/80 border border-border rounded-lg text-center;
   @apply transition-all duration-300 cursor-pointer relative;
-  background: linear-gradient(135deg, rgba(28, 24, 20, 0.9) 0%, rgba(26, 22, 19, 0.95) 100%);
+  background: linear-gradient(135deg, rgba(30, 16, 39, 0.9) 0%, rgba(28, 15, 36, 0.95) 100%);
 }
 
 .game-item::before {
@@ -601,7 +635,7 @@ h3 {
   left: 50%;
   transform: translateX(-50%) translateY(-8px);
   padding: 0.75rem 1.5rem;
-  background: rgba(52, 44, 37, 0.95);
+  background: rgba(55, 29, 70, 0.95);
   border: 1px solid var(--color-primary);
   color: var(--color-foreground);
   font-family: var(--font-display);
@@ -653,9 +687,9 @@ h3 {
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
-  background-color: #2a231e;
+  background-color: #2d1739;
   background-blend-mode: multiply;
-  border: 2px solid #4a2020;
+  border: 2px solid #44195c;
   aspect-ratio: var(--card-aspect-ratio);
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 24 24' fill='none' stroke='%23c4a35a' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cline x1='21' y1='21' x2='16.65' y2='16.65'/%3E%3C/svg%3E") 16 16, pointer;
 }
@@ -762,7 +796,7 @@ h3 {
   border-color: color-mix(in oklab, var(--suspect-color) 45%, var(--color-border));
   background-image:
     radial-gradient(circle at top left, color-mix(in oklab, var(--suspect-color) 22%, transparent), transparent 62%),
-    linear-gradient(160deg, color-mix(in oklab, var(--suspect-color) 18%, #1a1512), #1a1512 55%);
+    linear-gradient(160deg, color-mix(in oklab, var(--suspect-color) 18%, #1c0f24), #1c0f24 55%);
 }
 
 .suspect-picker-header {
@@ -943,7 +977,7 @@ h3 {
 .host-lobby-card {
   border: 1px solid rgba(199, 176, 124, 0.3);
   border-radius: 18px;
-  background: rgba(13, 18, 30, 0.8);
+  background: rgba(28, 10, 39, 0.8);
   padding: 10px;
   display: grid;
   gap: 8px;
@@ -958,7 +992,7 @@ h3 {
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(8, 12, 22, 0.6);
+  background: rgba(20, 7, 28, 0.6);
   margin: 0 auto;
 }
 
@@ -1128,9 +1162,9 @@ h3 {
   background-size: 100% 100%;
   background-position: center;
   background-repeat: no-repeat;
-  background-color: #2a231e;
+  background-color: #2d1739;
   background-blend-mode: multiply;
-  border-color: #4a2020;
+  border-color: #44195c;
   color: var(--color-cream);
   display: flex;
   flex-direction: column;
@@ -1141,7 +1175,7 @@ h3 {
 }
 
 .reveal-card-back {
-  background: linear-gradient(135deg, #2a231e 0%, #1f1a16 100%);
+  background: linear-gradient(135deg, #2d1739 0%, #21112a 100%);
   border-color: var(--color-success);
   color: var(--color-foreground);
   transform: rotateY(180deg);
@@ -1251,7 +1285,7 @@ h3 {
 
 .host-footer {
   @apply relative mt-auto;
-  background: linear-gradient(180deg, transparent 0%, rgba(26, 22, 19, 0.8) 20%, #0f0d0a 100%);
+  background: linear-gradient(180deg, transparent 0%, rgba(28, 15, 36, 0.8) 20%, #100915 100%);
   border-top: 1px solid rgba(212, 175, 55, 0.15);
 }
 
@@ -1331,7 +1365,7 @@ h3 {
 
 .investigation-card-footer {
   @apply px-5 py-4 border-t border-border/50 flex items-center justify-between;
-  background: rgba(15, 13, 10, 0.5);
+  background: rgba(16, 9, 21, 0.5);
 }
 
 /* Status badges with Art Deco styling */
@@ -1419,7 +1453,7 @@ h3 {
   flex-direction: column;
   background:
     radial-gradient(ellipse at top center, rgba(212, 175, 55, 0.04) 0%, transparent 50%),
-    linear-gradient(180deg, #0f0d0a 0%, #0a0908 100%);
+    linear-gradient(180deg, #100915 0%, #0c0610 100%);
 }
 
 /* Lobby Header */
@@ -1428,7 +1462,7 @@ h3 {
   border-color: rgba(212, 175, 55, 0.2);
   background:
     radial-gradient(ellipse at top center, rgba(212, 175, 55, 0.08) 0%, transparent 60%),
-    linear-gradient(180deg, #1a1613 0%, #0f0d0a 100%);
+    linear-gradient(180deg, #1c0f24 0%, #100915 100%);
 }
 
 .lobby-header-inner {
@@ -1574,7 +1608,7 @@ h3 {
 
 .lobby-create-card {
   @apply text-center max-w-md mx-auto p-8 rounded-2xl border border-border/50;
-  background: linear-gradient(135deg, rgba(28, 24, 20, 0.9) 0%, rgba(15, 13, 10, 0.95) 100%);
+  background: linear-gradient(135deg, rgba(30, 16, 39, 0.9) 0%, rgba(16, 9, 21, 0.95) 100%);
 }
 
 .lobby-create-icon {
@@ -1617,7 +1651,7 @@ h3 {
   padding: 0.75rem 1rem;
   border-radius: 0.75rem;
   border: 1px solid rgba(212, 175, 55, 0.3);
-  background: rgba(28, 24, 20, 0.85);
+  background: rgba(30, 16, 39, 0.85);
   color: var(--color-gold);
   font-size: 0.95rem;
   text-align: center;
@@ -1635,7 +1669,7 @@ h3 {
   padding: var(--space-md);
   background:
     radial-gradient(ellipse at top, rgba(212, 175, 55, 0.08) 0%, transparent 60%),
-    linear-gradient(135deg, rgba(28, 24, 20, 0.95) 0%, rgba(15, 13, 10, 0.98) 100%);
+    linear-gradient(135deg, rgba(30, 16, 39, 0.95) 0%, rgba(16, 9, 21, 0.98) 100%);
   width: 100%;
 }
 
@@ -1836,7 +1870,7 @@ h3 {
   @apply relative rounded-xl border border-border/50;
   @apply transition-all duration-300;
   padding: var(--space-xs);
-  background: linear-gradient(135deg, rgba(28, 24, 20, 0.9) 0%, rgba(15, 13, 10, 0.95) 100%);
+  background: linear-gradient(135deg, rgba(30, 16, 39, 0.9) 0%, rgba(16, 9, 21, 0.95) 100%);
   max-width: 140px;
   width: 100%;
 }
@@ -1858,7 +1892,7 @@ h3 {
   @apply w-full aspect-[0.9] rounded-lg overflow-hidden;
   margin-bottom: var(--space-xs);
   @apply border border-border/30;
-  background: rgba(15, 13, 10, 0.5);
+  background: rgba(16, 9, 21, 0.5);
 }
 
 .lobby-detective-portrait img {
@@ -1927,7 +1961,7 @@ h3 {
   border-color: rgba(212, 175, 55, 0.25);
   background:
     radial-gradient(ellipse at top center, rgba(212, 175, 55, 0.08) 0%, transparent 60%),
-    linear-gradient(180deg, #1a1613 0%, #0f0d0a 100%);
+    linear-gradient(180deg, #1c0f24 0%, #100915 100%);
 }
 
 .game-header-inner {
@@ -2100,7 +2134,7 @@ h3 {
   @apply border rounded-lg transition-all duration-300;
   font-family: var(--font-display);
   background: transparent;
-  border-color: rgba(61, 53, 42, 0.6);
+  border-color: rgba(63, 33, 81, 0.6);
   color: var(--color-muted-foreground);
 }
 
@@ -2199,7 +2233,7 @@ h3 {
 
 .game-setup-stat {
   @apply flex flex-col items-center gap-1 px-6 py-4 rounded-xl border;
-  background: rgba(28, 24, 20, 0.6);
+  background: rgba(30, 16, 39, 0.6);
   border-color: rgba(212, 175, 55, 0.2);
 }
 
@@ -2215,7 +2249,7 @@ h3 {
 /* Opening Narrative */
 .game-setup-narrative {
   @apply relative p-6 rounded-xl border;
-  background: rgba(28, 24, 20, 0.8);
+  background: rgba(30, 16, 39, 0.8);
   border-color: rgba(212, 175, 55, 0.2);
 }
 
@@ -2233,7 +2267,7 @@ h3 {
 /* Locked Rooms */
 .game-setup-locked {
   @apply p-5 rounded-xl border;
-  background: rgba(28, 24, 20, 0.6);
+  background: rgba(30, 16, 39, 0.6);
   border-color: rgba(212, 175, 55, 0.25);
 }
 
@@ -2329,7 +2363,7 @@ h3 {
 /* Game Panels */
 .game-panel {
   @apply rounded-xl border overflow-hidden;
-  background: rgba(28, 24, 20, 0.7);
+  background: rgba(30, 16, 39, 0.7);
   border-color: rgba(212, 175, 55, 0.2);
   display: flex;
   flex-direction: column;
@@ -2392,7 +2426,7 @@ h3 {
 .game-action-btn {
   @apply relative flex flex-col items-center text-center rounded-lg border transition-all duration-300;
   padding: var(--space-xs);
-  background: rgba(28, 24, 20, 0.6);
+  background: rgba(30, 16, 39, 0.6);
   border-color: rgba(212, 175, 55, 0.2);
 }
 
@@ -2463,13 +2497,13 @@ h3 {
 
 .game-turn-item {
   @apply flex items-center gap-3 px-4 py-3 rounded-lg border transition-all duration-200;
-  background: rgba(28, 24, 20, 0.5);
-  border-color: rgba(61, 53, 42, 0.5);
+  background: rgba(30, 16, 39, 0.5);
+  border-color: rgba(63, 33, 81, 0.5);
 }
 
 .game-turn-item-active {
   border-color: var(--turn-color);
-  background: color-mix(in oklab, var(--turn-color) 10%, rgba(28, 24, 20, 0.7));
+  background: color-mix(in oklab, var(--turn-color) 10%, rgba(30, 16, 39, 0.7));
 }
 
 .game-turn-indicator {
@@ -2567,7 +2601,7 @@ h3 {
 .game-solved-narrative {
   @apply relative rounded-xl border text-left;
   padding: var(--space-sm);
-  background: rgba(28, 24, 20, 0.8);
+  background: rgba(30, 16, 39, 0.8);
   border-color: rgba(45, 107, 74, 0.3);
   flex-shrink: 0;
 }
@@ -2618,7 +2652,7 @@ h3 {
   width: min(90vw, 500px);
   max-height: 90vh;
   overflow-y: auto;
-  background: linear-gradient(135deg, rgba(28, 24, 20, 0.98) 0%, rgba(15, 13, 10, 0.99) 100%);
+  background: linear-gradient(135deg, rgba(30, 16, 39, 0.98) 0%, rgba(16, 9, 21, 0.99) 100%);
   border-color: rgba(212, 175, 55, 0.3);
   box-shadow:
     0 0 0 1px rgba(212, 175, 55, 0.1),
@@ -2677,7 +2711,7 @@ h3 {
 
 .game-modal-footer {
   @apply flex items-center justify-center gap-3 p-6 border-t;
-  background: rgba(15, 13, 10, 0.5);
+  background: rgba(16, 9, 21, 0.5);
   border-color: rgba(212, 175, 55, 0.1);
 }
 
@@ -2721,7 +2755,7 @@ h3 {
 
 .game-modal-note-btn {
   @apply flex flex-col items-center gap-2 p-5 rounded-xl border transition-all duration-300;
-  background: rgba(28, 24, 20, 0.6);
+  background: rgba(30, 16, 39, 0.6);
   border-color: rgba(212, 175, 55, 0.2);
 }
 

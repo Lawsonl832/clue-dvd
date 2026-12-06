@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useSavedTable } from "../table/useTable";
+import { useEffect, useRef, useState } from "react";
 import { SUSPECTS } from "../../shared/game-elements";
 import { getSession, joinSession, reconnectSession } from "./api";
 import { loadLastJoinedCode, loadStoredPlayer, storePlayer } from "./storage";
@@ -25,7 +26,14 @@ export default function PhoneJoinPage({ onNavigate }: Props) {
     };
   }, []);
 
-  const [code, setCode] = useState("");
+  const [queryCode] = useState(() => {
+    const hashQuery = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
+    const pageQuery = new URLSearchParams(window.location.search);
+    return (hashQuery.get("code") ?? pageQuery.get("code") ?? "")
+      .replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 6);
+  });
+  const [code, setCode] = useState(queryCode);
+  const usedQuery = useRef(false);
   const [name, setName] = useState("");
   const [suspectId, setSuspectId] = useState("");
   const [session, setSession] = useState<PhoneSessionSummary | null>(null);
@@ -40,6 +48,7 @@ export default function PhoneJoinPage({ onNavigate }: Props) {
     suspectId: string;
   } | null>(null);
 
+  const lastTable = useSavedTable("player");
   const normalizedCode = code.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
   const takenSuspects = new Set(session?.players.map((player) => player.suspectId));
   const orderedSuspects = [
@@ -71,8 +80,12 @@ export default function PhoneJoinPage({ onNavigate }: Props) {
   };
 
   const handleCheckCode = async () => {
+    if (/^[A-Z2-9]{6}$/.test(normalizedCode)) {
+      onNavigate(`/table/join/${normalizedCode}`);
+      return;
+    }
     if (normalizedCode.length !== 4) {
-      setError("Enter the 4-character code from the host screen.");
+      setError("Enter the access code from the host screen.");
       return;
     }
     setLoading(true);
@@ -87,6 +100,12 @@ export default function PhoneJoinPage({ onNavigate }: Props) {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (usedQuery.current || !queryCode) return;
+    usedQuery.current = true;
+    void handleCheckCode();
+  }, [queryCode]);
 
   useEffect(() => {
     const lastCode = loadLastJoinedCode();
@@ -153,12 +172,14 @@ export default function PhoneJoinPage({ onNavigate }: Props) {
   const [imageOkById, setImageOkById] = useState<Record<string, boolean>>({});
 
   return (
-    <div className="phone-shell phone-shell-join">
+    <div className="phone-shell phone-shell-join lux-join">
       <div className="phone-top-deco" aria-hidden="true">
         <span className="phone-top-deco-line" />
         <span className="phone-top-deco-diamond" />
         <span className="phone-top-deco-line" />
       </div>
+      <div className="phone-still phone-still-join" aria-hidden="true" />
+      <div className="lux-frame phone-fans" aria-hidden="true"><span className="lux-fan tl" /><span className="lux-fan tr" /><span className="lux-fan bl" /><span className="lux-fan br" /></div>
       <div className="phone-top-flare" aria-hidden="true" />
       <header className="phone-join-hero">
         <div className="phone-join-crest">
@@ -221,7 +242,7 @@ export default function PhoneJoinPage({ onNavigate }: Props) {
               maxLength={6}
               inputMode="text"
             />
-            <span className="phone-join-code-hint">4 characters. Letters and numbers only.</span>
+            <span className="phone-join-code-hint">4 characters for physical play or 6 for a digital table.</span>
           </div>
           <button
             type="button"
@@ -231,6 +252,7 @@ export default function PhoneJoinPage({ onNavigate }: Props) {
           >
             {loading ? "Checking..." : "Verify Code"}
           </button>
+          {lastTable && <a className="table-link" href={`#/phone/session/${lastTable}`}>Resume Digital Table · {lastTable}</a>}
         </div>
 
         {session && (

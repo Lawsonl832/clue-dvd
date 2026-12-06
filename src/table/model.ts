@@ -1,0 +1,984 @@
+import type { GeneratedScenario } from "../types/campaign";
+import { LOCATIONS } from "../data/game-elements";
+import type { PhoneEliminations } from "../phone/types";
+import { emptyEliminations, generateHostToken, generateReconnectToken } from "../phone/utils";
+import { botNameForSuspect, pickFreeSuspect } from "./bots";
+import {
+  destinations, EVIDENCE_ROOM, initialCardIds, itemIds,
+  type CaseCards, type Command, type Destination, type Rules, type SuggestionCards,
+} from "./rules";
+
+type Status = "lobby" | "active" | "finished" | "closed";
+type Phase = "move" | "action" | "disprove" | "observation" | "surrender" | "complete";
+type Accusation = { playerId: string; turn: number; correct: boolean; correctCount?: number };
+type PrivateAccusation = Accusation & { correctCount: number; cards?: CaseCards };
+type InspectorNote = { id: string; text: string };
+type Deal = Extract<Command, { type: "deal" }>;
+type Observation = Deal["observations"][number] & { cardId?: string };
+type ButlerTestimony = { turn: number; text: string };
+type Announcement = { id: string; turn: number; message: string } & (
+  | { type: "unlock_rooms"; roomIds: string[] }
+  | { type: "inspector_note_available"; noteId: string }
+  | { type: "dramatic_event"; affectedSuspects: string[] }
+);
+type CaseProgress = {
+  settings: Pick<GeneratedScenario, "theme"> & { difficulty: GeneratedScenario["metadata"]["difficulty"] };
+  startedAt: number;
+  pausedMs: number;
+  pausedAt: number | null;
+  totalClues: number;
+  lockedRooms: string[];
+  dramaticEvents: GeneratedScenario["dramaticEvents"];
+};
+type ObservationResult = { turn: number; roomId: string; cardId: string | null };
+type SentCard = { suggestionId: string; playerId: string; cardId: string };
+type ShownCard = { suggestionId: string; responderId: string; cardId: string; turn: number };
+type ReturnedCard = SentCard & { turn: number; reason: "acknowledged" | "automatic" };
+type CardTransfer = ShownCard & { playerId: string };
+type PublicCard = { cardId: string; playerId: string | null };
+type PublicCardEvent = {
+  id: string;
+  type: "deal-leftovers" | "surrender" | "long-game-turn-in" | "legacy-evidence";
+  turn: number;
+  cards: PublicCard[];
+};
+type TurnInAnnouncement = {
+  id: string;
+  turn: number;
+  type: "turn_in_card";
+  scope: "most-cards" | "everyone";
+  message: string;
+  interruptionCount: number;
+};
+type TurnIn = {
+  playerIds: string[];
+  choices: Record<string, string>;
+};
+
+interface Player {
+  id: string;
+  token: string;
+  name: string;
+  suspectId: string;
+  bot?: boolean;
+  roomId: string;
+  retired: boolean;
+  hand: string[];
+  shownCards: ShownCard[];
+  notes: string;
+  eliminations: PhoneEliminations;
+  lastAccusation: PrivateAccusation | null;
+  inspectorNotes: InspectorNote[];
+  sentCards?: SentCard[];
+  returnedCards?: ReturnedCard[];
+  observations?: ObservationResult[];
+  surrenderCount?: number;
+  lastButlerDraw?: { turn: number; cardId: string };
+  privateVersion?: number;
+}
+
+interface Suggestion {
+  turn?: number;
+  id: string;
+  playerId: string;
+  cards: SuggestionCards;
+  status: "awaiting-disproof" | "disproved" | "undisproved";
+  responderId: string | null;
+  passedPlayerIds: string[];
+  disproof?: { steps: DisproofStep[]; nextAt: number | null };
+}
+
+export interface DisproofStep {
+  suggestionId: string;
+  index: number;
+  playerId: string;
+  canDisprove: boolean;
+}
+
+interface DisproofStepEvent {
+  type: "disproof-step";
+  version: number;
+  turn: number;
+  step: DisproofStep;
+}
+
+export const DISPROOF_STEP_MS = 2500;
+
+interface Turn {
+  number: number;
+  playerId: string;
+  phase: Phase;
+}
+
+export interface Table {
+  code: string;
+  hostToken: string;
+  version: number;
+  status: Status;
+  lastActivityAt?: number;
+  rules: Rules;
+  players: Player[];
+  solution: CaseCards | null;
+  narrative?: GeneratedScenario["narrative"];
+  pantry: string[];
+  butlerClues: string[];
+  lastButlerClue: ButlerTestimony | null;
+  butlerHistory?: ButlerTestimony[];
+  caseProgress?: CaseProgress;
+  turnOrder?: string[];
+  startRequest?: { playerId: string; themeId: string | null };
+  announcements?: Announcement[];
+  inspectorNotes: InspectorNote[];
+  butlerOnTurn?: number;
+  inspectorNoteTurns?: number[];
+  observations?: Observation[];
+  lockedPaths?: Deal["lockedPaths"];
+  evidence: string[];
+  publicCardEvents?: PublicCardEvent[];
+  pendingCardReturns?: CardTransfer[];
+  turnIn?: TurnIn | null;
+  lastTurnIn?: TurnInAnnouncement;
+  turnInHistory?: TurnInAnnouncement[];
+  turn: Turn | null;
+  suggestion: Suggestion | null;
+  suggestionHistory?: Suggestion[];
+  lastAccusation: Accusation | null;
+  accusationHistory?: Accusation[];
+  winnerPlayerId: string | null;
+}
+
+export type Audience =
+  | { role: "public" }
+  | { role: "host" }
+  | { role: "player"; playerId: string };
+
+export interface MoveEvent {
+  type: "move";
+  version: number;
+  turn: number;
+  playerId: string;
+  suspectId: string;
+  fromRoomId: string;
+  toRoomId: string;
+  via: Destination["via"];
+}
+
+export type TableEvent = MoveEvent | DisproofStepEvent;
+
+export class TableError extends Error {
+  constructor(readonly status: 400 | 403 | 404 | 409, message: string) {
+    super(message);
+  }
+}
+
+export function newTable(code: string, rules: Rules): Table {
+  return {
+    code, rules, hostToken: generateHostToken(), version: 1, status: "lobby",
+    players: [], solution: null, pantry: [], butlerClues: [], lastButlerClue: null,
+    inspectorNotes: [], evidence: [], turn: null,
+    suggestion: null, lastAccusation: null, winnerPlayerId: null,
+  };
+}
+
+export function audienceFor(table: Table, token: string | null): Audience {
+  if (token === null) return { role: "public" };
+  if (token === table.hostToken) return { role: "host" };
+  const player = table.players.find((entry) => !entry.bot && entry.token && entry.token === token);
+  if (!player) throw new TableError(403, "Invalid table token");
+  return { role: "player", playerId: player.id };
+}
+
+export function joinTable(table: Table, input: { name: string; suspectId: string }): Player {
+  if (table.status !== "lobby") throw new TableError(409, "The roster is locked");
+  if (table.players.length >= table.rules.maxPlayers) throw new TableError(409, "The lobby is full");
+  if (table.players.some(({ suspectId }) => suspectId === input.suspectId)) {
+    throw new TableError(409, "Suspect already taken");
+  }
+  const player: Player = {
+    id: crypto.randomUUID(), token: generateReconnectToken(), ...input, roomId: EVIDENCE_ROOM,
+    retired: false, hand: [], shownCards: [], notes: "",
+    eliminations: emptyEliminations(), lastAccusation: null, inspectorNotes: [],
+  };
+  table.players.push(player);
+  return player;
+}
+
+export function addBot(table: Table, input: { name?: string; suspectId?: string } = {}): Player {
+  if (table.status !== "lobby") throw new TableError(409, "The roster is locked");
+  if (table.players.length >= table.rules.maxPlayers) throw new TableError(409, "The lobby is full");
+  const humanCount = table.players.filter((entry) => !entry.bot).length;
+  if (humanCount === 0 && table.players.length >= table.rules.maxPlayers - 1) {
+    throw new TableError(409, "Leave at least one seat for a human detective");
+  }
+  const suspectId = input.suspectId ?? pickFreeSuspect(table.players.map((entry) => entry.suspectId));
+  if (!suspectId) throw new TableError(409, "No suspects remain");
+  if (table.players.some((entry) => entry.suspectId === suspectId)) {
+    throw new TableError(409, "Suspect already taken");
+  }
+  const name = input.name?.trim() || botNameForSuspect(suspectId);
+  const bot: Player = {
+    id: crypto.randomUUID(), token: "", name, suspectId, bot: true, roomId: EVIDENCE_ROOM,
+    retired: false, hand: [], shownCards: [], notes: "",
+    eliminations: emptyEliminations(), lastAccusation: null, inspectorNotes: [],
+  };
+  table.players.push(bot);
+  return bot;
+}
+
+export function removeBot(table: Table, playerId: string): void {
+  if (table.status !== "lobby") throw new TableError(409, "The roster is locked");
+  const index = table.players.findIndex((entry) => entry.id === playerId);
+  if (index === -1) throw new TableError(404, "Detective not found");
+  if (!table.players[index].bot) throw new TableError(409, "Only bot detectives can be removed");
+  table.players.splice(index, 1);
+}
+
+function shuffled(cards: string[]): string[] {
+  const result = [...cards];
+  const values = crypto.getRandomValues(new Uint32Array(result.length));
+  for (let index = result.length - 1; index > 0; index--) {
+    const selected = values[index] % (index + 1);
+    [result[index], result[selected]] = [result[selected], result[index]];
+  }
+  return result;
+}
+
+function publicCardEvents(table: Table): PublicCardEvent[] {
+  return table.publicCardEvents ?? (table.evidence.length ? [{
+    id: "legacy-evidence", type: "legacy-evidence", turn: 1,
+    cards: table.evidence.map((cardId) => ({ cardId, playerId: null })),
+  }] : []);
+}
+
+function revealCards(table: Table, event: PublicCardEvent) {
+  if (!event.cards.length) return;
+  const released = new Set(event.cards.map(({ cardId }) => cardId));
+  returnCards(table, "automatic", ({ cardId }) => released.has(cardId));
+  table.publicCardEvents = [...publicCardEvents(table), event];
+  table.evidence.push(...released);
+}
+
+function deal(table: Table, command: Deal) {
+  const { solution, butlerClues, inspectorNotes } = command;
+  if (table.status !== "lobby") throw new TableError(409, "This table has already left the lobby");
+  if (table.players.length < table.rules.minPlayers) throw new TableError(409, "More players are required");
+  if (!table.players.some((entry) => !entry.bot)) throw new TableError(409, "At least one human detective is required");
+  const reserved = new Set(Object.values(solution));
+  const pantry = table.rules.itemDeal === "pantry";
+  const pool = pantry ? initialCardIds : [...initialCardIds, ...itemIds];
+  const deck = shuffled(pool.filter((id) => !reserved.has(id)));
+  const handSize = Math.floor(deck.length / table.players.length);
+  for (const player of table.players) player.hand = deck.splice(0, handSize);
+  revealCards(table, {
+    id: "deal-leftovers", type: "deal-leftovers", turn: 1,
+    cards: deck.map((cardId) => ({ cardId, playerId: null })),
+  });
+  table.pantry = pantry ? shuffled(itemIds.filter((id) => !reserved.has(id))) : [];
+  table.solution = solution;
+  table.butlerClues = butlerClues;
+  table.butlerOnTurn = command.butlerOnTurn;
+  table.inspectorNoteTurns = command.inspectorNoteTurns;
+  table.observations = command.observations;
+  table.lockedPaths = command.lockedPaths;
+  table.inspectorNotes = inspectorNotes.map((text, index) => ({ id: `note${index + 1}`, text }));
+  table.status = "active";
+  const playerIds = table.players.map(({ id }) => id);
+  table.turnOrder = table.rules.startingSeat === "random" ? shuffled(playerIds) : playerIds;
+  table.turn = { number: 1, playerId: table.turnOrder[0], phase: "move" };
+  placeItems(table, 1);
+}
+
+function seatsAfter(table: Table, playerId: string): Player[] {
+  const order = table.turnOrder
+    ? table.turnOrder.map((id) => table.players.find((seat) => seat.id === id)!)
+    : table.players;
+  const index = order.findIndex(({ id }) => id === playerId);
+  return [...order.slice(index + 1), ...order.slice(0, index + 1)];
+}
+
+function nextTurn(table: Table, turn: Turn) {
+  if (table.suggestion?.turn !== turn.number) table.suggestion = null;
+  const next = seatsAfter(table, turn.playerId).find(({ retired }) => !retired);
+  if (!next) {
+    endPlay(table, "finished");
+    return;
+  }
+  table.turn = { number: turn.number + 1, playerId: next.id, phase: "move" };
+  returnCards(table, "automatic", (receipt) => receipt.turn < turn.number);
+  placeItems(table, turn.number + 1);
+}
+
+function endPlay(table: Table, status: "finished" | "closed") {
+  returnCards(table, "automatic", () => true);
+  table.turnIn = null;
+  table.suggestion = null;
+  table.status = status;
+  table.turn = null;
+}
+
+function placeItems(table: Table, turn: number) {
+  for (const observation of table.observations ?? []) {
+    if (observation.onTurn === turn) observation.cardId = table.pantry.pop();
+  }
+}
+
+function completeAction(table: Table, turn: Turn) {
+  if (table.rules.turnMode === "dvd") {
+    nextTurn(table, turn);
+  } else {
+    if (table.suggestion?.turn !== turn.number) table.suggestion = null;
+    turn.phase = "complete";
+  }
+}
+
+function leadDetective(table: Table) {
+  return table.players.find(({ bot }) => !bot);
+}
+
+function availableDestinations(table: Table, room: string, turn: number) {
+  return destinations(table.rules, room).filter(({ roomId, via }) =>
+    !table.caseProgress?.lockedRooms.includes(roomId) && !table.lockedPaths?.some((path) => path.via === via && turn < path.opensOnTurn &&
+      ((path.from === room && path.to === roomId) || (path.from === roomId && path.to === room))));
+}
+
+function availableNotes(table: Table) {
+  if (table.caseProgress) {
+    const { totalClues } = table.caseProgress;
+    const revealed = totalClues - table.butlerClues.length;
+    return table.inspectorNotes.filter((_, index) =>
+      totalClues > 0 && revealed >= Math.ceil(totalClues * (index === 0 ? 0.5 : 0.65)));
+  }
+  return table.inspectorNotes.filter((_, index) => (table.inspectorNoteTurns?.[index] ?? 1) <= (table.turn?.number ?? Infinity));
+}
+
+function butlerAvailable(table: Table) {
+  return !!table.turn && table.turn.number >= (table.butlerOnTurn ?? 1)
+    && (table.butlerClues.length > 0 || (!table.caseProgress && table.pantry.length > 0));
+}
+
+export function configureGeneratedCase(table: Table, scenario: GeneratedScenario, now: number) {
+  table.caseProgress = {
+    settings: { theme: scenario.theme, difficulty: scenario.metadata.difficulty },
+    startedAt: now, pausedMs: 0, pausedAt: null,
+    totalClues: scenario.clues.filter(({ type }) => type === "butler").slice(0, 10).length,
+    lockedRooms: [...new Set(scenario.lockedRooms ?? [])].filter((id) => LOCATIONS.some((room) => room.id === id)),
+    dramaticEvents: scenario.dramaticEvents ?? [],
+  };
+}
+
+const MINUTE = 60_000;
+
+function interruptionDeadline(table: Table): number | null {
+  const progress = table.caseProgress;
+  if (!progress || table.status !== "active" || table.turnIn) return null;
+  const count = table.lastTurnIn?.interruptionCount ?? 0;
+  const minutes = [60, 70, 80][count] ?? 80 + 7 * (count - 2);
+  return progress.startedAt + progress.pausedMs + minutes * MINUTE;
+}
+
+function atTurnBoundary(table: Table) {
+  return table.turn?.phase === "move";
+}
+
+export function nextCaseAlarm(table: Table, now: number): number | null {
+  const progress = table.caseProgress;
+  if (!progress || table.status !== "active") return null;
+  const unlockAt = progress.startedAt + progress.pausedMs + 22 * MINUTE;
+  const turnInAt = interruptionDeadline(table);
+  const due = [
+    ...(progress.lockedRooms.length && !table.turnIn ? [unlockAt] : []),
+    ...(turnInAt !== null && (turnInAt > now || atTurnBoundary(table)) ? [turnInAt] : []),
+  ];
+  return due.length ? Math.min(...due) : null;
+}
+
+export function advanceCaseClock(table: Table, now: number): boolean {
+  const progress = table.caseProgress;
+  const turn = table.turn;
+  if (!progress || table.status !== "active" || !turn) return false;
+  let changed = false;
+  const announce = (announcement: Announcement) => {
+    if (table.announcements?.some(({ id }) => id === announcement.id)) return;
+    (table.announcements ??= []).push(announcement);
+    changed = true;
+  };
+
+  if (table.turnIn) {
+    if (progress.pausedAt === null) {
+      progress.pausedAt = now;
+      changed = true;
+    }
+    return changed;
+  }
+  if (progress.pausedAt !== null) {
+    progress.pausedMs += Math.max(0, now - progress.pausedAt);
+    progress.pausedAt = null;
+    changed = true;
+  }
+
+  const revealed = progress.totalClues - table.butlerClues.length;
+  if (progress.lockedRooms.length && (
+    turn.number > 10 ||
+    now >= progress.startedAt + progress.pausedMs + 22 * MINUTE ||
+    (progress.totalClues > 0 && revealed >= Math.ceil(progress.totalClues * 0.75))
+  )) {
+    const roomIds = progress.lockedRooms;
+    const names = roomIds.map((id) => LOCATIONS.find((room) => room.id === id)!.name);
+    progress.lockedRooms = [];
+    announce({
+      id: "room-unlock", turn: turn.number, type: "unlock_rooms", roomIds,
+      message: `Inspector Brown announces that the following locked rooms may now be opened: ${names.join(", ")}.`,
+    });
+  }
+
+  for (const { id } of availableNotes(table)) {
+    announce({
+      id: `available-${id}`, turn: turn.number, type: "inspector_note_available", noteId: id,
+      message: `Inspector Brown has discovered an important note that may help your investigation. Note ${id.slice(-1)} is now available.`,
+    });
+  }
+  progress.dramaticEvents.forEach((event, index) => {
+    if (revealed < event.afterClue) return;
+    announce({
+      id: `drama-${index}`, turn: table.lastButlerClue?.turn ?? turn.number, type: "dramatic_event",
+      message: event.description, affectedSuspects: event.affectedSuspects,
+    });
+  });
+
+  const deadline = interruptionDeadline(table);
+  if (deadline !== null && now >= deadline && atTurnBoundary(table)) {
+    const count = (table.lastTurnIn?.interruptionCount ?? 0) + 1;
+    const intro = `Inspector Brown interrupts ${progress.settings.theme.name}.`;
+    const instruction = count === 1
+      ? "The player with the most cards must turn in one card face up in the Evidence Room. If two or more players are tied for the most cards, each tied player must turn in one card."
+      : "Each player must turn in one card face up in the Evidence Room.";
+    takeInterruption(table, {
+      type: "interruption",
+      interruption: { type: "turn_in_card", message: `${intro} ${instruction} If you have no cards left, you are eliminated.`, interruptionCount: count },
+    });
+    if (table.turnIn) progress.pausedAt = now;
+    return true;
+  }
+  return changed;
+}
+
+function itemInRoom(table: Table, roomId: string) {
+  return table.observations?.find((item) => item.roomId === roomId && item.cardId);
+}
+
+function matchingCards(player: Player, cards: SuggestionCards): string[] {
+  return Object.values(cards).filter((card): card is string => card !== undefined && player.hand.includes(card));
+}
+
+function suggest(table: Table, player: Player, turn: Turn, cards: SuggestionCards, now: number) {
+  if (cards.locationId && cards.locationId !== player.roomId) {
+    throw new TableError(409, "Use the occupied room when a suggestion names a location");
+  }
+  const suggestion: Suggestion = {
+    id: crypto.randomUUID(), playerId: player.id, cards, turn: turn.number,
+    status: "awaiting-disproof", responderId: null, passedPlayerIds: [],
+  };
+  table.suggestion = suggestion;
+  turn.phase = "disprove";
+  return announceDisproofStep(table, turn, suggestion, now);
+}
+
+function announceDisproofStep(table: Table, turn: Turn, suggestion: Suggestion, now: number): DisproofStepEvent | null {
+  const disproof = suggestion.disproof ??= { steps: [], nextAt: null };
+  const checked = new Set([...suggestion.passedPlayerIds, ...disproof.steps.map(({ playerId }) => playerId)]);
+  const seat = seatsAfter(table, suggestion.playerId).find(({ id, bot, token }) =>
+    id !== suggestion.playerId && (bot || token) && !checked.has(id)
+  );
+  if (!seat) {
+    suggestion.status = "undisproved";
+    (table.suggestionHistory ??= []).push(suggestion);
+    completeAction(table, turn);
+    return null;
+  }
+  const canDisprove = matchingCards(seat, suggestion.cards).length > 0;
+  const step = { suggestionId: suggestion.id, index: disproof.steps.length, playerId: seat.id, canDisprove };
+  disproof.steps.push(step);
+  disproof.nextAt = now + DISPROOF_STEP_MS;
+  if (canDisprove) suggestion.responderId = seat.id;
+  else suggestion.passedPlayerIds.push(seat.id);
+  return { type: "disproof-step", version: table.version + 1, turn: turn.number, step };
+}
+
+export function nextDisproofAlarm(table: Table): number | null {
+  return table.status === "active" && table.turn?.phase === "disprove"
+    ? table.suggestion?.disproof?.nextAt ?? null
+    : null;
+}
+
+export function advanceDisproof(table: Table, now: number): { event: DisproofStepEvent | null } | null {
+  const deadline = nextDisproofAlarm(table);
+  if (deadline === null || now < deadline) return null;
+  const suggestion = table.suggestion!;
+  const turn = table.turn!;
+  suggestion.disproof!.nextAt = null;
+  const responder = table.players.find(({ id }) => id === suggestion.responderId);
+  if (!responder) return { event: announceDisproofStep(table, turn, suggestion, now) };
+  const matches = matchingCards(responder, suggestion.cards);
+  if (table.rules.turnMode === "dvd" && matches.length === 1) {
+    showCard(table, responder, turn, suggestion, matches[0]);
+  }
+  return { event: null };
+}
+
+function disprove(table: Table, player: Player, turn: Turn, command: Extract<Command, { type: "disprove" }>) {
+  const suggestion = table.suggestion;
+  if (turn.phase !== "disprove" || !suggestion || suggestion.id !== command.suggestionId ||
+    nextDisproofAlarm(table) !== null) {
+    throw new TableError(409, "That suggestion is no longer awaiting disproof");
+  }
+  if (suggestion.responderId !== player.id) throw new TableError(403, "Only the responder may disprove");
+  if (!matchingCards(player, suggestion.cards).includes(command.cardId)) {
+    throw new TableError(409, "Choose an eligible card from your hand");
+  }
+  showCard(table, player, turn, suggestion, command.cardId);
+}
+
+function showCard(table: Table, responder: Player, turn: Turn, suggestion: Suggestion, cardId: string) {
+  const suggester = table.players.find(({ id }) => id === suggestion.playerId)!;
+  const receipt = { suggestionId: suggestion.id, responderId: responder.id, cardId, turn: turn.number };
+  suggester.shownCards.push(receipt);
+  (table.pendingCardReturns ??= []).push({ ...receipt, playerId: suggester.id });
+  (responder.sentCards ??= []).push({ suggestionId: suggestion.id, playerId: suggester.id, cardId });
+  suggestion.turn ??= turn.number;
+  suggestion.status = "disproved";
+  (table.suggestionHistory ??= []).push(suggestion);
+  completeAction(table, turn);
+}
+
+function returnCards(table: Table, reason: ReturnedCard["reason"], shouldReturn: (card: CardTransfer) => boolean) {
+  if (!table.pendingCardReturns?.length) return;
+  table.pendingCardReturns = table.pendingCardReturns.filter((receipt) => {
+    if (!shouldReturn(receipt)) return true;
+    const { responderId, ...returned } = receipt;
+    const responder = table.players.find(({ id }) => id === responderId)!;
+    (responder.returnedCards ??= []).push({ ...returned, reason });
+    return false;
+  });
+}
+
+function takeInterruption(table: Table, { interruption }: Extract<Command, { type: "interruption" }>) {
+  const { type, message, interruptionCount } = interruption;
+  const previousCount = table.lastTurnIn?.interruptionCount ?? 0;
+  if (interruptionCount <= previousCount) return;
+  if (table.caseProgress && interruptionCount !== previousCount + 1) {
+    throw new TableError(409, "That Inspector interruption is out of sequence");
+  }
+  const turn = table.turn;
+  if (table.status !== "active" || !turn) throw new TableError(409, "The table is not active");
+  if (table.turnIn || (turn.phase !== "move" && turn.phase !== "complete")) {
+    throw new TableError(409, "Complete the current action before the Inspector interruption");
+  }
+  retireEmptyHands(table);
+  const active = table.players.filter(({ retired }) => !retired);
+  const scope = interruptionCount === 1 ? "most-cards" : "everyone";
+  const minimum = scope === "most-cards" ? Math.max(1, ...active.map(({ hand }) => hand.length)) : 1;
+  const playerIds = active.filter(({ hand }) => hand.length >= minimum).map(({ id }) => id);
+  const announcement = { id: crypto.randomUUID(), turn: turn.number, type, scope, message, interruptionCount } as const;
+  (table.turnInHistory ??= table.lastTurnIn ? [table.lastTurnIn] : []).push(announcement);
+  table.lastTurnIn = announcement;
+  if (playerIds.length) table.turnIn = { playerIds, choices: {} };
+  else endPlay(table, "finished");
+}
+
+function retireEmptyHands(table: Table) {
+  for (const player of table.players) {
+    if (player.hand.length === 0) player.retired = true;
+  }
+}
+
+function chooseTurnIn(table: Table, player: Player, command: Extract<Command, { type: "choose-turn-in" }>) {
+  const { turnInId, cardId } = command;
+  const announcement = table.lastTurnIn;
+  const turnIn = table.turnIn;
+  if (!turnIn || announcement?.id !== turnInId || announcement.turn !== command.turn) {
+    const reveal = table.publicCardEvents?.find(({ id, turn }) => id === turnInId && turn === command.turn);
+    if (reveal?.cards.some((card) => card.playerId === player.id && card.cardId === cardId)) return;
+    throw new TableError(409, "That Inspector interruption is no longer active");
+  }
+  if (!turnIn.playerIds.includes(player.id)) throw new TableError(403, "Inspector Brown did not ask you to turn in a card");
+  if (!player.hand.includes(cardId)) throw new TableError(409, "Choose a card from your hand");
+  turnIn.choices[player.id] = cardId;
+  resolveTurnIn(table, turnIn, announcement);
+}
+
+function resolveTurnIn(table: Table, turnIn: TurnIn, announcement: TurnInAnnouncement) {
+  if (!turnIn.playerIds.every((id) => turnIn.choices[id])) return;
+
+  const cards = turnIn.playerIds.map((playerId) => ({ playerId, cardId: turnIn.choices[playerId] }));
+  for (const card of cards) {
+    const contributor = table.players.find(({ id }) => id === card.playerId)!;
+    contributor.hand = contributor.hand.filter((held) => held !== card.cardId);
+  }
+  revealCards(table, { id: announcement.id, turn: announcement.turn, type: "long-game-turn-in", cards });
+  table.turnIn = null;
+  // Owner rule (Dec 5, 2026): turning in your last card puts you out.
+  retireEmptyHands(table);
+  if (!table.players.some(({ retired }) => !retired)) return endPlay(table, "finished");
+  const turn = table.turn!;
+  if (table.players.find(({ id }) => id === turn.playerId)?.retired) nextTurn(table, turn);
+}
+
+function accuse(table: Table, player: Player, turn: Turn, cards: CaseCards) {
+  if (player.roomId !== EVIDENCE_ROOM) throw new TableError(409, "Accuse from the Evidence Room");
+  const solution = table.solution!;
+  const correctCount = Object.entries(solution).filter(
+    ([category, card]) => cards[category as keyof CaseCards] === card
+  ).length;
+  const correct = correctCount === 4;
+  const accusation = { playerId: player.id, turn: turn.number, correct, correctCount };
+  (table.accusationHistory ??= table.lastAccusation ? [table.lastAccusation] : []).push(accusation);
+  table.lastAccusation = accusation;
+  player.lastAccusation = { ...accusation, cards };
+  if (correct) {
+    table.winnerPlayerId = player.id;
+    endPlay(table, "finished");
+    return;
+  }
+  if (table.rules.wrongAccusation === "surrender") {
+    const debt = 4 - correctCount;
+    if (debt <= player.hand.length) {
+      player.surrenderCount = debt;
+      turn.phase = "surrender";
+      return;
+    }
+    surrenderCards(table, player, player.hand);
+    player.retired = true;
+  } else {
+    player.retired = table.rules.wrongAccusation === "retire";
+  }
+  nextTurn(table, turn);
+}
+
+function surrenderCards(table: Table, player: Player, cards: string[], id = `surrender-${table.turn!.number}`) {
+  player.hand = player.hand.filter((card) => !cards.includes(card));
+  revealCards(table, {
+    id, type: "surrender", turn: table.turn!.number,
+    cards: cards.map((cardId) => ({ cardId, playerId: player.id })),
+  });
+  player.surrenderCount = 0;
+}
+
+function leaveTable(table: Table, player: Player, now: number): DisproofStepEvent | null {
+  player.token = "";
+  if (table.status === "lobby") {
+    table.players = table.players.filter(({ id }) => id !== player.id);
+    if (table.startRequest?.playerId === player.id) delete table.startRequest;
+    return null;
+  }
+  const turn = table.turn;
+  if (table.status !== "active" || !turn) return null;
+
+  player.retired = true;
+  returnCards(table, "automatic", ({ playerId, responderId }) => player.id === playerId || player.id === responderId);
+  surrenderCards(table, player, player.hand, `leave-${player.id}`);
+  if (!table.players.some(({ retired }) => !retired)) {
+    endPlay(table, "finished");
+    return null;
+  }
+
+  if (table.turnIn) {
+    table.turnIn.playerIds = table.turnIn.playerIds.filter((id) => id !== player.id);
+    delete table.turnIn.choices[player.id];
+    resolveTurnIn(table, table.turnIn, table.lastTurnIn!);
+    return null;
+  }
+  if (turn.playerId === player.id) {
+    if (turn.phase === "disprove") table.suggestion = null;
+    nextTurn(table, turn);
+  } else if (turn.phase === "disprove" && table.suggestion?.responderId === player.id) {
+    const suggestion = table.suggestion;
+    suggestion.responderId = null;
+    if (nextDisproofAlarm(table) === null) return announceDisproofStep(table, turn, suggestion, now);
+  }
+  return null;
+}
+
+export function applyCommand(table: Table, audience: Audience, command: Command, now = Date.now()): TableEvent | null {
+  const hadTurnIn = !!table.turnIn;
+  const lastTurnIn = table.lastTurnIn;
+  const event = apply(table, audience, command, now);
+  const privateOnly = command.type === "pad" || command.type === "ack-shown-card"
+    || (command.type === "choose-turn-in" && (!hadTurnIn || !!table.turnIn))
+    || (command.type === "interruption" && lastTurnIn === table.lastTurnIn);
+  if (!privateOnly) advanceCaseClock(table, now);
+  return event;
+}
+
+function apply(table: Table, audience: Audience, command: Command, now: number): TableEvent | null {
+  if (command.type === "deal" || command.type === "close" || command.type === "interruption") {
+    if (audience.role !== "host") throw new TableError(403, "Host authorization required");
+    if (command.type === "deal") deal(table, command);
+    else if (command.type === "interruption") {
+      const deadline = interruptionDeadline(table);
+      if (command.interruption.nextAtMinutes !== undefined && deadline !== null && now < deadline &&
+        command.interruption.interruptionCount > (table.lastTurnIn?.interruptionCount ?? 0)) {
+        throw new TableError(409, "The Inspector interruption is not due yet");
+      }
+      takeInterruption(table, command);
+    }
+    else endPlay(table, "closed");
+    return null;
+  }
+  if (audience.role !== "player") throw new TableError(403, "Player authorization required");
+  const player = table.players.find(({ id }) => id === audience.playerId)!;
+  if (command.type === "leave") {
+    return leaveTable(table, player, now);
+  }
+  if (command.type === "request-start") {
+    if (table.status !== "lobby") throw new TableError(409, "This table has already left the lobby");
+    if (leadDetective(table)?.id !== player.id) throw new TableError(403, "Only the lead detective may request a case");
+    const themeId = command.themeId ?? null;
+    if (table.startRequest?.themeId !== themeId) table.startRequest = { playerId: player.id, themeId };
+    return null;
+  }
+  if (command.type === "pad") {
+    if (command.notes !== undefined) player.notes = command.notes;
+    if (command.eliminations !== undefined) player.eliminations = command.eliminations;
+    return null;
+  }
+  if (command.type === "ack-shown-card") {
+    const receipt = player.shownCards.find(({ suggestionId }) => suggestionId === command.suggestionId);
+    if (!receipt) throw new TableError(403, "Only the suggester may return this card");
+    if (receipt.turn !== command.turn) throw new TableError(409, "That receipt belongs to a different turn");
+    returnCards(table, "acknowledged", ({ suggestionId }) => suggestionId === command.suggestionId);
+    return null;
+  }
+  if (command.type === "choose-turn-in") {
+    chooseTurnIn(table, player, command);
+    return null;
+  }
+  if (table.turnIn) throw new TableError(409, "Complete the Inspector interruption to continue");
+  const turn = table.turn;
+  if (!turn || table.status !== "active" || turn.number !== command.turn) {
+    throw new TableError(409, "That turn is no longer active");
+  }
+  if (command.type === "disprove") {
+    disprove(table, player, turn, command);
+    return null;
+  }
+  if (turn.playerId !== player.id) throw new TableError(403, "It is not your turn");
+  if (turn.phase === "disprove") throw new TableError(409, "Wait for the responder");
+  if (turn.phase === "surrender") {
+    if (command.type !== "surrender" || command.cardIds.length !== player.surrenderCount ||
+      new Set(command.cardIds).size !== command.cardIds.length ||
+      !command.cardIds.every((card) => player.hand.includes(card))) {
+      throw new TableError(409, "Choose the required cards from your hand");
+    }
+    surrenderCards(table, player, command.cardIds);
+    nextTurn(table, turn);
+    return null;
+  }
+  if (turn.phase === "observation") {
+    if (command.type !== "answer-observation") throw new TableError(409, "Finish the observation challenge");
+    const item = itemInRoom(table, player.roomId);
+    if (!item) throw new TableError(409, "That observation is unavailable");
+    (player.observations ??= []).push({
+      turn: turn.number, roomId: item.roomId, cardId: command.choice === item.answer ? item.cardId! : null,
+    });
+    completeAction(table, turn);
+    return null;
+  }
+  if (command.type === "surrender" || command.type === "answer-observation") {
+    throw new TableError(409, "That action is unavailable");
+  }
+  if (command.type === "end-turn") {
+    const stranded = turn.phase === "move" && availableDestinations(table, player.roomId, turn.number).length === 0;
+    if (table.rules.turnMode === "dvd" && turn.phase !== "complete" && !stranded) {
+      throw new TableError(409, "Move and take an action before ending the turn");
+    }
+    nextTurn(table, turn);
+    return null;
+  }
+  if (turn.phase === "complete") throw new TableError(409, "End the turn to continue");
+  if (table.rules.turnMode === "dvd" && turn.phase === "move" && command.type !== "move") {
+    throw new TableError(409, "Move before taking an action");
+  }
+
+  switch (command.type) {
+    case "move": {
+      const target = availableDestinations(table, player.roomId, turn.number)
+        .find(({ roomId, via }) => roomId === command.roomId && via === command.via);
+      if (turn.phase !== "move" || !target) throw new TableError(409, "That move is unavailable");
+      const fromRoomId = player.roomId;
+      player.roomId = target.roomId;
+      turn.phase = "action";
+      if (table.suggestion?.turn !== turn.number) table.suggestion = null;
+      return {
+        type: "move", version: table.version + 1, turn: turn.number,
+        playerId: player.id, suspectId: player.suspectId, fromRoomId,
+        toRoomId: target.roomId, via: target.via,
+      };
+    }
+    case "suggest":
+      return suggest(table, player, turn, command.cards, now);
+    case "summon-butler": {
+      if (!butlerAvailable(table)) throw new TableError(409, "Ashe is unavailable");
+      const card = table.pantry.pop();
+      const text = table.butlerClues.shift();
+      if (card) {
+        player.hand.push(card);
+        player.lastButlerDraw = { turn: turn.number, cardId: card };
+      }
+      if (text) {
+        const testimony = { turn: turn.number, text };
+        (table.butlerHistory ??= table.lastButlerClue ? [table.lastButlerClue] : []).push(testimony);
+        table.lastButlerClue = testimony;
+      }
+      completeAction(table, turn);
+      break;
+    }
+    case "read-inspector-note": {
+      const note = availableNotes(table).find(({ id }) => id === command.noteId);
+      if (!note || player.inspectorNotes.some(({ id }) => id === note.id)) {
+        throw new TableError(409, "That Inspector note is unavailable");
+      }
+      player.inspectorNotes.push(note);
+      completeAction(table, turn);
+      break;
+    }
+    case "look-at-item":
+      if (!itemInRoom(table, player.roomId)) throw new TableError(409, "There is no item to inspect in this room");
+      table.suggestion = null;
+      turn.phase = "observation";
+      break;
+    case "accuse":
+      if (player.roomId === EVIDENCE_ROOM) table.suggestion = null;
+      accuse(table, player, turn, command.cards);
+      break;
+  }
+  return null;
+}
+
+function privateSnapshot(table: Table, player: Player) {
+  const shown = new Set(player.shownCards.map(({ cardId }) => cardId));
+  const held = new Set(player.hand);
+  const inspected = new Set((player.observations ?? []).flatMap(({ cardId }) => cardId ? [cardId] : []));
+  const evidence = new Set(table.evidence);
+  const autoMarks = Array.from(new Set([...held, ...shown, ...inspected, ...evidence]), (cardId) => ({
+    cardId,
+    sources: [...(held.has(cardId) ? ["held"] : []), ...(shown.has(cardId) ? ["shown"] : []),
+      ...(inspected.has(cardId) ? ["inspected"] : []), ...(evidence.has(cardId) ? ["public"] : [])],
+  }));
+  const suggestion = table.suggestion;
+  const disproofOptions = suggestion?.status === "awaiting-disproof" && suggestion.responderId === player.id &&
+    nextDisproofAlarm(table) === null
+    ? matchingCards(player, suggestion.cards)
+    : [];
+  const challenge = table.turn?.phase === "observation" && table.turn.playerId === player.id
+    ? itemInRoom(table, player.roomId) : undefined;
+  const pending = table.pendingCardReturns ?? [];
+  const turnIn = table.turnIn?.playerIds.includes(player.id) ? {
+    ...table.lastTurnIn!, cardIds: player.hand,
+    selectedCardId: table.turnIn.choices[player.id] ?? null,
+  } : null;
+  return {
+    playerId: player.id, privateVersion: player.privateVersion ?? 0,
+    hand: player.hand, shownCards: player.shownCards, autoMarks,
+    sentCards: player.sentCards ?? [], observations: player.observations ?? [],
+    pendingShownCards: pending.filter(({ playerId }) => playerId === player.id)
+      .map(({ suggestionId, responderId, cardId, turn }) => ({ suggestionId, responderId, cardId, turn })),
+    pendingSentCards: pending.filter(({ responderId }) => responderId === player.id)
+      .map(({ suggestionId, playerId, cardId }) => ({ suggestionId, playerId, cardId })),
+    returnedCards: player.returnedCards ?? [], turnIn,
+    observation: challenge ? { scene: challenge.scene, question: challenge.question, choices: challenge.choices } : null,
+    surrenderCount: player.surrenderCount ?? 0,
+    surrenderOptions: table.turn?.phase === "surrender" && table.turn.playerId === player.id
+      ? player.hand : [],
+    lastButlerDraw: player.lastButlerDraw ?? null,
+    unreadInspectorNoteIds: availableNotes(table)
+      .filter(({ id }) => !player.inspectorNotes.some((note) => note.id === id))
+      .map(({ id }) => id),
+    notes: player.notes, eliminations: player.eliminations, disproofOptions,
+    lastAccusation: player.lastAccusation, inspectorNotes: player.inspectorNotes,
+  };
+}
+
+function turnActions(table: Table, player: Player | undefined, moves: Destination[]): Command["type"][] {
+  const turn = table.turn;
+  if (!turn || !player || table.turnIn) return [];
+  const flexible = table.rules.turnMode === "flexible";
+  switch (turn.phase) {
+    case "complete": return ["end-turn"];
+    case "surrender": return ["surrender"];
+    case "observation": return ["answer-observation"];
+    case "disprove": return [];
+    case "move":
+      if (!flexible) return moves.length ? ["move"] : ["end-turn"];
+      break;
+  }
+  const actions: Command["type"][] = ["suggest"];
+  if (moves.length) actions.push("move");
+  if (flexible) actions.push("end-turn");
+  if (player.roomId === EVIDENCE_ROOM) actions.push("accuse");
+  if (butlerAvailable(table)) actions.push("summon-butler");
+  if (itemInRoom(table, player.roomId)) actions.push("look-at-item");
+  if (availableNotes(table).length) {
+    actions.push("read-inspector-note");
+  }
+  return actions;
+}
+
+export function snapshot(table: Table, audience: Audience) {
+  const activePlayer = table.players.find(({ id }) => id === table.turn?.playerId);
+  const legalDestinations = !table.turnIn && table.turn?.phase === "move" && activePlayer
+    ? availableDestinations(table, activePlayer.roomId, table.turn.number)
+    : [];
+  const suggestion = table.status === "active" &&
+    (table.suggestion?.turn !== undefined || table.turn?.phase === "disprove") ? table.suggestion : null;
+  const disproofSteps = suggestion?.disproof?.steps ?? [];
+  const result = {
+    table: {
+      code: table.code, status: table.status, version: table.version, rules: table.rules,
+      players: table.players.map(({ id, name, suspectId, retired, bot }) => ({
+        id, name, suspectId, retired, ...(bot ? { bot: true } : {}),
+      })),
+      leadPlayerId: leadDetective(table)?.id ?? null,
+      startRequest: table.startRequest ?? null,
+      positions: Object.fromEntries(table.players.map(({ suspectId, roomId }) => [suspectId, roomId])),
+      evidence: table.evidence, pantryCount: table.pantry.length,
+      publicCardEvents: publicCardEvents(table),
+      turnIn: table.turnIn ? table.lastTurnIn! : null,
+      lastTurnIn: table.lastTurnIn ?? null,
+      turnInHistory: table.turnInHistory ?? (table.lastTurnIn ? [table.lastTurnIn] : []),
+      butlerAvailable: butlerAvailable(table),
+      lastButlerClue: table.lastButlerClue,
+      butlerHistory: table.butlerHistory ?? (table.lastButlerClue ? [table.lastButlerClue] : []),
+      butlerClueCount: table.caseProgress?.totalClues ?? null,
+      caseSettings: table.caseProgress?.settings ?? null,
+      startedAt: table.caseProgress?.startedAt ?? null,
+      caseStory: table.narrative ? {
+        setting: table.narrative.setting ?? "",
+        atmosphere: table.narrative.atmosphere ?? "",
+      } : null,
+      turnOrder: table.turnOrder ?? table.players.map(({ id }) => id),
+      lockedRooms: table.caseProgress?.lockedRooms ?? [],
+      announcements: table.announcements ?? [],
+      nextInterruptionAt: interruptionDeadline(table),
+      inspectorNoteIds: availableNotes(table).map(({ id }) => id),
+      itemRooms: (table.observations ?? []).flatMap(({ cardId, roomId }) => cardId ? [roomId] : []),
+      turn: table.turn ? { ...table.turn, legalDestinations, actions: turnActions(table, activePlayer, legalDestinations) } : null,
+      suggestion: suggestion ? publicSuggestion(suggestion) : null,
+      disproofSteps,
+      currentDisproofStep: nextDisproofAlarm(table) === null ? null : disproofSteps.at(-1) ?? null,
+      suggestionHistory: (table.suggestionHistory ?? []).map(publicSuggestion),
+      lastAccusation: table.lastAccusation,
+      accusationHistory: table.accusationHistory ?? (table.lastAccusation ? [table.lastAccusation] : []),
+      winnerPlayerId: table.winnerPlayerId,
+      revealedSolution: table.winnerPlayerId ? table.solution : null,
+      opening: table.narrative?.opening ?? null,
+      closing: table.winnerPlayerId ? table.narrative?.closing ?? null : null,
+    },
+  };
+  if (audience.role !== "player") return result;
+  const player = table.players.find(({ id }) => id === audience.playerId)!;
+  return { ...result, me: privateSnapshot(table, player) };
+}
+
+function publicSuggestion({ disproof: _disproof, ...suggestion }: Suggestion) {
+  return suggestion;
+}

@@ -1,0 +1,170 @@
+{
+  "S01": {
+    "name": "Miss Scarlet",
+    "image": "/images/suspects/Miss_Scarlet.png"
+  },
+  "S02": {
+    "name": "Colonel Mustard",
+    "image": "/images/suspects/Mustard.png"
+  },
+  "S03": {
+    "name": "Mrs. White",
+    "image": "/images/suspects/Mrs._White.png"
+  },
+  "S04": {
+    "name": "Mr. Green",
+    "image": "/images/suspects/Mr._Green.png"
+  },
+  "S05": {
+    "name": "Mrs. Peacock",
+    "image": "/images/suspects/Mrs_ Peacock.png"
+  },
+  "S06": {
+    "name": "Professor Plum",
+    "image": "/images/suspects/Prof._Plum.png"
+  },
+  "S07": {
+    "name": "Mrs. Meadow-Brook",
+    "image": "/images/suspects/Mrs._Meadow-brook.png"
+  },
+  "S08": {
+    "name": "Prince Azure",
+    "image": "/images/suspects/Prince_Azure.png"
+  },
+  "S09": {
+    "name": "Lady Lavender",
+    "image": "/images/suspects/Lady Lavendar.png"
+  },
+  "S10": {
+    "name": "Rusty",
+    "image": "/images/suspects/Rusty.png"
+  },
+  "I01": {
+    "name": "Spyglass",
+    "image": "/images/items/Spyglass.png"
+  },
+  "I02": {
+    "name": "Revolver",
+    "image": "/images/items/Revolver.png"
+  },
+  "I03": {
+    "name": "Rare Book",
+    "image": "/images/items/Rare_Book.png"
+  },
+  "I04": {
+    "name": "Medal",
+    "image": "/images/items/Medal.png"
+  },
+  "I05": {
+    "name": "Billfold",
+    "image": "/images/items/Billfold.png"
+  },
+  "I06": {
+    "name": "Gold Pen",
+    "image": "/images/items/Gold_Pen.png"
+  },
+  "I07": {
+    "name": "Letter Opener",
+    "image": "/images/items/Letter_Opener.png"
+  },
+  "I08": {
+    "name": "Crystal Paperweight",
+    "image": "/images/items/Crystal_Paperweight.png"
+  },
+  "I09": {
+    "name": "Pocket Watch",
+    "image": "/images/items/Pocket_watch.png"
+  },
+  "I10": {
+    "name": "Jade Hairpin",
+    "image": "/images/items/Jade_Hairpin.png"
+  },
+  "I11": {
+    "name": "Scarab Brooch",
+    "image": "/images/items/Scarab_Broach.png"
+  },
+  "L01": {
+    "name": "Hall",
+    "image": "/images/locations/Hall.png"
+  },
+  "L02": {
+    "name": "Lounge",
+    "image": "/images/locations/Lounge.png"
+  },
+  "L03": {
+    "name": "Dining Room",
+    "image": "/images/locations/Dining Room.png"
+  },
+  "L04": {
+    "name": "Kitchen",
+    "image": "/images/locations/Kitchen.png"
+  },
+  "L05": {
+    "name": "Ballroom",
+    "image": "/images/locations/Ballroom.png"
+  },
+  "L06": {
+    "name": "Conservatory",
+    "image": "/images/locations/Conservatory.png"
+  },
+  "L07": {
+    "name": "Billiard Room",
+    "image": "/images/locations/Billiard_Room.png"
+  },
+  "L08": {
+    "name": "Library",
+    "image": "/images/locations/Library.png"
+  },
+  "L09": {
+    "name": "Study",
+    "image": "/images/locations/Study.png"
+  },
+  "L10": {
+    "name": "Rose Garden",
+    "image": "/images/locations/Rose Garden.png"
+  },
+  "L11": {
+    "name": "Fountain",
+    "image": "/images/locations/Fountain.png"
+  },
+  "T01": {
+    "name": "Dawn",
+    "image": "/images/times/Dawn.png"
+  },
+  "T02": {
+    "name": "Breakfast",
+    "image": "/images/times/Breakfast.png"
+  },
+  "T03": {
+    "name": "Late Morning",
+    "image": "/images/times/Late Morning.png"
+  },
+  "T04": {
+    "name": "Lunch",
+    "image": "/images/times/Lunch.png"
+  },
+  "T05": {
+    "name": "Early Afternoon",
+    "image": "/images/times/Early Afternoon.png"
+  },
+  "T06": {
+    "name": "Tea Time",
+    "image": "/images/times/Tea_Time.png"
+  },
+  "T07": {
+    "name": "Dusk",
+    "image": "/images/times/Dusk.png"
+  },
+  "T08": {
+    "name": "Dinner",
+    "image": "/images/times/Dinner.png"
+  },
+  "T09": {
+    "name": "Night",
+    "image": "/images/times/Night.png"
+  },
+  "T10": {
+    "name": "Midnight",
+    "image": "/images/times/Midnight.png"
+  }
+}

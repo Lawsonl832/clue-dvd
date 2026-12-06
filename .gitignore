@@ -37,3 +37,6 @@ lerna-debug.log*
 !.env.example
 .claude/
 tmp/ai-evals/
+
+# Real board art: private use only, never push
+public/images/board/

@@ -147,6 +147,7 @@ export async function generateMysteryV2(providerSource: string | MysteryProvider
   recentCluePatternSignatures?: string[];
   onProgress?: (event: MysteryProgressEvent) => void | Promise<void>;
   provider?: StructuredCaller;
+  publishDebug?: boolean;
   /**
    * Deterministic search tuning. Production callers should leave these unset:
    * the defaults compare five independently simulated, fair-play days. Tests
@@ -172,7 +173,7 @@ export async function generateMysteryV2(providerSource: string | MysteryProvider
     startedAt: new Date(startedAt).toISOString(),
     setup: { seed: params.setup.seed, answer, occasionFamily, occasionSpine, recentSignatures, recentCluePatternSignatures },
   };
-  lastMysteryEngineDebug = debug;
+  if (params.publishDebug !== false) lastMysteryEngineDebug = debug;
 
   const emit = async (stage: MysteryProgressStage, message: string, progress: number) => {
     await params.onProgress?.({ stage, message, progress, elapsedMs: Date.now() - startedAt });

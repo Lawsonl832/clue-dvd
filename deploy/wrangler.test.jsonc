@@ -1,0 +1,70 @@
+/**
+ * Isolated Cloudflare test deployment config for the Clue digital table.
+ *
+ * Keeps the owner's existing `clue-dvd` Worker and D1 database untouched.
+ * See deploy/DEPLOY.md for exact ordered setup, build, deploy, and teardown commands.
+ *
+ * IMPORTANT BEFORE FIRST DEPLOY:
+ * 1. Create the test D1 database:
+ *      pnpm exec wrangler d1 create clue-digital-test-db
+ *    and replace REPLACE_WITH_D1_DATABASE_ID below with the returned UUID.
+ * 2. Seed D1 and run pnpm build before deploying (see deploy/DEPLOY.md).
+ * 3. Workers Free vs Paid:
+ *    - `new_sqlite_classes` below works on BOTH Workers Free and Workers Paid.
+ *    - DEV01 gameplay + cached AI mysteries run on Workers Free ($0/mo).
+ *    - Live on-demand AI01 mystery generation requires Workers Paid ($5/mo)
+ *      because V3 world simulation takes >10 ms CPU; uncomment `limits.cpu_ms`
+ *      below on Workers Paid.
+ */
+{
+	"$schema": "../node_modules/wrangler/config-schema.json",
+	"name": "clue-digital-test",
+	"main": "../src/index.ts",
+	"compatibility_date": "2025-09-27",
+	"workers_dev": true,
+	"assets": {
+		"binding": "ASSETS",
+		"directory": "../dist/client"
+	},
+	"observability": {
+		"enabled": true
+	},
+	// Workers Paid ($5/mo) only — uncomment when running live AI01 generation so
+	// unlucky 5-world V3 solver seeds (up to ~32 s CPU) do not hit the 30 s default.
+	// Leave commented out on Workers Free (Free enforces a fixed 10 ms CPU limit).
+	// "limits": {
+	// 	"cpu_ms": 120000
+	// },
+	"vars": {
+		"AI_LIVE_GENERATION": "off",
+		"AI_SPEND_CAP_CENTS": "300",
+		"AI_MYSTERY_MODEL": "anthropic/claude-fable-5",
+		"AI_MYSTERY_REASONING_EFFORT": "max"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "clue-digital-test-db",
+			// Placeholder UUID — replace with output of `wrangler d1 create clue-digital-test-db`
+			"database_id": "e8c014f9-b63f-46bd-af77-0d433464937f",
+			"migrations_dir": "../migrations"
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "PHONE_SESSION_HUB",
+				"class_name": "PhoneSessionHub"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			// SQLite-backed Durable Objects work on BOTH Workers Free and Workers Paid
+			// (unlike legacy `new_classes`, which requires Paid). PhoneSessionHub stores
+			// table snapshots in D1 and uses DO solely for serialization + WebSocket hibernation.
+			"new_sqlite_classes": ["PhoneSessionHub"]
+		}
+	]
+}

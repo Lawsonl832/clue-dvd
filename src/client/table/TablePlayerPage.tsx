@@ -1,0 +1,335 @@
+import { useBoardScan } from "./useBoardScan";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Menu } from "lucide-react";
+import { clearTableSeat, isLiveTable, leaveTable, loadToken, sendTableCommand, type PlayerView, type PublicTable, type TableSnapshot } from "./api";
+import { CardTransfer, liftCard, type Transfer } from "./CardTransfer";
+import { PhoneFrame, returnToPhoneJoin } from "./common";
+import { cardNames, pawnColors } from "./data";
+import { cardHaptic } from "./haptics";
+import { HandDock } from "./HandDock";
+import { AccusationReveal, useAccusationReveal } from "./AccusationReveal";
+import { Cluepad } from "./Cluepad";
+import { PrivateNotes, SolvedCase } from "./PlayerNotebook";
+import { TurnActions } from "./TurnActions";
+import { DisproofTicker } from "./DisproofRound";
+import { useTable } from "./useTable";
+import { CaseFile, useTimeline, useUnread } from "./Timeline";
+import { Icon, type IconName } from "./icons";
+import { Sheet } from "./Sheet";
+import { CardImg } from "./card-art";
+import { Card, Medallion } from "./Card";
+import type { CSSProperties } from "react";
+import "./phone-ui.css";
+
+type Flight = Transfer & { settled?: boolean };
+
+function receiptsFor(me: PlayerView, table: PublicTable) {
+  const seat = (playerId?: string) => table.players.find(({ id }) => id === playerId);
+  const flight = (direction: Flight["direction"], suggestionId: string, cardId: string, playerId?: string, turn?: number): Flight => ({
+    id: suggestionId, cardId, direction, turn,
+    name: seat(playerId)?.name ?? "another detective", suspectId: seat(playerId)?.suspectId ?? "",
+  });
+  return {
+    sent: me.sentCards.map(({ suggestionId, cardId, playerId }) => flight("sent", suggestionId, cardId, playerId)),
+    // Older tables have no pending list; then every new receipt still plays once.
+    received: (me.pendingShownCards ?? me.shownCards).map((receipt) =>
+      flight("received", receipt.suggestionId, receipt.cardId, receipt.responderId, receipt.turn)),
+    returned: me.returnedCards ?? [],
+  };
+}
+
+/** Plays each private card delivery once, keyed by suggestion, and restores an unacknowledged receipt after a reload. */
+function useCardFlights(view: TableSnapshot | null) {
+  const seen = useRef<Set<string> | null>(null);
+  const [queue, setQueue] = useState<Flight[]>([]);
+  const [returning, setReturning] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!view?.me) return;
+    const first = seen.current === null;
+    const known = seen.current ??= new Set();
+    const { sent, received, returned } = receiptsFor(view.me, view.table);
+    const fresh: Flight[] = [];
+    for (const item of sent) {
+      if (known.has(`sent:${item.id}`)) continue;
+      known.add(`sent:${item.id}`);
+      if (!first) fresh.push(item);
+    }
+    for (const item of received) {
+      if (known.has(`received:${item.id}`)) continue;
+      known.add(`received:${item.id}`);
+      if (!first) fresh.push(item);
+      else if (view.me.pendingShownCards) fresh.push({ ...item, settled: true });
+    }
+    for (const { suggestionId, cardId } of returned) {
+      if (known.has(`returned:${suggestionId}`)) continue;
+      known.add(`returned:${suggestionId}`);
+      if (!first) {
+        setReturning(cardId);
+        cardHaptic("cardReceived");
+      }
+    }
+    if (fresh.length) setQueue((current) => [...current, ...fresh]);
+  }, [view]);
+
+  useEffect(() => {
+    if (!returning) return;
+    const timer = window.setTimeout(() => setReturning(null), 1000);
+    return () => window.clearTimeout(timer);
+  }, [returning]);
+
+  return { flight: queue[0] ?? null, next: () => setQueue((current) => current.slice(1)), returning };
+}
+
+type TabName = "Turn" | "Case File" | "Cluepad" | "Notes";
+const tabIcons: Record<TabName, IconName> = { Turn: "move", "Case File": "file", Cluepad: "note", Notes: "pen" };
+
+/** A short "Your turn" moment each time the turn comes to you: a haptic and a banner that slides in and away. */
+function useYourTurn(ownTurn: number | undefined) {
+  const [shown, setShown] = useState<number | null>(null);
+  useEffect(() => {
+    if (!ownTurn) return;
+    setShown(ownTurn);
+    cardHaptic("turn");
+    try { navigator.vibrate?.(35); } catch { /* Not every browser vibrates. */ }
+    const timer = window.setTimeout(() => setShown(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [ownTurn]);
+  return shown;
+}
+
+/** Opens a sheet with an Inspector's note the moment this player reads it. */
+function useFreshNote(me: PlayerView | undefined) {
+  const known = useRef<Set<string> | null>(null);
+  const [note, setNote] = useState<{ id: string; text: string } | null>(null);
+  useEffect(() => {
+    if (!me) return;
+    const first = known.current === null;
+    const seen = known.current ??= new Set();
+    for (const entry of me.inspectorNotes) {
+      if (seen.has(entry.id)) continue;
+      seen.add(entry.id);
+      if (!first) setNote(entry);
+    }
+  }, [me]);
+  return [note, () => setNote(null)] as const;
+}
+
+function JoinedTable({ code, token }: { code: string; token: string }) {
+  const { view, busy, online, error, command, move, unavailable, wasLive } = useTable(code, token);
+  const [tab, setTab] = useState<TabName>("Turn");
+  const [tabMotion, setTabMotion] = useState(1);
+  const { flight, next, returning } = useCardFlights(view);
+  const table = view?.table;
+  const ended = !!table && !isLiveTable(table);
+  const clearSeat = useCallback(() => {
+    clearTableSeat("player", code, token);
+    (window as Window & { ClueNative?: { clearSeat?: (code: string) => void } }).ClueNative?.clearSeat?.(code);
+  }, [code, token]);
+  const returnToJoin = unavailable || (ended && !wasLive);
+  useEffect(() => {
+    if (unavailable || ended) clearSeat();
+    if (returnToJoin) returnToPhoneJoin();
+  }, [clearSeat, ended, returnToJoin, unavailable]);
+
+  function exitGame() {
+    const message = table?.status === "active"
+      ? "Exit game? Your detective will retire and their cards will go to the Evidence Room."
+      : "Exit this game?";
+    if (!window.confirm(message)) return;
+    void leaveTable(code, token).catch(() => { /* The local exit also works while offline. */ });
+    clearSeat();
+    returnToPhoneJoin();
+  }
+  const scanUrl = useBoardScan(code, token, table?.status === "active");
+  const me = view?.me;
+  const player = table?.players.find(({ id }) => id === me?.playerId);
+  const disproof = !!me?.disproofOptions.length;
+  const surrender = !!me?.surrenderCount;
+  const ownTurn = table?.turn?.playerId === me?.playerId ? table?.turn?.number : undefined;
+  const turnIn = me?.turnIn ?? null;
+  const [turnInPick, setTurnInPick] = useState<string | null>(null);
+  useEffect(() => { setTurnInPick(null); }, [turnIn?.id]);
+  const { reveal, guess, close } = useAccusationReveal(code, me?.playerId, me?.lastAccusation);
+  const revealOverlay = reveal && <AccusationReveal key={reveal.turn} result={reveal} guess={guess} onClose={close} />;
+
+  const events = useTimeline(code, table, me, move);
+  const unread = useUnread(code, me?.playerId, events, tab === "Case File");
+  const banner = useYourTurn(table?.status === "active" ? ownTurn : undefined);
+  const [freshNote, closeNote] = useFreshNote(me);
+  const lastNote = useRef(freshNote);
+  if (freshNote) lastNote.current = freshNote;
+  // Notes save in the background, outside the one-command-at-a-time lock, so typing never blocks a turn action.
+  const saveNotes = useCallback((notes: string) =>
+    sendTableCommand(code, token, { type: "pad", notes }).then(() => true, () => false), [code, token]);
+
+  useEffect(() => {
+    if (disproof || surrender || ownTurn) setTab("Turn");
+  }, [disproof, surrender, ownTurn]);
+
+  // A card the suggester still holds up is out of the fan until it comes back.
+  const away = [
+    ...(me?.pendingSentCards ?? []).map(({ cardId }) => cardId),
+    ...(flight?.direction === "sent" ? [flight.cardId] : []),
+  ].filter((cardId) => cardId !== returning);
+  const suggester = table?.players.find(({ id }) => id === table.suggestion?.playerId);
+  const dock = !table || !me || table.status !== "active" ? null : disproof && table.turn && table.suggestion ? {
+    choices: me.disproofOptions, prompt: "Choose which card to show", verb: "Show",
+    note: undefined,
+    stage: {
+      eyebrow: `You can prove ${suggester?.name ?? "them"} wrong`,
+      title: `Choose which card to show ${suggester?.name ?? "the suggester"}`,
+      detail: Object.values(table.suggestion.cards).filter(Boolean).map((id) => cardNames[id!]).join(" · "),
+      note: `Only ${suggester?.name ?? "the suggester"} will see the card you choose.`,
+    },
+    choose: (cardId: string, element: HTMLElement) => {
+      liftCard(cardId, element);
+      void command({ type: "disprove", turn: table.turn!.number, suggestionId: table.suggestion!.id, cardId })
+        .then((ok) => { if (!ok) element.classList.remove("table-art-card-lifting"); });
+    },
+  } : turnIn && table.status === "active" ? {
+    // Select, then confirm: a tap in the fan only picks the card (owner item 57).
+    choices: turnIn.cardIds,
+    prompt: turnInPick && turnInPick !== turnIn.selectedCardId ? `Turn in ${cardNames[turnInPick]}?`
+      : turnIn.selectedCardId ? `Turning in ${cardNames[turnIn.selectedCardId]} · tap another to change` : "Tap a card to turn in",
+    verb: "Select", note: undefined,
+    selected: turnInPick ?? turnIn.selectedCardId ?? null,
+    confirm: turnInPick && turnInPick !== turnIn.selectedCardId ? {
+      label: `Confirm · ${cardNames[turnInPick]}`,
+      onConfirm: () => { void command({ type: "choose-turn-in", turn: turnIn.turn, turnInId: turnIn.id, cardId: turnInPick }); },
+    } : undefined,
+    choose: (cardId: string) => { setTurnInPick(cardId); cardHaptic("selection"); },
+  } : {
+    choices: [], prompt: undefined, verb: undefined, choose: undefined,
+    note: me.pendingSentCards?.length ? `${cardNames[me.pendingSentCards[0].cardId]} is with ${
+      table.players.find(({ id }) => id === me.pendingSentCards![0].playerId)?.name ?? "the suggester"}` : undefined,
+  };
+
+  // The hand dock is the hand, so there is no separate Hand tab.
+  const tabs: readonly TabName[] = ended ? ["Case File", "Cluepad", "Notes"] : ["Turn", "Case File", "Cluepad", "Notes"];
+  const selectedTab: TabName = ended && tab === "Turn" ? "Case File" : tab;
+  const tabIndex = tabs.indexOf(selectedTab);
+  const choose = (name: TabName) => {
+    if (name === selectedTab) return;
+    setTabMotion(tabs.indexOf(name) > tabIndex ? 1 : -1);
+    setTab(name);
+    cardHaptic("selection");
+  };
+  const notebook = table && me && <>
+    <nav className="ui-tabs table-tabs" role="tablist" aria-label="Detective notebook"
+      style={{ "--count": tabs.length, "--index": tabIndex } as CSSProperties}>
+      <span className="ui-tabs-thumb" aria-hidden="true" />
+      {tabs.map((name) => (
+        <button key={name} type="button" role="tab" aria-selected={selectedTab === name}
+          className={`phone-tab${selectedTab === name ? " active" : ""}${name === "Cluepad" && flight?.direction === "received" ? " table-tab-stamped" : ""}`}
+          onClick={() => choose(name)}>
+          <Icon name={tabIcons[name]} size={17} />
+          <span>{name}</span>
+          {name === "Case File" && unread > 0 && selectedTab !== name && <b className="ui-badge" key={unread} aria-label={`${unread} new`}>{unread > 9 ? "9+" : unread}</b>}
+        </button>
+      ))}
+    </nav>
+    {selectedTab !== "Turn" && table.status === "active" && <DisproofTicker table={table} viewerId={me.playerId} />}
+    <div className="table-phone-content ui-panel" key={selectedTab} role="tabpanel" aria-label={selectedTab}
+      style={{ "--dir": tabMotion } as CSSProperties}>
+      {selectedTab === "Turn" && table.status === "active" && <TurnActions key={table.turn?.number} me={me} table={table} scanUrl={scanUrl}
+        disabled={busy || !online} command={command} suggesterName={suggester?.name} />}
+      {selectedTab === "Case File" && <CaseFile events={events} currentTurn={table.status === "active" ? table.turn?.number : undefined} />}
+      {selectedTab === "Cluepad" && <Cluepad me={me} table={table} onSave={(pad) => command({ type: "pad", ...pad })} />}
+      {selectedTab === "Notes" && <PrivateNotes me={me} turn={table.turn?.number} onSave={saveNotes} />}
+    </div>
+  </>;
+
+  if (returnToJoin) return null;
+
+  if (table && ended) {
+    return (
+      <PhoneFrame title="Case Closed" suspectId={player?.suspectId} still="end">
+        <section className="phone-card phone-stack">
+          <p role="status">This investigation has ended</p>
+          <button type="button" className="phone-button" onClick={returnToPhoneJoin}>Join a new game</button>
+        </section>
+        {table.status === "finished" && <SolvedCase table={table} />}
+        {table.status === "finished" && revealOverlay}
+        {table.status === "finished" && notebook && <details className="table-phone-revisit">
+          <summary className="phone-button secondary">Review notebook</summary>
+          {notebook}
+        </details>}
+      </PhoneFrame>
+    );
+  }
+
+  return (
+    <PhoneFrame suspectId={player?.suspectId} still={!table ? "connect" : table.status === "lobby" ? "lobby" : undefined}
+      headerAction={<details className="table-game-menu">
+        <summary aria-label="Game menu" title="Game menu"><Menu size={20} aria-hidden="true" /></summary>
+        <button type="button" className="phone-button secondary" onClick={exitGame}>Exit game</button>
+      </details>}
+      subtitle={player ? `${player.name} · ${cardNames[player.suspectId]} · Code ${code}` : `Digital table · Code ${code}`}>
+      {!online && <p className="table-connection" role="status">{view ? "Reconnecting…" : "Connecting to the table…"}</p>}
+      {error && <p className="table-error" role="alert">{error}</p>}
+      {table?.status === "lobby" && (
+        <section className="phone-card phone-stack table-lobby">
+          <h2 className="phone-section-title">Waiting for the host to deal<i className="ui-dots" aria-hidden="true"><b /><b /><b /></i></h2>
+          <p className="table-lobby-count">{table.players.length} {table.players.length === 1 ? "detective" : "detectives"} at the table</p>
+          {/* The detectives as their cards in a lineup, each in their colour (owner item 62). */}
+          <ul className="table-lobby-lineup">{table.players.map((seat, index) => (
+            <li key={seat.id} className={seat.id === me?.playerId ? "me" : ""}
+              style={{ "--suspect": pawnColors[seat.suspectId], "--i": index } as CSSProperties}>
+              <span className="table-join-cardframe"><Card id={seat.suspectId} size="fill" sizes="(min-width: 700px) 120px, 26vw" label="" /></span>
+              <strong>{seat.id === me?.playerId ? "You" : seat.name}</strong>
+              <small>{cardNames[seat.suspectId]}</small>
+            </li>))}
+          </ul>
+        </section>
+      )}
+      {turnIn && table?.status === "active" && <section className="phone-card phone-stack table-inspector-call" aria-label="Inspector Brown">
+        <h2 className="phone-section-title">Inspector Brown</h2>
+        {turnIn.message && <p>{turnIn.message}</p>}
+        <p className="table-status" role="status">{turnIn.selectedCardId
+          ? `You chose ${cardNames[turnIn.selectedCardId]}. It goes face up on the main screen once everyone has chosen.`
+          : "Tap a card in your hand, then confirm it below."}</p>
+      </section>}
+      {table && me && table.status !== "lobby" && <>
+        {banner && player && <div className="ui-turn-banner" role="status" key={banner}
+          style={{ "--who": pawnColors[player.suspectId] } as CSSProperties}>
+          <Medallion id={player.suspectId} size={48} />
+          <span><small>Turn {banner}</small><strong>Your turn</strong></span>
+        </div>}
+        {notebook}
+        {dock && <HandDock cards={me.hand} choices={dock.choices} prompt={dock.prompt} verb={dock.verb} note={dock.note}
+          stage={"stage" in dock ? dock.stage : undefined}
+          selected={"selected" in dock ? dock.selected : undefined} confirm={"confirm" in dock ? dock.confirm : undefined}
+          away={away} returning={returning} onChoose={dock.choose} disabled={busy || !online} />}
+      </>}
+      <Sheet open={!!freshNote} onClose={closeNote} label="Inspector’s note" tone="private">
+        {lastNote.current && <div className="ui-sheet-body ui-note-reveal">
+          <span className="ui-note-art"><CardImg id="inspector" highResolution sizes="(min-width: 700px) 480px, 90vw" alt="" /></span>
+          <span className="ui-kicker"><Icon name="lock" size={12} /> Only you · Inspector Brown</span>
+          <h3 className="ui-sheet-title">Inspector’s Note {lastNote.current.id.match(/\d+/)?.[0]}</h3>
+          <blockquote>{lastNote.current.text}</blockquote>
+          <p className="ui-sheet-foot">Filed in your Notes and the Case File.</p>
+          <button type="button" className="phone-button" onClick={closeNote}>Noted</button>
+        </div>}
+      </Sheet>
+      {revealOverlay}
+      {flight && table && <CardTransfer key={`${flight.direction}:${flight.id}`} transfer={flight} settled={flight.settled} onDone={next}
+        acknowledgementDisabled={busy || !online}
+        onAcknowledge={flight.direction === "received" ? () =>
+          command({ type: "ack-shown-card", turn: flight.turn ?? table.turn?.number ?? 1, suggestionId: flight.id })
+          : undefined} />}
+    </PhoneFrame>
+  );
+}
+
+export default function TablePlayerPage({ code }: { code: string }) {
+  const [token] = useState(() => loadToken("player", code));
+  useEffect(() => {
+    if (!token) {
+      clearTableSeat("player", code);
+      returnToPhoneJoin();
+    }
+  }, [code, token]);
+  if (token) return <JoinedTable code={code} token={token} />;
+  return null;
+}

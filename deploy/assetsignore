@@ -1,0 +1,12 @@
+# Copy to dist/client/.assetsignore (or public/.assetsignore) before `wrangler deploy`.
+# Syntax matches .gitignore. Wrangler skips matching files when uploading static assets.
+
+# Private Hasbro board artwork — NEVER serve publicly
+images/board/
+images/board/**
+
+# Local dev / OS artifacts (defense in depth)
+.dev.vars
+.dev.vars.*
+.DS_Store
+**/.DS_Store

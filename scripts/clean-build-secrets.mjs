@@ -15,3 +15,5 @@ function removeSecretArtifacts(directory) {
 }
 
 removeSecretArtifacts(distDirectory);
+
+rmSync(new URL("client/images/board/", distDirectory), { recursive: true, force: true });

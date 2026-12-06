@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { lazy, Suspense, useState, useEffect, useRef } from "react";
 import { Menu } from "lucide-react";
 import HomePage from "./pages/HomePage";
 import GamePage from "./pages/GamePage";
@@ -16,14 +16,25 @@ import {
   DialogTitle,
 } from "@/client/components/ui/dialog";
 
+const JoinTablePage = lazy(() => import("./table/JoinTablePage"));
+const TablePlayerPage = lazy(() => import("./table/TablePlayerPage"));
+const TableHostPage = lazy(() => import("./table/TableHostPage"));
+const loadingTable = <div role="status" className="lux-splash"><span className="lux-splash-mark">CLUE</span><span className="lux-eyebrow">Opening the digital table…</span></div>;
+
 type Route =
   | { page: "home" }
   | { page: "game"; gameId: string }
   | { page: "hostLobby" }
+  | { page: "tableHost" | "tableJoin" | "tablePlay"; code: string }
   | { page: "phone"; view: "join" | "host" | "player"; code?: string };
 
 function parseRoute(): Route {
   const hash = window.location.hash.slice(1);
+  const digital = /^\/table\/(host|join|play)\/([A-Z2-9]{6})$/i.exec(hash);
+  if (digital) {
+    const page = digital[1] === "host" ? "tableHost" : digital[1] === "join" ? "tableJoin" : "tablePlay";
+    return { page, code: digital[2].toUpperCase() };
+  }
   if (hash.startsWith("/game/")) {
     return { page: "game", gameId: hash.slice(6) };
   }
@@ -34,10 +45,11 @@ function parseRoute(): Route {
     return { page: "phone", view: "host" };
   }
   if (hash.startsWith("/phone/session/")) {
-    const code = hash.slice(15).split("?")[0];
+    const code = hash.slice(15).split("?")[0].toUpperCase();
+    if (/^[A-Z2-9]{6}$/.test(code)) return { page: "tablePlay", code };
     return { page: "phone", view: "player", code };
   }
-  if (hash.startsWith("/phone")) {
+  if (hash.startsWith("/phone") || ((!hash || hash === "/") && new URLSearchParams(window.location.search).has("code"))) {
     return { page: "phone", view: "join" };
   }
   return { page: "home" };
@@ -55,7 +67,7 @@ export default function App() {
   const fadeTimerRef = useRef<number | null>(null);
   const targetVolumeRef = useRef(0.35);
 
-  const shouldRenderMusic = route.page === "home" || route.page === "game";
+  const shouldRenderMusic = route.page === "home" || route.page === "game" || route.page === "tableHost";
   const shouldPlayMusic = shouldRenderMusic && !musicMuted && !musicPaused;
 
   useEffect(() => {
@@ -117,6 +129,13 @@ export default function App() {
     window.location.hash = path;
   };
 
+  if (route.page === "tableJoin") return (
+    <Suspense fallback={loadingTable}><JoinTablePage key={route.code} code={route.code} onNavigate={navigate} /></Suspense>
+  );
+  if (route.page === "tablePlay") return (
+    <Suspense fallback={loadingTable}><TablePlayerPage key={route.code} code={route.code} /></Suspense>
+  );
+
   if (route.page === "hostLobby") {
     return <HostLobbyPage onNavigate={navigate} />;
   }
@@ -168,77 +187,20 @@ export default function App() {
           </div>
         </DialogContent>
       </Dialog>
-      {route.page === "home" && (
-        <header className="host-header">
-          <div className="host-header-inner">
-            {/* Art Deco corner ornaments */}
-            <div className="host-header-corner host-header-corner-tl" />
-            <div className="host-header-corner host-header-corner-tr" />
-
-            {/* Decorative top line */}
-            <div className="host-header-deco-line" />
-
-            {/* Title section */}
-            <div className="host-header-title-section">
-              <span className="host-header-subtitle-top">A Mystery at Tudor Mansion</span>
-              <h1 className="host-header-title">Clue</h1>
-              <div className="host-header-divider">
-                <span className="host-header-divider-line" />
-                <span className="host-header-divider-diamond" />
-                <span className="host-header-divider-line" />
-              </div>
-              <span className="host-header-subtitle">DVD Game</span>
-              <span className="host-header-year">Anno 1926</span>
-            </div>
-
-            {/* Navigation */}
-            <nav className="host-header-nav">
-              <a
-                href="#/"
-                className={cn(
-                  "host-header-nav-link",
-                  route.page === "home" && "active"
-                )}
-              >
-                <span className="host-header-nav-icon">&#9670;</span>
-                Investigations
-                <span className="host-header-nav-icon">&#9670;</span>
-              </a>
-            </nav>
-          </div>
-        </header>
-      )}
-
-      <main className="max-w-6xl mx-auto p-8 flex-1">
-        {route.page === "home" ? (
-          <HomePage onNavigate={navigate} />
-        ) : (
+      {route.page === "home" ? (
+        <HomePage onNavigate={navigate} />
+      ) : (
+      <main className={`max-w-6xl mx-auto p-8 flex-1${route.page === "tableHost" ? " table-host-main" : ""}`}>
+        {route.page === "tableHost" ? (
+          <Suspense fallback={loadingTable}><TableHostPage key={route.code} code={route.code} /></Suspense>
+        ) : route.page === "game" ? (
           <GamePage
             gameId={route.gameId}
             onNavigate={navigate}
             onMusicPauseChange={setMusicPaused}
           />
-        )}
+        ) : null}
       </main>
-
-      {route.page === "home" && (
-        <footer className="host-footer">
-          <div className="host-footer-inner">
-            <div className="host-footer-deco">
-              <span className="host-footer-deco-line" />
-              <span className="host-footer-deco-diamond" />
-              <span className="host-footer-deco-line" />
-            </div>
-            <div className="host-footer-content">
-              <span className="host-footer-text">Tudor Mansion</span>
-              <span className="host-footer-dot">&#8226;</span>
-              <span className="host-footer-text">Est. 1926</span>
-            </div>
-            <p className="host-footer-tagline">
-              &ldquo;The truth shall be revealed&rdquo;
-            </p>
-          </div>
-        </footer>
       )}
     </>
   );

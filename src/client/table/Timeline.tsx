@@ -1,0 +1,149 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import type { MoveEvent } from "../../table/model";
+import type { PlayerView, PublicTable } from "./api";
+import { Card } from "./Card";
+import { cardNames, pawnColors } from "./data";
+import { Icon } from "./icons";
+import { Sheet } from "./Sheet";
+import {
+  buildTimeline, emptyMemory, filterTimeline, groupByTurn, loadMemory, remember, saveMemory,
+  type TimelineEvent, type TimelineFilter, type TimelineMemory,
+} from "./case-file-model";
+
+/** Builds the Case File from the snapshot and keeps this phone's memory of moves, note reads and Ashe's draws. */
+export function useTimeline(code: string, table: PublicTable | undefined, me: PlayerView | undefined, move: MoveEvent | null) {
+  const playerId = me?.playerId;
+  const [memory, setMemory] = useState<TimelineMemory>(emptyMemory);
+  const loadedFor = useRef<string | null>(null);
+  const previous = useRef<PublicTable | null>(null);
+
+  useLayoutEffect(() => {
+    if (!playerId || loadedFor.current === playerId) return;
+    loadedFor.current = playerId;
+    setMemory(loadMemory(code, playerId));
+  }, [code, playerId]);
+
+  useEffect(() => {
+    if (!table || !me || loadedFor.current !== me.playerId) return;
+    const seen = move ? { turn: move.turn, suspectId: move.suspectId, playerId: move.playerId, from: move.fromRoomId, to: move.toRoomId, via: move.via } : null;
+    setMemory((current) => {
+      const next = remember(current, table, me, previous.current, seen);
+      if (next !== current) saveMemory(code, me.playerId, next);
+      return next;
+    });
+    previous.current = table;
+  }, [code, table, me, move]);
+
+  return useMemo(() => (table && me ? buildTimeline(table, me, memory) : []), [table, me, memory]);
+}
+
+/** Unread count for the tab badge: events that arrived since the Case File was last open, remembered per seat. */
+export function useUnread(code: string, playerId: string | undefined, events: TimelineEvent[], viewing: boolean) {
+  const key = playerId ? `clue-table-timeline-read:${code}:${playerId}` : null;
+  const [read, setRead] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    try {
+      const saved = localStorage.getItem(key);
+      // A first visit counts what is already on the table as read, so a reload never floods the badge.
+      setRead(new Set(saved ? JSON.parse(saved) as string[] : events.map(({ key: id }) => id)));
+    } catch { setRead(new Set(events.map(({ key: id }) => id))); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  useEffect(() => {
+    if (!viewing || !read || !key) return;
+    if (events.every(({ key: id }) => read.has(id))) return;
+    const next = new Set([...read, ...events.map(({ key: id }) => id)]);
+    setRead(next);
+    try { localStorage.setItem(key, JSON.stringify([...next].slice(-600))); } catch { /* Badge resets next visit. */ }
+  }, [viewing, events, read, key]);
+  return read ? events.filter(({ key: id, group }) => group !== "moves" && !read.has(id)).length : 0;
+}
+
+const filters: { id: TimelineFilter; label: string }[] = [
+  { id: "all", label: "All" }, { id: "suggestions", label: "Suggestions" }, { id: "clues", label: "Clues" },
+];
+
+function EventRow({ event, fresh, onCard }: { event: TimelineEvent; fresh: boolean; onCard: (cardId: string) => void }) {
+  const color = event.suspectId ? pawnColors[event.suspectId] : undefined;
+  const style = color ? { "--who": color } as CSSProperties : undefined;
+  return (
+    <li className={`tl-event tl-${event.icon}${event.private ? " tl-private" : ""}${fresh ? " ui-enter" : ""}${event.group === "moves" ? " tl-quiet" : ""}`}
+      style={style}>
+      <span className={`tl-icon${color ? " tl-icon-who" : ""}`}><Icon name={event.icon} size={17} /></span>
+      <div className="tl-body">
+        <p className="tl-line"><strong>{event.who}</strong> {event.title}</p>
+        {event.private && <span className="tl-seal"><Icon name="lock" size={11} /> Only you</span>}
+        {event.body && <p className="tl-text">{event.body}</p>}
+        {(event.cards?.length || event.faceDown) && <div className="tl-cards">
+          {event.cards?.map((id) => <button type="button" key={id} className="tl-card" aria-label={`${cardNames[id] ?? id}: view card`}
+            onClick={() => onCard(id)}><Card id={id} size="fill" sizes="64px" label="" /></button>)}
+          {Array.from({ length: event.faceDown ?? 0 }, (_, index) => <span key={index} className="tl-card tl-card-back" aria-label="A card shown face down">
+            <Card id="back" state="back" size="fill" sizes="64px" label="" /></span>)}
+        </div>}
+      </div>
+    </li>
+  );
+}
+
+/** The Case File: every event of the case grouped by turn, newest at the bottom, private moments sealed. */
+export function CaseFile({ events, currentTurn }: { events: TimelineEvent[]; currentTurn?: number }) {
+  const [filter, setFilter] = useState<TimelineFilter>("all");
+  const [zoom, setZoom] = useState<string | null>(null);
+  const lastZoom = useRef<string | null>(null);
+  if (zoom) lastZoom.current = zoom;
+  const zoomed = zoom ?? lastZoom.current;
+  const shown = filterTimeline(events, filter);
+  const groups = groupByTurn(shown);
+  const known = useRef<Set<string> | null>(null);
+  const end = useRef<HTMLDivElement>(null);
+  const count = (id: TimelineFilter) => id === "all" ? events.filter(({ group }) => group !== "moves").length : filterTimeline(events, id).length;
+
+  // Opening the file lands on the latest entry; while you read near the end, new entries glide into view.
+  useLayoutEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [filter]);
+  const last = shown.at(-1)?.key;
+  useEffect(() => {
+    const marker = end.current;
+    if (!marker || !known.current) return;
+    const dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--dock-space")) || 0;
+    const distance = marker.getBoundingClientRect().bottom - (window.innerHeight - dock);
+    if (distance < 260) marker.scrollIntoView({ block: "end", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [last]);
+  const firstRender = !known.current;
+  const fresh = (key: string) => !firstRender && !known.current!.has(key);
+  useEffect(() => { known.current = new Set(events.map(({ key }) => key)); });
+
+  return (
+    <section className="tl" aria-label="Case File">
+      <header className="tl-hero">
+        <span className="tl-hero-kicker">❖ Scotland Yard</span>
+        <strong>Case File</strong>
+        <span className="tl-hero-sub">Everything said and found at Tudor Mansion</span>
+      </header>
+      <div className="ui-segment tl-filters" role="radiogroup" aria-label="Show"
+        style={{ "--count": filters.length, "--index": filters.findIndex(({ id }) => id === filter) } as CSSProperties}>
+        <span className="ui-segment-thumb" aria-hidden="true" />
+        {filters.map(({ id, label }) => <button key={id} type="button" role="radio" aria-checked={filter === id}
+          className={filter === id ? "active" : ""} onClick={() => setFilter(id)}>{label}<small>{count(id)}</small></button>)}
+      </div>
+      {groups.length === 0 ? <div className="tl-empty">
+        <Icon name="file" size={34} />
+        <p>{filter === "all" ? "The case file is empty. Moves, suggestions and clues are filed here as they happen."
+          : filter === "suggestions" ? "No suggestions yet." : "No clues yet."}</p>
+      </div> : <ol className="tl-turns">
+        {groups.map(({ turn, events: list }) => (
+          <li key={`${turn}-${list[0].key}`} className={`tl-turn${turn === currentTurn ? " tl-turn-now" : ""}`}>
+            <h3 className="tl-turn-head"><span>{turn ? `Turn ${turn}` : "Earlier"}</span>{turn === currentTurn && <em>Now</em>}</h3>
+            <ol className="tl-events">{list.map((event) => <EventRow key={event.key} event={event} fresh={fresh(event.key)} onCard={setZoom} />)}</ol>
+          </li>
+        ))}
+      </ol>}
+      <div ref={end} className="tl-end" aria-hidden="true" />
+      <Sheet open={!!zoom} onClose={() => setZoom(null)} label={zoomed ? cardNames[zoomed] ?? "Card" : "Card"}>
+        {zoomed && <figure className="tl-zoom"><Card id={zoomed} size="large" /></figure>}
+      </Sheet>
+    </section>
+  );
+}

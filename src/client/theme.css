@@ -1,0 +1,282 @@
+/*
+ * Royal Aubergine & Gilded Brass — design tokens and motifs.
+ * Source of truth: docs/digital/theme/THEME.md (§4.2 tokens, §6 motifs).
+ * 65% deep aubergine · 20% plum velvet surfaces · 12% brass/gold · 3% ruby Red Reader.
+ * Suspect colors are accents only (rings, rims, edges, glows); never page backgrounds.
+ */
+:root {
+  /* Background layers (65%) */
+  --bg-abyss: #0e0715;
+  --bg-aubergine: #1a0b26;
+  --bg-plum-mid: #240f34;
+  --bg-stage-glow: rgba(116, 35, 149, 0.30);
+  --bg-box-glow: rgba(95, 19, 63, 0.28);
+
+  /* Surfaces (20%) */
+  --surface-velvet: #271138;
+  --surface-velvet-deep: #180a24;
+  --surface-plum: #3b1650;
+  --surface-royal: #4e1a68;
+  --surface-box-imperial: #5f133f;
+  --surface-glass: rgba(34, 15, 49, 0.80);
+  --surface-baize: rgba(13, 6, 20, 0.74);
+
+  /* Borders */
+  --border-subtle: rgba(184, 169, 198, 0.16);
+  --border-brass: rgba(212, 175, 55, 0.30);
+  --border-brass-strong: rgba(237, 213, 133, 0.56);
+  --border-focus: #edd585;
+  --border-ruby: rgba(235, 96, 120, 0.52);
+
+  /* Text */
+  --text-primary: #f4eef6;
+  --text-secondary: #d1c2e0;
+  --text-muted: #a695b8;
+  --text-gold: #edd585;
+  --text-gold-deep: #d4af37;
+  --text-on-gold: #160a21;
+
+  /* Accents */
+  --accent-gold: #d4af37;
+  --accent-gold-light: #edd585;
+  --accent-gold-dark: #a6832c;
+  --accent-royal: #742395;
+  --accent-orchid: #9e41a0;
+  --accent-ruby: #c91e3a;
+  --accent-ruby-soft: rgba(201, 30, 58, 0.22);
+  --state-success: #4e9a74;
+  --state-success-bg: rgba(78, 154, 116, 0.20);
+  --state-warning: #dbb24b;
+  --state-danger: #d9465b;
+
+  /* Signature gradients */
+  --grad-stage:
+    radial-gradient(ellipse 68% 48% at 32% 0%, rgba(116, 35, 149, 0.30), transparent 68%),
+    radial-gradient(ellipse 52% 45% at 88% 92%, rgba(95, 19, 63, 0.28), transparent 68%),
+    linear-gradient(160deg, #11071a 0%, #1b0c29 52%, #0e0715 100%);
+  --grad-velvet-card: linear-gradient(160deg, rgba(43, 18, 63, 0.86), rgba(21, 9, 32, 0.95));
+  --grad-cta-gold: linear-gradient(180deg, #f1db92 0%, #d4af37 52%, #a98324 100%);
+  --grad-cta-plum: linear-gradient(160deg, rgba(78, 26, 104, 0.90), rgba(38, 15, 56, 0.94));
+  --grad-decoder-glow: linear-gradient(135deg, #3a0b2d 0%, #742395 55%, #c91e3a 100%);
+  --grad-gold-text: linear-gradient(180deg, #fff5d4 0%, #edd585 55%, #c69b2e 100%);
+  --grad-hero-scrim-left:
+    linear-gradient(90deg, #0e0715 0%, #150921 25%, rgba(22, 9, 34, 0.88) 33%,
+      rgba(28, 11, 42, 0.34) 45%, rgba(16, 7, 24, 0.08) 62%, rgba(12, 6, 18, 0.28) 100%);
+  --grad-prism:
+    linear-gradient(115deg, transparent 0 18%, rgba(207, 199, 218, 0.045) 18% 27%, transparent 27% 100%),
+    linear-gradient(115deg, transparent 0 41%, rgba(237, 213, 133, 0.035) 41% 46%, transparent 46% 100%),
+    linear-gradient(65deg, transparent 0 62%, rgba(146, 53, 176, 0.05) 62% 74%, transparent 74% 100%);
+
+  /* Elevation */
+  --shadow-card: 0 16px 40px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(237, 213, 133, 0.15);
+  --shadow-cta-gold: 0 10px 30px rgba(212, 175, 55, 0.34), 0 0 0 1px rgba(255, 245, 210, 0.45);
+  --shadow-focus-tv: 0 0 0 3px #edd585, 0 0 28px rgba(146, 53, 176, 0.55), 0 14px 36px rgba(0, 0, 0, 0.6);
+
+  /* Fonts */
+  --font-wordmark: "Avenir Next", "Futura", "Montserrat", "Helvetica Neue", Arial, sans-serif;
+
+  /* Motif images (inline SVG, no network) */
+  --motif-fan: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80' fill='none' stroke='%23d4af37' stroke-width='1.2'%3E%3Cpath d='M2 2h76M2 2v76'/%3E%3Cpath d='M2 2 L78 22M2 2 L64 40M2 2 L40 64M2 2 L22 78' opacity='.85'/%3E%3Cpath d='M2 30 A28 28 0 0 0 30 2M2 50 A48 48 0 0 0 50 2' opacity='.7'/%3E%3Cpath d='M8 8h70M8 8v70' opacity='.35'/%3E%3C/svg%3E");
+  --motif-fingerprint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 240' fill='none' stroke='%23d1c2e0' stroke-opacity='0.06' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M100 120c0-8 6-14 14-14'/%3E%3Cpath d='M76 124c0-22 14-38 32-38s30 14 30 34c0 30-10 52-26 70'/%3E%3Cpath d='M58 130c0-40 22-64 52-64s48 22 48 54c0 36-12 66-30 88'/%3E%3Cpath d='M40 140c0-58 30-94 70-94s66 32 66 74c0 30-6 58-18 82'/%3E%3Cpath d='M30 92c14-40 44-64 80-64 50 0 82 38 82 92 0 20-2 40-8 58'/%3E%3Cpath d='M92 132c0 34-8 62-24 84'/%3E%3Cpath d='M76 150c-4 26-14 46-28 62'/%3E%3Cpath d='M58 164c-4 16-12 30-22 40'/%3E%3Cpath d='M120 130c0 40-8 72-22 98'/%3E%3Cpath d='M50 24c18-12 38-18 60-18 24 0 46 8 64 22'/%3E%3C/svg%3E");
+}
+
+/* ── Stage canvas: aubergine gradient + DVD-menu prism planes + optional fingerprint ── */
+.lux-stage {
+  position: relative;
+  isolation: isolate;
+  background: var(--grad-stage);
+  color: var(--text-primary);
+}
+.lux-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--grad-prism);
+  background-size: 160% 100%;
+  animation: lux-prism-drift 22s ease-in-out infinite alternate;
+}
+.lux-print::after {
+  content: "";
+  position: absolute;
+  right: -2%;
+  bottom: -4%;
+  width: min(34vw, 420px);
+  aspect-ratio: 5 / 6;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--motif-fingerprint) no-repeat center / contain;
+}
+@keyframes lux-prism-drift {
+  from { background-position: 0% 0; }
+  to { background-position: 100% 0; }
+}
+
+/* ── Art Deco corner fans (card-back motif): .lux-frame holding four .lux-fan spans ── */
+.lux-fan {
+  position: absolute;
+  width: var(--lux-fan, 56px);
+  aspect-ratio: 1;
+  background: var(--motif-fan) no-repeat center / contain;
+  pointer-events: none;
+}
+.lux-fan.tl { top: 0; left: 0; }
+.lux-fan.tr { top: 0; right: 0; transform: scaleX(-1); }
+.lux-fan.bl { bottom: 0; left: 0; transform: scaleY(-1); }
+.lux-fan.br { bottom: 0; right: 0; transform: scale(-1, -1); }
+.lux-frame {
+  position: absolute;
+  inset: var(--lux-fan-inset, 22px);
+  pointer-events: none;
+  z-index: 3;
+  border: 1px solid rgba(212, 175, 55, 0.2);
+}
+
+/* ── Surfaces ── */
+.lux-panel {
+  background: var(--grad-velvet-card);
+  border: 1px solid var(--border-brass);
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+/* ── Typography helpers ── */
+.lux-eyebrow {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.28em;
+  color: var(--text-gold);
+}
+.lux-fleuron::before {
+  content: "❖";
+  color: var(--text-gold-deep);
+  margin-right: 0.7em;
+  letter-spacing: 0;
+}
+.lux-gold-text {
+  background: var(--grad-gold-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.lux-rule {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--text-gold-deep);
+}
+.lux-rule::before,
+.lux-rule::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, rgba(212, 175, 55, 0.55), rgba(212, 175, 55, 0.12));
+}
+.lux-rule::before { flex: 0 0 22%; }
+
+/* ── Buttons ── */
+.lux-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7em;
+  min-height: 48px;
+  padding: 0 1.6em;
+  border-radius: 8px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+.lux-btn:focus-visible { outline: none; box-shadow: var(--shadow-focus-tv); }
+.lux-btn:active { transform: translateY(1px) scale(0.99); }
+.lux-btn-gold {
+  background: var(--grad-cta-gold);
+  color: var(--text-on-gold);
+  border: 1px solid rgba(255, 245, 210, 0.55);
+  box-shadow: var(--shadow-cta-gold), inset 0 1px 0 rgba(255, 250, 230, 0.7);
+}
+.lux-btn-gold:hover { filter: brightness(1.06); transform: translateY(-1px); }
+.lux-btn-plum {
+  background: var(--grad-cta-plum);
+  color: var(--text-primary);
+  border: 1px solid var(--border-brass-strong);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(237, 213, 133, 0.16);
+}
+.lux-btn-plum:hover { border-color: var(--accent-gold-light); transform: translateY(-1px); }
+
+/* ── Ruby Red Reader lens badge ── */
+.lux-lens {
+  display: inline-grid;
+  place-items: center;
+  width: 1.9em;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f24962, #b0122a 70%);
+  box-shadow: 0 0 0 2px #d4af37, 0 0 14px rgba(201, 30, 58, 0.55);
+  color: #fff;
+}
+.lux-live-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-ruby);
+  box-shadow: 0 0 8px rgba(242, 73, 98, 0.8);
+}
+
+/* ── 10-suspect spectrum ribbon ── */
+.lux-spectrum {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+.lux-spectrum i {
+  width: 28px;
+  height: 5px;
+  border-radius: 3px;
+  opacity: 0.9;
+}
+
+/* ── Hero still backdrops (lazy: set via CSS so nothing decodes until the screen shows) ── */
+.lux-still {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background-size: cover;
+  background-position: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lux-stage::before { animation: none; }
+}
+
+/* ── Splash / loading (lazy chunk fallback) ── */
+.lux-splash {
+  position: fixed; inset: 0; z-index: 1;
+  display: grid; place-content: center; justify-items: center; gap: 18px;
+  background:
+    linear-gradient(180deg, rgba(14, 7, 21, .35), rgba(14, 7, 21, .9) 75%),
+    url("/images/theme/hero-04-tudor-mansion-twilight-portrait.webp") center / cover no-repeat,
+    var(--bg-abyss);
+  color: var(--text-primary);
+}
+@media (min-aspect-ratio: 1/1) {
+  .lux-splash { background:
+    linear-gradient(180deg, rgba(14, 7, 21, .35), rgba(14, 7, 21, .9) 75%),
+    url("/images/theme/hero-04-tudor-mansion-twilight-960.webp") center / cover no-repeat,
+    var(--bg-abyss); }
+}
+.lux-splash-mark {
+  font-family: var(--font-wordmark); font-weight: 900; font-size: clamp(3.5rem, 14vw, 6rem); letter-spacing: -0.025em;
+  color: #fff; line-height: 1; text-shadow: 0 0 42px rgba(116, 35, 149, .55), 0 4px 18px rgba(0, 0, 0, .6);
+}
+.lux-splash .lux-eyebrow { font-size: .8rem; animation: lux-breathe 1.8s ease-in-out infinite; }
+@keyframes lux-breathe { 50% { opacity: .55; } }

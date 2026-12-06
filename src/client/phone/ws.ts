@@ -9,6 +9,8 @@ type PhoneSocketHandlers = {
 
 type PhoneSocketOptions = {
   getLastEventId?: () => number | null;
+  hostToken?: string | null;
+  playerToken?: string | null;
 };
 
 const buildSocketUrl = (code: string) => {
@@ -72,7 +74,9 @@ export const connectPhoneSessionSocket = (
       retry = 0;
       handlers.onOpen?.();
       const lastEventId = options.getLastEventId?.() ?? null;
-      socket?.send(JSON.stringify({ type: "resume", lastEventId }));
+      socket?.send(JSON.stringify({
+        type: "resume", lastEventId, hostToken: options.hostToken, playerToken: options.playerToken,
+      }));
     });
     socket.addEventListener("message", handleMessage);
     socket.addEventListener("close", (event) => {

@@ -1,0 +1,131 @@
+{
+  "id": "SCN-V2-101-mxaperub",
+  "campaignId": "CMP-V2-101-S10-I03-L06-T01",
+  "theme": {
+    "id": "AI01",
+    "name": "AI Mystery",
+    "description": "A bespoke evening at Tudor Mansion, generated for each investigation"
+  },
+  "solution": {
+    "suspectId": "S10",
+    "itemId": "I03",
+    "locationId": "L06",
+    "timeId": "T01"
+  },
+  "clues": [
+    {
+      "id": "C001",
+      "position": 1,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "The Scarab Brooch is a souvenir of Mr. Boddy's sailing days, and he claims it is priceless. He tells the story to anyone who will stand still long enough to hear it.",
+      "act": "act1_setup"
+    },
+    {
+      "id": "C002",
+      "position": 2,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "From Late Morning through Lunch, the Rose Garden rang with Miss Scarlet, Colonel Mustard, Mrs. Peacock, Mrs. Meadow-Brook, and Prince Azure arranging presentation bouquets, each able to answer for the others through that whole stretch. When I cleared away the occasion materials afterward, the garden stood exactly as arranged, nothing disturbed and nothing missing.",
+      "act": "act1_setup"
+    },
+    {
+      "id": "C003",
+      "position": 3,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "Folding place cards occupied Mrs. White, Professor Plum, and Lady Lavender in the Dining Room from Breakfast through Lunch, and not one of them stirred. As late as Breakfast the Medal was still sitting in its place there, plainly seen.",
+      "act": "act1_setup"
+    },
+    {
+      "id": "C004",
+      "position": 4,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "Those place cards had the three of them settled in the Dining Room far earlier than most realised. Mrs. White, Professor Plum, and Lady Lavender were at it from Dawn through Lunch, guest books close at hand, occupied together as the day moved toward the formal address.",
+      "act": "act1_setup"
+    },
+    {
+      "id": "C005",
+      "position": 5,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "The Billiard Room and the Fountain were each gone over carefully afterward. Nothing was out of place in either, and nothing was missing.",
+      "act": "act2_confrontation"
+    },
+    {
+      "id": "C006",
+      "position": 6,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "Passing the Rose Garden during Dusk, I found Miss Scarlet, Colonel Mustard, Mrs. Peacock, Mrs. Meadow-Brook, and Prince Azure still at the presentation bouquets, all present and all occupied.",
+      "act": "act2_confrontation"
+    },
+    {
+      "id": "C007",
+      "position": 7,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "Mrs. White says one figure slipped away from the place-card folding in the Dining Room during Breakfast, murmuring that the address had been left upstairs. In the confusion of matching reception sashes, she could not say who it was.",
+      "act": "act2_confrontation"
+    },
+    {
+      "id": "C008",
+      "position": 8,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "Mr. Green and Rusty kept to the Kitchen from Late Morning through Lunch, checking the guest list, and neither went elsewhere in all that while. Inspector Brown's check afterward found the Kitchen untouched, every furnishing and display still where it belonged.",
+      "act": "act2_confrontation"
+    },
+    {
+      "id": "C009",
+      "position": 9,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "It was during Early Afternoon that I first noticed something was missing. Whatever happened had already happened by then.",
+      "act": "act3_resolution"
+    },
+    {
+      "id": "C010",
+      "position": 10,
+      "type": "butler",
+      "speaker": "Ashe",
+      "text": "Mr. Green was off alone in the Billiard Room during Breakfast, checking a place card. Nobody else can vouch for exactly what Mr. Green was doing in there.",
+      "act": "act3_resolution"
+    }
+  ],
+  "dramaticEvents": [],
+  "lockedRooms": [],
+  "inspectorNotes": [
+    {
+      "id": "N1",
+      "text": "Miss Scarlet was seen with the Gold Pen in hand more than once that day; at the time, nobody thought to ask why.",
+      "relatedClues": [
+        2
+      ]
+    },
+    {
+      "id": "N2",
+      "text": "During Tea Time, the rounds found the Jade Hairpin, Letter Opener, and Scarab Brooch in their usual spots, all quite undisturbed.",
+      "relatedClues": [
+        1
+      ]
+    }
+  ],
+  "narrative": {
+    "opening": "Mr. Boddy has opened Tudor Mansion for a weekend house party in honour of a visiting envoy, and the whole company is staying over to see the dignitary properly received. The day runs on strict protocol, from a rehearsed receiving line to a state supper and a formal address meant to crown the visit. Beneath the pinned sashes and polite cards, the guests fuss quietly over precedence, whispered debts, and old disputes that ceremony cannot quite smooth away.",
+    "setting": "A private gathering at Tudor Mansion.",
+    "atmosphere": "Polite ceremony gives way to careful observation.",
+    "closing": "Splendid work, detectives—the Dignitary's Welcome is a case closed with style. While the household bustled toward the formal address, place cards were folded in the Dining Room and bouquets arranged in the Rose Garden, friends vouching for friends through the long morning—yet the earliest hour of the day kept its secret. At Dawn, before the guests gathered to their tasks, Rusty took the Rare Book from the Conservatory, with no witness there to account for what happened. The testimony drew the circle tight, and your judgment settled what remained. Rusty has confessed the reason at last: gambling debts that have grown past politeness, a burden no welcome party could cover."
+  },
+  "metadata": {
+    "difficulty": "expert",
+    "totalClues": 10,
+    "seed": 101,
+    "createdAt": "2026-12-05T17:46:08.623Z",
+    "version": "3.0.0",
+    "engineVersion": "3.1-scene",
+    "mysterySignature": "dignitary reception weekend | precedence rivalries and whispered old debts beneath strict protocol | reception sashes, presentation bouquets, receiving dais, protocol cards",
+    "cluePatternSignature": "witness-centric|story:4|kinds:discovery:1,group_presence:1,item_intact:1,object_history:1,room_undisturbed:1,scene_continuation:1,scene_evidence:3,solo_presence:1,thread_color:1,witness_account:1|episodes:continuation,setup,witness|openers:direct:9,time:0,place:1,greeting:0,unique:8"
+  }
+}

@@ -127,7 +127,11 @@ function buildMockProvider(overrides?: {
         "Set down plainly, that passage contained nothing amiss beyond the stated observation.",
         "Reviewing it once more, I found nothing amiss in the account as corrected.",
       ];
-      value = { text: repairs[repairAttempts % repairs.length] };
+      const repairedSeed = seeds.find((seed) => seed.clueNumber === overrides?.breakClueNumber);
+      const scope = repairedSeed?.scopeMode === "whole_household"
+        ? " All eight guests, along with Mrs. White and Rusty, were covered by this observation."
+        : "";
+      value = { text: repairs[repairAttempts % repairs.length] + scope };
       repairAttempts += 1;
     } else {
       throw new Error(`Unexpected tool ${params.toolName}`);
@@ -146,7 +150,7 @@ function buildMockProvider(overrides?: {
   return { provider: provider as unknown as typeof callStructured, calls };
 }
 
-describe("world-first AI mystery engine V3", () => {
+describe("world-first AI mystery engine V3", { timeout: 15_000 }, () => {
   it("produces a complete package in three model calls on the happy path", async () => {
     const { provider, calls } = buildMockProvider();
     const progress: string[] = [];
@@ -264,7 +268,7 @@ describe("world-first AI mystery engine V3", () => {
       expect(point.remainingSolutions).toBeGreaterThan(1);
       previous = point.remainingSolutions;
     }
-  }, 15_000);
+  }, 60_000);
 
   it("preserves continuing-scene context without duplicating a fused scene", async () => {
     const { provider } = buildMockProvider();

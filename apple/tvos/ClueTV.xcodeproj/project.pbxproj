@@ -1,0 +1,297 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 60;
+	objects = {
+		C10000000000000000000001 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "ClueTVApp.swift";
+			sourceTree = "<group>";
+		};
+		C10000000000000000000002 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "Design.swift";
+			sourceTree = "<group>";
+		};
+		C10000000000000000000003 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "HostModel.swift";
+			sourceTree = "<group>";
+		};
+		C10000000000000000000004 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "MansionBoard.swift";
+			sourceTree = "<group>";
+		};
+		C10000000000000000000005 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "TableAPI.swift";
+			sourceTree = "<group>";
+		};
+		C1000000000000000000002B = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "EvidenceRoom.swift";
+			sourceTree = "<group>";
+		};
+		C10000000000000000000031 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "TableAudio.swift";
+			sourceTree = "<group>";
+		};
+		C10000000000000000000032 = {
+			isa = PBXBuildFile;
+			fileRef = C10000000000000000000031;
+		};
+		C10000000000000000000006 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "HostFlowTests.swift";
+			sourceTree = "<group>";
+		};
+		C10000000000000000000007 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			path = Fonts;
+			sourceTree = "<group>";
+		};
+		C10000000000000000000008 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "text.json";
+			path = "Cards.json";
+			sourceTree = "<group>";
+		};
+		C1000000000000000000002C = {
+			isa = PBXFileReference;
+			lastKnownFileType = "text.json";
+			path = "BoardLayout.json";
+			sourceTree = "<group>";
+		};
+		C1000000000000000000002F = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder.assetcatalog;
+			path = "Assets.xcassets";
+			sourceTree = "<group>";
+		};
+		C10000000000000000000030 = {
+			isa = PBXBuildFile;
+			fileRef = C1000000000000000000002F;
+		};
+		C10000000000000000000009 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "text.plist.xml";
+			path = "Info.plist";
+			sourceTree = "<group>";
+		};
+		C1000000000000000000000A = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.application";
+			path = "ClueTV.app";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		C1000000000000000000000B = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.cfbundle";
+			path = "ClueTVUITests.xctest";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		C1000000000000000000000C = {
+			isa = PBXGroup;
+			children = (C1000000000000000000000A, C1000000000000000000000B,);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		C1000000000000000000000D = {
+			isa = PBXGroup;
+			children = (C10000000000000000000001, C10000000000000000000002, C10000000000000000000003, C10000000000000000000004, C10000000000000000000005, C1000000000000000000002B, C10000000000000000000031,);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		C1000000000000000000000E = {
+			isa = PBXGroup;
+			children = (C10000000000000000000006,);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		C1000000000000000000000F = {
+			isa = PBXGroup;
+			children = (C10000000000000000000007, C10000000000000000000008, C1000000000000000000002C, C1000000000000000000002F,);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		C10000000000000000000010 = {
+			isa = PBXGroup;
+			children = (C1000000000000000000000D, C1000000000000000000000E, C1000000000000000000000F, C10000000000000000000009, C1000000000000000000000C,);
+			sourceTree = "<group>";
+		};
+		C10000000000000000000011 = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			name = "Bundle TV artwork";
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = "/bin/bash";
+			shellScript = "bash \"$SRCROOT/scripts/bundle-art.sh\"";
+		};
+		C10000000000000000000012 = {
+			isa = XCBuildConfiguration;
+			buildSettings = { "SDKROOT" = appletvos; "SUPPORTED_PLATFORMS" = "appletvos appletvsimulator"; "TARGETED_DEVICE_FAMILY" = 3; "TVOS_DEPLOYMENT_TARGET" = "17.0"; "SWIFT_VERSION" = "5.0"; "DEVELOPMENT_TEAM" = 77LUKASH4N; "CODE_SIGN_STYLE" = Automatic; "ENABLE_USER_SCRIPT_SANDBOXING" = NO; "PRODUCT_NAME" = ClueTV; "PRODUCT_BUNDLE_IDENTIFIER" = "com.lawsonlee.clue"; "MARKETING_VERSION" = "0.1"; "CURRENT_PROJECT_VERSION" = 1; "ASSETCATALOG_COMPILER_APPICON_NAME" = "App Icon & Top Shelf Image"; "INFOPLIST_FILE" = "Info.plist"; "GENERATE_INFOPLIST_FILE" = NO; "SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG $(inherited)"; "SWIFT_OPTIMIZATION_LEVEL" = "-Onone"; "DEBUG_INFORMATION_FORMAT" = dwarf; };
+			name = Debug;
+		};
+		C10000000000000000000013 = {
+			isa = XCBuildConfiguration;
+			buildSettings = { "SDKROOT" = appletvos; "SUPPORTED_PLATFORMS" = "appletvos appletvsimulator"; "TARGETED_DEVICE_FAMILY" = 3; "TVOS_DEPLOYMENT_TARGET" = "17.0"; "SWIFT_VERSION" = "5.0"; "DEVELOPMENT_TEAM" = 77LUKASH4N; "CODE_SIGN_STYLE" = Automatic; "ENABLE_USER_SCRIPT_SANDBOXING" = NO; "PRODUCT_NAME" = ClueTV; "PRODUCT_BUNDLE_IDENTIFIER" = "com.lawsonlee.clue"; "MARKETING_VERSION" = "0.1"; "CURRENT_PROJECT_VERSION" = 1; "ASSETCATALOG_COMPILER_APPICON_NAME" = "App Icon & Top Shelf Image"; "INFOPLIST_FILE" = "Info.plist"; "GENERATE_INFOPLIST_FILE" = NO; "SWIFT_OPTIMIZATION_LEVEL" = "-O"; "DEBUG_INFORMATION_FORMAT" = "dwarf-with-dsym"; };
+			name = Release;
+		};
+		C10000000000000000000014 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (C10000000000000000000012, C10000000000000000000013,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C10000000000000000000015 = {
+			isa = PBXBuildFile;
+			fileRef = C10000000000000000000001;
+		};
+		C10000000000000000000016 = {
+			isa = PBXBuildFile;
+			fileRef = C10000000000000000000002;
+		};
+		C10000000000000000000017 = {
+			isa = PBXBuildFile;
+			fileRef = C10000000000000000000003;
+		};
+		C10000000000000000000018 = {
+			isa = PBXBuildFile;
+			fileRef = C10000000000000000000004;
+		};
+		C10000000000000000000019 = {
+			isa = PBXBuildFile;
+			fileRef = C10000000000000000000005;
+		};
+		C1000000000000000000002D = {
+			isa = PBXBuildFile;
+			fileRef = C1000000000000000000002B;
+		};
+		C1000000000000000000001A = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (C10000000000000000000015, C10000000000000000000016, C10000000000000000000017, C10000000000000000000018, C10000000000000000000019, C1000000000000000000002D, C10000000000000000000032,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C1000000000000000000001B = {
+			isa = PBXBuildFile;
+			fileRef = C10000000000000000000007;
+		};
+		C1000000000000000000001C = {
+			isa = PBXBuildFile;
+			fileRef = C10000000000000000000008;
+		};
+		C1000000000000000000002E = {
+			isa = PBXBuildFile;
+			fileRef = C1000000000000000000002C;
+		};
+		C1000000000000000000001D = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (C1000000000000000000001B, C1000000000000000000001C, C1000000000000000000002E, C10000000000000000000030,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C1000000000000000000001E = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C10000000000000000000014;
+			buildPhases = (C1000000000000000000001A, C1000000000000000000001D, C10000000000000000000011,);
+			name = ClueTV;
+			productName = ClueTV;
+			productReference = C1000000000000000000000A;
+			productType = "com.apple.product-type.application";
+		};
+		C1000000000000000000001F = {
+			isa = XCBuildConfiguration;
+			buildSettings = { "SDKROOT" = appletvos; "SUPPORTED_PLATFORMS" = "appletvos appletvsimulator"; "TARGETED_DEVICE_FAMILY" = 3; "TVOS_DEPLOYMENT_TARGET" = "17.0"; "SWIFT_VERSION" = "5.0"; "DEVELOPMENT_TEAM" = 77LUKASH4N; "CODE_SIGN_STYLE" = Automatic; "ENABLE_USER_SCRIPT_SANDBOXING" = NO; "PRODUCT_NAME" = ClueTVUITests; "PRODUCT_BUNDLE_IDENTIFIER" = "com.lawsonlee.clue.tvuitests"; "GENERATE_INFOPLIST_FILE" = YES; "TEST_TARGET_NAME" = ClueTV; "INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsArbitraryLoads" = YES; "SWIFT_OPTIMIZATION_LEVEL" = "-Onone"; "DEBUG_INFORMATION_FORMAT" = dwarf; };
+			name = Debug;
+		};
+		C10000000000000000000020 = {
+			isa = XCBuildConfiguration;
+			buildSettings = { "SDKROOT" = appletvos; "SUPPORTED_PLATFORMS" = "appletvos appletvsimulator"; "TARGETED_DEVICE_FAMILY" = 3; "TVOS_DEPLOYMENT_TARGET" = "17.0"; "SWIFT_VERSION" = "5.0"; "DEVELOPMENT_TEAM" = 77LUKASH4N; "CODE_SIGN_STYLE" = Automatic; "ENABLE_USER_SCRIPT_SANDBOXING" = NO; "PRODUCT_NAME" = ClueTVUITests; "PRODUCT_BUNDLE_IDENTIFIER" = "com.lawsonlee.clue.tvuitests"; "GENERATE_INFOPLIST_FILE" = YES; "TEST_TARGET_NAME" = ClueTV; "INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsArbitraryLoads" = YES; "SWIFT_OPTIMIZATION_LEVEL" = "-O"; "DEBUG_INFORMATION_FORMAT" = "dwarf-with-dsym"; };
+			name = Release;
+		};
+		C10000000000000000000021 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (C1000000000000000000001F, C10000000000000000000020,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C10000000000000000000022 = {
+			isa = PBXBuildFile;
+			fileRef = C10000000000000000000006;
+		};
+		C10000000000000000000023 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (C10000000000000000000022,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C10000000000000000000024 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C10000000000000000000021;
+			buildPhases = (C10000000000000000000023,);
+			name = ClueTVUITests;
+			productName = ClueTVUITests;
+			productReference = C1000000000000000000000B;
+			productType = "com.apple.product-type.bundle.ui-testing";
+			dependencies = (C1000000000000000000002A,);
+		};
+		C10000000000000000000025 = {
+			isa = XCBuildConfiguration;
+			buildSettings = { "SDKROOT" = appletvos; "SUPPORTED_PLATFORMS" = "appletvos appletvsimulator"; "TARGETED_DEVICE_FAMILY" = 3; "TVOS_DEPLOYMENT_TARGET" = "17.0"; "SWIFT_VERSION" = "5.0"; "DEVELOPMENT_TEAM" = 77LUKASH4N; "CODE_SIGN_STYLE" = Automatic; "ENABLE_USER_SCRIPT_SANDBOXING" = NO; "SWIFT_OPTIMIZATION_LEVEL" = "-Onone"; "DEBUG_INFORMATION_FORMAT" = dwarf; };
+			name = Debug;
+		};
+		C10000000000000000000026 = {
+			isa = XCBuildConfiguration;
+			buildSettings = { "SDKROOT" = appletvos; "SUPPORTED_PLATFORMS" = "appletvos appletvsimulator"; "TARGETED_DEVICE_FAMILY" = 3; "TVOS_DEPLOYMENT_TARGET" = "17.0"; "SWIFT_VERSION" = "5.0"; "DEVELOPMENT_TEAM" = 77LUKASH4N; "CODE_SIGN_STYLE" = Automatic; "ENABLE_USER_SCRIPT_SANDBOXING" = NO; "SWIFT_OPTIMIZATION_LEVEL" = "-O"; "DEBUG_INFORMATION_FORMAT" = "dwarf-with-dsym"; };
+			name = Release;
+		};
+		C10000000000000000000027 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (C10000000000000000000025, C10000000000000000000026,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C10000000000000000000028 = {
+			isa = PBXProject;
+			attributes = { "LastUpgradeCheck" = 2720; "TargetAttributes" = { "C1000000000000000000001E" = { "CreatedOnToolsVersion" = "27.2"; }; "C10000000000000000000024" = { "CreatedOnToolsVersion" = "27.2"; "TestTargetID" = C1000000000000000000001E; }; }; };
+			buildConfigurationList = C10000000000000000000027;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base,);
+			mainGroup = C10000000000000000000010;
+			productRefGroup = C1000000000000000000000C;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (C1000000000000000000001E, C10000000000000000000024,);
+		};
+		C10000000000000000000029 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C10000000000000000000028;
+			proxyType = 1;
+			remoteGlobalIDString = C1000000000000000000001E;
+			remoteInfo = ClueTV;
+		};
+		C1000000000000000000002A = {
+			isa = PBXTargetDependency;
+			target = C1000000000000000000001E;
+			targetProxy = C10000000000000000000029;
+		};
+	};
+	rootObject = C10000000000000000000028;
+}

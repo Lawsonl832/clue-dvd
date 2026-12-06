@@ -1,13 +1,13 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { getSessionByCode, verifyHostToken } from "../phone/session-store";
+import { audienceFor, TableError, type Table } from "../table/model";
 
 const tts = new Hono<{ Bindings: CloudflareBindings }>();
 
 const MAX_TTS_CHARS = 2000;
 
 type TtsRole = "butler" | "inspector";
-
-const roleToVoiceBinding = (role: TtsRole) =>
-  role === "inspector" ? "ELEVENLABS_INSPECTOR_VOICE_ID" : "ELEVENLABS_BUTLER_VOICE_ID";
 
 const getEnvVoiceId = (env: Record<string, string | undefined>, role: TtsRole): string | undefined => {
   if (role === "inspector") {
@@ -21,18 +21,47 @@ const toHex = (buffer: ArrayBuffer) =>
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
 
-async function buildCacheKey(text: string, role: TtsRole): Promise<string> {
+async function buildCacheKey(code: string, text: string, role: TtsRole, voiceId: string): Promise<string> {
   const hash = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(`${role}:${text}`),
+    new TextEncoder().encode(JSON.stringify([code, role, voiceId, text])),
   );
   return toHex(hash);
 }
 
-tts.post("/tts", async (c) => {
+async function canNarrate(db: D1Database, code: string, token: string): Promise<boolean> {
+  if (code.length === 4) {
+    const session = await getSessionByCode(db, code);
+    return !!session && session.status !== "closed" && await verifyHostToken(db, code, token);
+  }
+  const row = await db.prepare("SELECT state FROM digital_tables WHERE code = ?").bind(code).first<{ state: string }>();
+  if (!row) return false;
+  const table = JSON.parse(row.state) as Table;
+  if (table.status !== "active" && table.status !== "finished") return false;
+  try {
+    return audienceFor(table, token).role !== "public";
+  } catch (error) {
+    if (error instanceof TableError && error.status === 403) return false;
+    throw error;
+  }
+}
+
+tts.use("/tts", async (c, next) => {
+  await next();
+  c.header("Cache-Control", "private, no-store");
+});
+
+tts.post("/tts", bodyLimit({ maxSize: 16_384 }), async (c) => {
+  const token = /^Bearer ([0-9a-f]{32}|[0-9a-f]{48})$/i.exec(c.req.header("Authorization") ?? "")?.[1];
+  if (!token) return c.json({ error: "Valid table authorization required" }, 403);
+
   const payload = await c.req.json().catch(() => null);
   const text = typeof payload?.text === "string" ? payload.text.trim() : "";
   const role = payload?.role === "inspector" ? "inspector" : "butler";
+  const code = typeof payload?.code === "string" ? payload.code.toUpperCase() : "";
+  if (!/^(?:[A-Z2-9]{4}|[A-Z2-9]{6})$/.test(code) || !await canNarrate(c.env.DB, code, token)) {
+    return c.json({ error: "Valid table authorization required" }, 403);
+  }
 
   if (!text) {
     return c.json({ error: "Missing text" }, 400);
@@ -52,14 +81,20 @@ tts.post("/tts", async (c) => {
     return c.json({ error: "TTS voice not configured" }, 500);
   }
 
-  const cacheKey = await buildCacheKey(text, role);
+  const namespace = c.env.PHONE_SESSION_HUB;
+  const limiter = namespace.get(namespace.idFromName("tts:limits"));
+  const allowance = await limiter.fetch(`https://phone-session-hub/tts-limit?code=${code}`, { method: "POST" });
+  if (!allowance.ok) return allowance;
+
+  const cacheKey = await buildCacheKey(code, text, role, voiceId);
   const cacheUrl = new URL(c.req.url);
   cacheUrl.pathname = `/api/tts/${role}/${cacheKey}.mp3`;
+  cacheUrl.search = "";
   const cacheRequest = new Request(cacheUrl.toString(), { method: "GET" });
   const cache = (caches as unknown as { default: Cache }).default;
   const cached = await cache.match(cacheRequest);
   if (cached) {
-    return cached;
+    return new Response(cached.body, { headers: { "Content-Type": "audio/mpeg" } });
   }
 
   const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}/stream`, {
@@ -80,8 +115,7 @@ tts.post("/tts", async (c) => {
   });
 
   if (!response.ok || !response.body) {
-    const errorText = await response.text().catch(() => "");
-    return c.json({ error: "TTS request failed", details: errorText }, 502);
+    return c.json({ error: "TTS request failed" }, 502);
   }
 
   const audioResponse = new Response(response.body, {
@@ -92,7 +126,7 @@ tts.post("/tts", async (c) => {
   });
 
   c.executionCtx.waitUntil(cache.put(cacheRequest, audioResponse.clone()));
-  return audioResponse;
+  return new Response(audioResponse.body, { headers: { "Content-Type": "audio/mpeg" } });
 });
 
 export default tts;
