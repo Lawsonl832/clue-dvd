@@ -400,7 +400,7 @@
 .table-dock-card picture, .table-stage-card picture, .table-picker-card picture, .table-flight-front picture,
 .table-picker-slot-card picture { display: contents; }
 .table-dock-card img, .table-stage-card img, .table-picker-card img, .table-flight-front img, .table-picker-slot-card img,
-.table-reveal-face, .table-reveal-back { object-fit: contain !important; }
+.table-reveal-face, .table-reveal-back { object-fit: cover !important; }
 .table-dock-card, .table-stage-card, .table-picker-card, .table-flight-front { background: #0f0813; }
 .table-stage-card, .table-flight-card, .table-picker-card, .table-picker-slot-card { aspect-ratio: .68; }
 .table-dock-card { border-color: rgba(243, 211, 130, .6); box-shadow: 0 8px 16px rgba(0, 0, 0, .5), 0 0 0 1px rgba(0, 0, 0, .4); }
