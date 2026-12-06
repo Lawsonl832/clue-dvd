@@ -35,3 +35,11 @@
   .cb-choice, .cb-live::after { animation: none; }
 }
 .cb-portrait { display: block; width: 100%; aspect-ratio: .86; object-fit: cover; }
+
+/* Item 136 (fit check, iPad surrender grid): the card picture ALWAYS fills its .cb frame. Older per-screen rules
+   (item 32 "contain", art-card image heights) can no longer letterbox it anywhere. */
+.cb > picture > img, .cb > img { width: 100% !important; height: 100% !important; max-width: none !important;
+  min-height: 0 !important; flex: none !important; object-fit: cover !important; }
+/* Old label rules (".table-art-card span") also hit the .cb span and padded the art inward. The frame never takes padding. */
+.cb { padding: 0 !important; }
+.cb-fill { border: 0 !important; }
