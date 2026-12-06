@@ -931,6 +931,9 @@ struct HostScreen: View {
             // Wide right command column (~40% width, full height): Now Playing, Turn Order,
             // Active Spotlight, Evidence Room card band on velvet baize, and Remote buttons.
             VStack(alignment: .leading, spacing: superDense ? 6 : (denseSidebar ? 8 : 11)) {
+                // Item 144 (owner): the face row sits above the turn box.
+                TurnOrderMedallions(table: table, ordered: ordered)
+
                 if let turn = table.turn, let player = table.activePlayer {
                     NowPlayingCard(
                         table: table,
@@ -942,8 +945,6 @@ struct HostScreen: View {
                         hideNarration: superDense
                     )
                 }
-
-                TurnOrderMedallions(table: table, ordered: ordered)
 
                 if !locked.isEmpty {
                     HStack(spacing: 10) {
