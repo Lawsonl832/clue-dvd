@@ -161,7 +161,7 @@ export function buildTimeline(table: PublicTable, me: PlayerView, memory: Timeli
         who: "No one", title: "could disprove it" });
     } else if (entry.status === "awaiting-disproof") {
       push({ key: `dis-wait-${entry.id}`, turn, order: order.disproof, icon: "clock", group: "suggestions",
-        suspectId: responder?.suspectId, who: name(entry.responderId), title: entry.responderId === me.playerId ? "must answer" : "is choosing a card" });
+        suspectId: responder?.suspectId, who: name(entry.responderId), title: `can prove ${name(entry.playerId) === "You" ? "you" : name(entry.playerId)} wrong` });
     }
   }
 

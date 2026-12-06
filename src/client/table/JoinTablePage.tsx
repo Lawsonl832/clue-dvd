@@ -25,8 +25,6 @@ export default function JoinTablePage({ code, onNavigate }: { code: string; onNa
   useLayoutEffect(() => {
     const classes = [document.body.classList, document.documentElement.classList];
     classes.forEach((list) => list.add("phone-mode", "phone-join-mode"));
-    // Inside the iPhone/iPad app the native gear sits in a band above the join pages (owner item 72).
-    document.documentElement.classList.toggle("clue-native", !!(window as Window & { ClueNative?: unknown }).ClueNative);
     return () => classes.forEach((list) => list.remove("phone-mode", "phone-join-mode"));
   }, []);
 

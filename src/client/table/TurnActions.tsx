@@ -7,9 +7,10 @@ import { Board } from "./Board";
 import { DisproofRound } from "./DisproofRound";
 import { CardPicker, rememberAccusation } from "./CardPicker";
 import { ArtCard } from "./common";
-import { cardNames, evidenceRoom, pawnColors, pickerOrder } from "./data";
+import { cardNames, evidenceRoom, pawnColors, pickerOrder, sortHand } from "./data";
 import { Icon, type IconName } from "./icons";
 import { Sheet } from "./Sheet";
+import { cluepadGuide } from "./cluepad-guide";
 
 function Observation({ challenge, disabled, onAnswer }: {
   challenge: NonNullable<PlayerView["observation"]>; disabled: boolean; onAnswer: (choice: number) => void;
@@ -51,7 +52,7 @@ function Surrender({ me, disabled, onPay }: { me: PlayerView; disabled: boolean;
       <h3 className="turn-panel-title">Surrender {me.surrenderCount} {unit}</h3>
       <p>Choose {me.surrenderCount} {unit} from your hand to turn face up in the Evidence Room.</p>
       <div className="table-card-grid table-card-grid-hand">
-        {me.hand.map((id) => <ArtCard key={id} id={id} selected={chosen.includes(id)}
+        {sortHand(me.hand).map((id) => <ArtCard key={id} id={id} selected={chosen.includes(id)}
           disabled={disabled || (!chosen.includes(id) && chosen.length === me.surrenderCount)}
           onClick={() => { setConfirming(false); setChosen((cards) => cards.includes(id) ? cards.filter((card) => card !== id) : [...cards, id]); }} />)}
       </div>
@@ -70,13 +71,13 @@ function Surrender({ me, disabled, onPay }: { me: PlayerView; disabled: boolean;
 }
 
 /** A rich, tappable action: icon, title, one-line hint. */
-function ActionTile({ icon, title, hint, tone, index, disabled, onClick, wide }: {
-  icon: IconName; title: string; hint: string; tone?: "gold" | "red" | "quiet"; index: number; disabled?: boolean; onClick: () => void; wide?: boolean;
+function ActionTile({ icon, title, hint, tone, index, disabled, onClick, wide, locked }: {
+  icon: IconName; title: string; hint: string; tone?: "gold" | "red" | "quiet"; index: number; disabled?: boolean; onClick: () => void; wide?: boolean; locked?: boolean;
 }) {
   return (
-    <button type="button" className={`turn-tile ui-enter${tone ? ` turn-tile-${tone}` : ""}${wide ? " turn-tile-wide" : ""}`}
-      style={{ "--i": index } as CSSProperties} disabled={disabled} onClick={onClick}>
-      <span className="turn-tile-icon"><Icon name={icon} size={22} /></span>
+    <button type="button" className={`turn-tile ui-enter${tone ? ` turn-tile-${tone}` : ""}${wide ? " turn-tile-wide" : ""}${locked ? " turn-tile-locked" : ""}`}
+      style={{ "--i": index } as CSSProperties} disabled={disabled} aria-disabled={locked || undefined} onClick={onClick}>
+      <span className="turn-tile-icon"><Icon name={locked ? "lock" : icon} size={22} /></span>
       <span className="turn-tile-text"><strong>{title}</strong><small>{hint}</small></span>
       <span className="turn-tile-chevron" aria-hidden="true">›</span>
     </button>
@@ -104,7 +105,7 @@ function activity(table: PublicTable, viewerId: string) {
   switch (turn.phase) {
     case "move": return "is choosing where to go";
     case "action": return `is in the ${room}, deciding what to do`;
-    case "disprove": return table.suggestion?.responderId ? `made a suggestion · waiting for ${name(table.suggestion.responderId)} to answer` : "made a suggestion";
+    case "disprove": return "made a suggestion"; // no waiting or choosing text while a card is picked (owner item 98)
     case "observation": return `is examining the item in the ${room}`;
     case "surrender": return "is surrendering cards after a wrong accusation";
     case "complete": return "is wrapping up the turn";
@@ -122,7 +123,7 @@ function Waiting({ table, me }: { table: PublicTable; me: PlayerView }) {
   const until = at < 0 || mine < 0 ? null : (mine - at + order.length) % order.length;
   const rotated = at < 0 ? order : [...order.slice(at), ...order.slice(0, at)];
   return (
-    <div className="turn-waiting" style={{ "--who": active ? pawnColors[active.suspectId] : "#d4af37" } as CSSProperties}>
+    <div className="turn-waiting" style={{ "--who": active ? pawnColors[active.suspectId] : "#f2c230" } as CSSProperties}>
       {active && <Portrait suspectId={active.suspectId} size={72} live />}
       <div className="turn-waiting-text">
         <span className="ui-kicker">{turn ? `Turn ${turn.number}` : "Investigation"}</span>
@@ -152,7 +153,7 @@ function SuggestionStrip({ table, me, suggesterName }: { table: PublicTable; me:
   const going = suggestion.status === "awaiting-disproof" && (!!table.currentDisproofStep || !suggestion.responderId);
   const status = choosing ? `You can prove ${suggesterName ?? "them"} wrong — choose a card below.`
     : going ? null
-    : suggestion.status === "awaiting-disproof" ? `Waiting for ${name(suggestion.responderId)} to choose a card to show`
+    : suggestion.status === "awaiting-disproof" ? `${name(suggestion.responderId)} can prove ${suggestion.playerId === me.playerId ? "you" : name(suggestion.playerId)} wrong`
       : suggestion.status === "disproved" ? `${name(suggestion.responderId)} showed a card privately`
         : "No detective could disprove it";
   return (
@@ -200,6 +201,10 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
   me: PlayerView; table: PublicTable; disabled: boolean; command: (input: CommandInput) => Promise<boolean>; suggesterName?: string; scanUrl?: string;
 }) {
   const [picking, setPicking] = useState<"suggest" | "accuse" | null>(null);
+  // Summoning the Butler or reading a new Inspector note spends the turn: ask first, in the game's voice.
+  const [confirm, setConfirm] = useState<{ title: string; line: string; go: () => void } | null>(null);
+  const lastConfirm = useRef(confirm);
+  if (confirm) lastConfirm.current = confirm;
   const turn = table.turn;
   const own = table.players.find(({ id }) => id === me.playerId)!;
   const room = table.positions[own.suspectId];
@@ -221,10 +226,12 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
   const recentButler = table.lastButlerClue && turn && table.lastButlerClue.turn === turn.number ? table.lastButlerClue : null;
 
   let tile = 0;
+  // Inspector's Note 2 shows in the grid, greyed out, until it unlocks (owner item 101).
+  const noteLocked = !table.inspectorNoteIds.includes("note2") && !me.inspectorNotes.some((note) => note.id === "note2");
   const unread = table.inspectorNoteIds.filter((id) => !me.inspectorNotes.some((note) => note.id === id));
   // Half-width tiles pair up; a lone last one stretches across so the grid never ends with a hole.
   const halfTiles = (can("summon-butler") && table.butlerAvailable ? 1 : 0) + (can("look-at-item") && table.itemRooms.includes(room) ? 1 : 0)
-    + (can("read-inspector-note") ? unread.length : 0);
+    + (can("read-inspector-note") ? unread.length + (noteLocked ? 1 : 0) : 0);
   let half = 0;
   const wideIfLast = () => ++half === halfTiles && halfTiles % 2 === 1;
 
@@ -269,6 +276,7 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
       {choosingAction && (picking ? <div className="turn-picker ui-enter">
         <CardPicker key={picking} mode={picking} room={room} noWhere={picking === "suggest" && inEvidenceRoom}
           hand={me.hand} disabled={disabled} onCancel={() => setPicking(null)}
+          guide={picking === "accuse" ? cluepadGuide(table.code, me) : undefined}
           onSubmit={(cards) => {
             if (picking === "accuse") {
               rememberAccusation(table.code, me.playerId, turn!.number, cards);
@@ -284,18 +292,33 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
             onClick={() => setPicking("suggest")} />}
           {can("summon-butler") && table.butlerAvailable && <ActionTile icon="butler" index={tile++} wide={wideIfLast()} disabled={disabled}
             title="Summon the Butler" hint="Ashe testifies to the whole table"
-            onClick={() => { void command({ type: "summon-butler", turn: turn!.number }); }} />}
+            onClick={() => setConfirm({ title: "Summon the Butler?", line: "Ashe will testify to the whole table.",
+              go: () => { void command({ type: "summon-butler", turn: turn!.number }); } })} />}
           {can("look-at-item") && table.itemRooms.includes(room) && <ActionTile icon="observe" index={tile++} wide={wideIfLast()} disabled={disabled}
             title="Look at the Item" hint="Examine what was left in this room"
             onClick={() => { void command({ type: "look-at-item", turn: turn!.number }); }} />}
           {can("read-inspector-note") && unread.map((id) => <ActionTile key={id} icon="note" index={tile++} wide={wideIfLast()} disabled={disabled}
             title={`Inspector’s Note ${id.at(-1)}`} hint="Read it privately · only you see it"
-            onClick={() => { void command({ type: "read-inspector-note", turn: turn!.number, noteId: id as "note1" | "note2" }); }} />)}
+            onClick={() => setConfirm({ title: `Read Inspector’s Note ${id.at(-1)}?`, line: "Inspector Brown will show it to you alone.",
+              go: () => { void command({ type: "read-inspector-note", turn: turn!.number, noteId: id as "note1" | "note2" }); } })} />)}
+          {can("read-inspector-note") && noteLocked && <ActionTile icon="note" index={tile++} locked disabled onClick={() => {}}
+            title="Inspector’s Note 2" hint="Not available yet" />}
           {can("accuse") && <ActionTile icon="accuse" tone="red" index={tile++} wide title="Make an Accusation"
             hint="Name all four. A wrong guess costs you cards" onClick={() => setPicking("accuse")} />}
           {canEnd && <ActionTile icon="end" tone="quiet" index={tile++} wide disabled={disabled} title="End Turn" hint="Pass to the next detective" onClick={endTurn} />}
         </div>)}
 
+      <Sheet open={!!confirm} onClose={() => setConfirm(null)} label="Confirm action" tone="gold">
+        {lastConfirm.current && <div className="ui-sheet-body turn-spend" role="alertdialog" aria-label={lastConfirm.current.title}>
+          <span className="ui-kicker"><Icon name="end" size={14} /> This uses your turn</span>
+          <h3 className="ui-sheet-title">{lastConfirm.current.title}</h3>
+          <p>{lastConfirm.current.line} You will not be able to make a suggestion or accusation afterward this turn.</p>
+          <div className="table-picker-actions">
+            <button type="button" className="phone-button secondary" onClick={() => setConfirm(null)}>Not yet</button>
+            <button type="button" className="phone-button" disabled={disabled} onClick={() => { const { go } = lastConfirm.current!; setConfirm(null); go(); }}>Yes, use my turn</button>
+          </div>
+        </div>}
+      </Sheet>
       {turn && isMine && turn.phase === "observation" && me.observation && <Observation challenge={me.observation}
         disabled={disabled} onAnswer={(choice) => { void command({ type: "answer-observation", turn: turn.number, choice }); }} />}
       {turn && isMine && turn.phase === "surrender" && <Surrender me={me} disabled={disabled}

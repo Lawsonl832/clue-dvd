@@ -133,7 +133,7 @@ export function useTable(code: string, token?: string) {
     setBusy(true);
     setError("");
     try {
-      accept(await sendTableCommand(code, token, input));
+      accept(await sendTableCommand(view?.table.code ?? code, token, input));
       return true;
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Table action failed.");

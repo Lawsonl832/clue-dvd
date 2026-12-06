@@ -1,4 +1,6 @@
 import { useSavedTable } from "../table/useTable";
+import { getTable, loadToken } from "../table/api";
+import { cardNames } from "../table/data";
 import { useEffect, useRef, useState } from "react";
 import { SUSPECTS } from "../../shared/game-elements";
 import { getSession, joinSession, reconnectSession } from "./api";
@@ -18,8 +20,6 @@ export default function PhoneJoinPage({ onNavigate }: Props) {
     document.documentElement.classList.add("phone-mode");
     document.body.classList.add("phone-join-mode");
     document.documentElement.classList.add("phone-join-mode");
-    // Inside the iPhone/iPad app the native gear sits in a band above the join pages (owner item 72).
-    document.documentElement.classList.toggle("clue-native", !!(window as Window & { ClueNative?: unknown }).ClueNative);
     return () => {
       document.body.classList.remove("phone-mode");
       document.documentElement.classList.remove("phone-mode");
@@ -51,6 +51,19 @@ export default function PhoneJoinPage({ onNavigate }: Props) {
   } | null>(null);
 
   const lastTable = useSavedTable("player");
+  // The saved seat's detective, so the resume card says who you are.
+  const [savedSeat, setSavedSeat] = useState<{ name: string; suspect: string } | null>(null);
+  useEffect(() => {
+    setSavedSeat(null);
+    const token = lastTable ? loadToken("player", lastTable) : undefined;
+    if (!lastTable || !token) return;
+    let stopped = false;
+    void getTable(lastTable, token).then(({ table, me }) => {
+      const seat = table.players.find(({ id }) => id === me?.playerId);
+      if (!stopped && seat) setSavedSeat({ name: seat.name, suspect: cardNames[seat.suspectId] ?? "" });
+    }).catch(() => { /* The plain resume link still works. */ });
+    return () => { stopped = true; };
+  }, [lastTable]);
   const normalizedCode = code.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
   const takenSuspects = new Set(session?.players.map((player) => player.suspectId));
   const orderedSuspects = [
@@ -255,7 +268,8 @@ export default function PhoneJoinPage({ onNavigate }: Props) {
           >
             {loading ? "Checking..." : "Verify Code"}
           </button>
-          {lastTable && <a className="table-link" href={`#/phone/session/${lastTable}`}>Resume Digital Table · {lastTable}</a>}
+          {lastTable && <a className="table-link table-resume" href={`#/phone/session/${lastTable}`}>
+            {savedSeat ? <><strong>Resume as {savedSeat.name}</strong><small>{savedSeat.suspect} · Digital Table {lastTable}</small></> : `Resume Digital Table · ${lastTable}`}</a>}
         </div>
 
         {session && (

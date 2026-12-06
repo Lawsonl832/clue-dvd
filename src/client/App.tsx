@@ -56,6 +56,12 @@ function parseRoute(): Route {
 }
 
 export default function App() {
+  // 83: iOS Safari ignores user-scalable=no; its pinch arrives as gesture events, which can be cancelled.
+  useEffect(() => {
+    const stop = (event: Event) => event.preventDefault();
+    for (const name of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(name, stop, { passive: false });
+    return () => { for (const name of ["gesturestart", "gesturechange", "gestureend"]) document.removeEventListener(name, stop); };
+  }, []);
   const [route, setRoute] = useState<Route>(parseRoute);
   const [musicMuted, setMusicMuted] = useState(() => {
     if (typeof window === "undefined") return false;
@@ -192,7 +198,7 @@ export default function App() {
       ) : (
       <main className={`max-w-6xl mx-auto p-8 flex-1${route.page === "tableHost" ? " table-host-main" : ""}`}>
         {route.page === "tableHost" ? (
-          <Suspense fallback={loadingTable}><TableHostPage key={route.code} code={route.code} /></Suspense>
+          <Suspense fallback={loadingTable}><TableHostPage key={route.code} code={route.code} onMusicPauseChange={setMusicPaused} /></Suspense>
         ) : route.page === "game" ? (
           <GamePage
             gameId={route.gameId}

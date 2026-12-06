@@ -86,7 +86,7 @@ function EventRow({ event, fresh, onCard }: { event: TimelineEvent; fresh: boole
   );
 }
 
-/** The Case File: every event of the case grouped by turn, newest at the bottom, private moments sealed. */
+/** The Case File: the same entries as ever, laid out left to right, newest on the right. */
 export function CaseFile({ events, currentTurn }: { events: TimelineEvent[]; currentTurn?: number }) {
   const [filter, setFilter] = useState<TimelineFilter>("all");
   const [zoom, setZoom] = useState<string | null>(null);
@@ -96,21 +96,32 @@ export function CaseFile({ events, currentTurn }: { events: TimelineEvent[]; cur
   const shown = filterTimeline(events, filter);
   const groups = groupByTurn(shown);
   const known = useRef<Set<string> | null>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const track = useRef<HTMLOListElement>(null);
+  // Stay on the newest events (the right end) until the reader swipes back to look at older ones.
+  const pinned = useRef(true);
   const count = (id: TimelineFilter) => id === "all" ? events.filter(({ group }) => group !== "moves").length : filterTimeline(events, id).length;
-
-  // Opening the file lands on the latest entry; while you read near the end, new entries glide into view.
-  useLayoutEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
-  }, [filter]);
-  const last = shown.at(-1)?.key;
+  const toEnd = (smooth: boolean) => {
+    const element = scroller.current;
+    if (!element) return;
+    const left = element.scrollWidth - element.clientWidth;
+    if (smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches) element.scrollTo({ left, behavior: "smooth" });
+    else element.scrollLeft = left;
+  };
+  // Opening or returning to the file (this component mounts with the tab) lands on the newest entry at the right.
+  useLayoutEffect(() => { pinned.current = true; toEnd(false); }, [filter]);
   useEffect(() => {
-    const marker = end.current;
-    if (!marker || !known.current) return;
-    const dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--dock-space")) || 0;
-    const distance = marker.getBoundingClientRect().bottom - (window.innerHeight - dock);
-    if (distance < 260) marker.scrollIntoView({ block: "end", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }, [last]);
+    const element = track.current;
+    if (!element) return;
+    const keep = () => { if (pinned.current) toEnd(false); };
+    const observer = new ResizeObserver(keep);
+    observer.observe(element);
+    if (scroller.current) observer.observe(scroller.current);
+    window.addEventListener("resize", keep);
+    return () => { observer.disconnect(); window.removeEventListener("resize", keep); };
+  }, [groups.length === 0]);
+  const last = shown.at(-1)?.key;
+  useEffect(() => { if (known.current && pinned.current) toEnd(true); }, [last]);
   const firstRender = !known.current;
   const fresh = (key: string) => !firstRender && !known.current!.has(key);
   useEffect(() => { known.current = new Set(events.map(({ key }) => key)); });
@@ -132,15 +143,17 @@ export function CaseFile({ events, currentTurn }: { events: TimelineEvent[]; cur
         <Icon name="file" size={34} />
         <p>{filter === "all" ? "The case file is empty. Moves, suggestions and clues are filed here as they happen."
           : filter === "suggestions" ? "No suggestions yet." : "No clues yet."}</p>
-      </div> : <ol className="tl-turns">
+      </div> : <div className="tlh-scroll" ref={scroller} tabIndex={0} role="region" aria-label="Case File timeline, swipe sideways; newest on the right"
+        onScroll={(event) => { const el = event.currentTarget; pinned.current = el.scrollWidth - el.scrollLeft - el.clientWidth < 90; }}>
+        <ol className="tl-turns tlh-track" ref={track}>
         {groups.map(({ turn, events: list }) => (
           <li key={`${turn}-${list[0].key}`} className={`tl-turn${turn === currentTurn ? " tl-turn-now" : ""}`}>
             <h3 className="tl-turn-head"><span>{turn ? `Turn ${turn}` : "Earlier"}</span>{turn === currentTurn && <em>Now</em>}</h3>
             <ol className="tl-events">{list.map((event) => <EventRow key={event.key} event={event} fresh={fresh(event.key)} onCard={setZoom} />)}</ol>
           </li>
         ))}
-      </ol>}
-      <div ref={end} className="tl-end" aria-hidden="true" />
+        </ol>
+      </div>}
       <Sheet open={!!zoom} onClose={() => setZoom(null)} label={zoomed ? cardNames[zoomed] ?? "Card" : "Card"}>
         {zoomed && <figure className="tl-zoom"><Card id={zoomed} size="large" /></figure>}
       </Sheet>

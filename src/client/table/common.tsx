@@ -1,4 +1,4 @@
-import { useLayoutEffect, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { CardImg } from "./card-art";
 import { Card } from "./Card";
 import { cardNames, pawnColors } from "./data";
@@ -16,13 +16,27 @@ export function returnToPhoneJoin() {
 /** Hero still behind the top of the phone: only on arrival, waiting and ending moments (THEME.md §7.7). */
 export type PhoneStill = "join" | "lobby" | "connect" | "end";
 
-export function PhoneFrame({ children, title = "Detective Notebook", subtitle, suspectId, headerAction, still }: {
+export function PhoneFrame({ children, title = "Detective Notebook", subtitle, suspectId, headerAction, still, yourTurn }: {
   children: ReactNode; title?: string; subtitle?: string; suspectId?: string; headerAction?: ReactNode; still?: PhoneStill;
+  /** It is this player's turn: a small gold beacon pulses in the header on every tab (owner item 95). */
+  yourTurn?: boolean;
 }) {
   useLayoutEffect(() => {
     const classes = [document.body.classList, document.documentElement.classList];
     classes.forEach((element) => element.add("phone-mode"));
     return () => classes.forEach((element) => element.remove("phone-mode"));
+  }, []);
+  // Publish the fixed header's height so sticky bars below it (tabs, Cluepad bar, disproof ticker) stack under it.
+  const shell = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const header = shell.current?.querySelector<HTMLElement>(".phone-header");
+    if (!header) return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty("--phone-header-h", `${Math.ceil(header.offsetHeight)}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => { observer.disconnect(); root.style.removeProperty("--phone-header-h"); };
   }, []);
   const accent = suspectId ? pawnColors[suspectId] : undefined;
   const accentStyle = accent ? {
@@ -30,7 +44,7 @@ export function PhoneFrame({ children, title = "Detective Notebook", subtitle, s
     "--phone-accent-rgb": [1, 3, 5].map((index) => parseInt(accent.slice(index, index + 2), 16)).join(", "),
   } as CSSProperties : undefined;
   return (
-    <div className="phone-shell phone-shell-player table-phone" style={accentStyle}>
+    <div ref={shell} className="phone-shell phone-shell-player table-phone" style={accentStyle}>
       <div className="phone-top-deco" aria-hidden="true">
         <span className="phone-top-deco-line" /><span className="phone-top-deco-diamond" /><span className="phone-top-deco-line" />
       </div>
@@ -40,6 +54,7 @@ export function PhoneFrame({ children, title = "Detective Notebook", subtitle, s
       <div className="table-phone-inner">
         <header className="phone-header" data-has-action={headerAction ? "" : undefined}>
           <h1>{title}</h1>
+          {yourTurn && <span className="phone-turn-beacon" role="status" aria-label="It is your turn" title="Your turn"><i aria-hidden="true" /><b>Your turn</b></span>}
           {subtitle && <div className="phone-subtitle">{subtitle}</div>}
           {headerAction}
         </header>

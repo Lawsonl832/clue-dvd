@@ -71,6 +71,8 @@ export function leaveTable(code: string, token: string) {
 export type TableInput =
   | CommandInput
   | { type: "start"; themeId: string }
+  | { type: "choose-passage-target"; turn: number; passageId: string; targetPlayerId: string }
+  | { type: "rotate-code" }
   | { type: "add-bot"; suspectId?: string; name?: string }
   | { type: "remove-bot"; playerId: string };
 

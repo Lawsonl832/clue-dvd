@@ -10,15 +10,15 @@
 .cb-tiny { --cb-w: 46px; border-radius: 5px; }
 .cb-small { --cb-w: min(24vw, 104px); }
 .cb-medium { --cb-w: min(28vw, 140px); }
-.cb-large { --cb-w: min(72vw, 52dvh * .68, 380px); --cb-edge: #d4af37; border-width: 1.5px;
-  box-shadow: 0 30px 60px rgba(0, 0, 0, .65), 0 0 0 1px rgba(0, 0, 0, .4), 0 0 44px rgba(212, 175, 55, .3); }
+.cb-large { --cb-w: min(72vw, 52dvh * .68, 380px); --cb-edge: #f2c230; border-width: 1.5px;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, .65), 0 0 0 1px rgba(0, 0, 0, .4), 0 0 44px rgba(242, 194, 48, .3); }
 .cb-fill { --cb-w: 100%; width: 100%; height: 100%; aspect-ratio: auto; border: 0; border-radius: inherit; box-shadow: none; background: transparent; }
 
 /* States. "selected" is the picker's chosen look the owner likes, now the standard everywhere. */
-.cb-selected { --cb-edge: #f3d382; transform: translateY(-6px) rotate(-1.5deg);
-  box-shadow: 0 14px 24px rgba(0, 0, 0, .55), 0 0 0 2px #f3d382, 0 0 22px rgba(243, 211, 130, .55); }
-.cb-choice { --cb-edge: #f3d382; animation: cb-beckon 1.8s ease-in-out infinite; }
-@keyframes cb-beckon { 50% { box-shadow: 0 10px 22px rgba(0, 0, 0, .55), 0 0 0 1px #f3d382, 0 0 26px 6px rgba(232, 187, 107, .6); } }
+.cb-selected { --cb-edge: #ffdf84; transform: translateY(-6px) rotate(-1.5deg);
+  box-shadow: 0 14px 24px rgba(0, 0, 0, .55), 0 0 0 2px #ffdf84, 0 0 22px rgba(243, 211, 130, .55); }
+.cb-choice { --cb-edge: #ffdf84; animation: cb-beckon 1.8s ease-in-out infinite; }
+@keyframes cb-beckon { 50% { box-shadow: 0 10px 22px rgba(0, 0, 0, .55), 0 0 0 1px #ffdf84, 0 0 26px 6px rgba(232, 187, 107, .6); } }
 .cb-muted { filter: brightness(.5) saturate(.6); }
 .cb-back { --cb-edge: rgba(143, 115, 63, .8); }
 

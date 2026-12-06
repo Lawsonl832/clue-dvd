@@ -2,9 +2,12 @@ import { useBoardScan } from "./useBoardScan";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Menu } from "lucide-react";
 import { clearTableSeat, isLiveTable, leaveTable, loadToken, sendTableCommand, type PlayerView, type PublicTable, type TableSnapshot } from "./api";
+import { HandedItem } from "./HandedItem";
+import { DarkCandle, flyToEvidenceRoom, PassagePeekPicker } from "./PassageMoments";
+import { isPeekReceipt, lostInDark, passageChoiceOf } from "./passage";
 import { CardTransfer, liftCard, type Transfer } from "./CardTransfer";
 import { PhoneFrame, returnToPhoneJoin } from "./common";
-import { cardNames, pawnColors } from "./data";
+import { cardNames, pawnColors, sortHand } from "./data";
 import { cardHaptic } from "./haptics";
 import { HandDock } from "./HandDock";
 import { AccusationReveal, useAccusationReveal } from "./AccusationReveal";
@@ -15,6 +18,7 @@ import { DisproofTicker } from "./DisproofRound";
 import { useTable } from "./useTable";
 import { CaseFile, useTimeline, useUnread } from "./Timeline";
 import { Icon, type IconName } from "./icons";
+import { MomentBanner, momentsOf, needsContinue } from "./MomentBanner";
 import { Sheet } from "./Sheet";
 import { CardImg } from "./card-art";
 import { Card, Medallion } from "./Card";
@@ -32,8 +36,10 @@ function receiptsFor(me: PlayerView, table: PublicTable) {
   return {
     sent: me.sentCards.map(({ suggestionId, cardId, playerId }) => flight("sent", suggestionId, cardId, playerId)),
     // Older tables have no pending list; then every new receipt still plays once.
-    received: (me.pendingShownCards ?? me.shownCards).map((receipt) =>
+    received: (me.pendingShownCards ?? me.shownCards).filter((receipt) => !isPeekReceipt(receipt)).map((receipt) =>
       flight("received", receipt.suggestionId, receipt.cardId, receipt.responderId, receipt.turn)),
+    peeks: me.shownCards.filter(isPeekReceipt).map((receipt) =>
+      ({ ...flight("received", receipt.suggestionId, receipt.cardId, receipt.responderId, receipt.turn), kind: "peek" as const })),
     returned: me.returnedCards ?? [],
   };
 }
@@ -48,7 +54,7 @@ function useCardFlights(view: TableSnapshot | null) {
     if (!view?.me) return;
     const first = seen.current === null;
     const known = seen.current ??= new Set();
-    const { sent, received, returned } = receiptsFor(view.me, view.table);
+    const { sent, received, peeks, returned } = receiptsFor(view.me, view.table);
     const fresh: Flight[] = [];
     for (const item of sent) {
       if (known.has(`sent:${item.id}`)) continue;
@@ -60,6 +66,11 @@ function useCardFlights(view: TableSnapshot | null) {
       known.add(`received:${item.id}`);
       if (!first) fresh.push(item);
       else if (view.me.pendingShownCards) fresh.push({ ...item, settled: true });
+    }
+    for (const item of peeks) {
+      if (known.has(`peek:${item.id}`)) continue;
+      known.add(`peek:${item.id}`);
+      if (!first) fresh.push(item); // a reload never replays an old peek; it stays in the Cluepad and shown history
     }
     for (const { suggestionId, cardId } of returned) {
       if (known.has(`returned:${suggestionId}`)) continue;
@@ -115,6 +126,31 @@ function useFreshNote(me: PlayerView | undefined) {
   return [note, () => setNote(null)] as const;
 }
 
+/** The moment Ashe hands this detective an Item: a private sheet with the card, once per draw. */
+function useHandedItem(me: PlayerView | undefined) {
+  const seen = useRef<string | null | undefined>(undefined);
+  const [item, setItem] = useState<string | null>(null);
+  const [passage, setPassage] = useState(false);
+  const draw = me?.lastButlerDraw;
+  useEffect(() => {
+    if (!me) return;
+    const key = draw ? `${draw.turn}:${draw.cardId}` : null;
+    if (seen.current !== undefined && key && key !== seen.current) { setItem(draw!.cardId); setPassage((draw as { source?: string }).source === "passage"); cardHaptic("cardReceived"); }
+    seen.current = key;
+  }, [me, draw]);
+  return [item, () => setItem(null), passage] as const;
+}
+
+/** The location event: invited detectives choose below; everyone else just hears who must turn in a card. */
+function locationNote(moment: { location?: { roomId: string; playerIds: string[] } }, playerId: string, invited: boolean) {
+  const place = moment.location;
+  if (!place) return undefined;
+  const room = cardNames[place.roomId] ?? "that room";
+  return invited || place.playerIds.includes(playerId)
+    ? `You are in the ${room}: choose a card to turn in, then confirm.`
+    : `Detectives in the ${room} must turn in a card.`;
+}
+
 function JoinedTable({ code, token }: { code: string; token: string }) {
   const { view, busy, online, error, command, move, unavailable, wasLive } = useTable(code, token);
   const [tab, setTab] = useState<TabName>("Turn");
@@ -147,16 +183,38 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
   const disproof = !!me?.disproofOptions.length;
   const surrender = !!me?.surrenderCount;
   const ownTurn = table?.turn?.playerId === me?.playerId ? table?.turn?.number : undefined;
+  const passageChoice = passageChoiceOf(me);
+  const passageDrop = passageChoice?.outcome === "dropped-evidence" ? passageChoice : null;
+  const passagePeek = passageChoice?.outcome === "peek" ? passageChoice : null;
+  const [dropPick, setDropPick] = useState<string | null>(null);
+  useEffect(() => { setDropPick(null); }, [passageChoice?.id]);
+  const lostId = lostInDark(table, me?.playerId);
+  const [candleSeen, setCandleSeen] = useState<string | null>(null);
   const turnIn = me?.turnIn ?? null;
   const [turnInPick, setTurnInPick] = useState<string | null>(null);
   useEffect(() => { setTurnInPick(null); }, [turnIn?.id]);
-  const { reveal, guess, close } = useAccusationReveal(code, me?.playerId, me?.lastAccusation);
-  const revealOverlay = reveal && <AccusationReveal key={reveal.turn} result={reveal} guess={guess} onClose={close} />;
+  const pendingAccusation = me?.pendingAccusation;
+  const { reveal, guess, close } = useAccusationReveal(code, me?.playerId, me?.lastAccusation, pendingAccusation);
+  // The verdict was seen here; the server keeps it pending until acknowledged. A failed acknowledgment is retried
+  // once the connection is back, and a reload before that replays the reveal.
+  const dismissed = useRef<number | null>(null);
+  const tried = useRef(false);
+  const closeReveal = () => { tried.current = false; dismissed.current = reveal?.turn ?? null; close(); };
+  useEffect(() => {
+    if (!online) tried.current = false;
+    if (!pendingAccusation || reveal || dismissed.current !== pendingAccusation.turn || busy || !online || tried.current) return;
+    tried.current = true; // One try per connection, so a refusal can't loop.
+    void command({ type: "ack-accusation", turn: pendingAccusation.turn });
+  }, [pendingAccusation, reveal, busy, online, command]);
+  const handed = useHandedItem(me);
+  const revealOverlay = reveal && <AccusationReveal key={reveal.turn} result={reveal} guess={guess} onClose={closeReveal} />;
 
   const events = useTimeline(code, table, me, move);
   const unread = useUnread(code, me?.playerId, events, tab === "Case File");
   const banner = useYourTurn(table?.status === "active" ? ownTurn : undefined);
   const [freshNote, closeNote] = useFreshNote(me);
+  const lastHanded = useRef<string | null>(null);
+  if (handed[0]) lastHanded.current = handed[0];
   const lastNote = useRef(freshNote);
   if (freshNote) lastNote.current = freshNote;
   // Notes save in the background, outside the one-command-at-a-time lock, so typing never blocks a turn action.
@@ -187,6 +245,21 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
       void command({ type: "disprove", turn: table.turn!.number, suggestionId: table.suggestion!.id, cardId })
         .then((ok) => { if (!ok) element.classList.remove("table-art-card-lifting"); });
     },
+  } : passageDrop && table.status === "active" ? {
+    // Dropped evidence: select, then confirm; the card flies to the Evidence Room.
+    choices: passageDrop.cardIds,
+    prompt: dropPick ? `Drop ${cardNames[dropPick]} in the Evidence Room?` : "Secret passage: tap a card to drop as evidence",
+    verb: "Select", note: undefined,
+    selected: dropPick,
+    confirm: dropPick ? {
+      label: `Confirm \u00b7 ${cardNames[dropPick]}`,
+      onConfirm: () => {
+        const cardId = dropPick;
+        flyToEvidenceRoom(cardId);
+        void command({ type: "choose-turn-in", turn: passageDrop.turn, turnInId: passageDrop.id, cardId });
+      },
+    } : undefined,
+    choose: (cardId: string) => { setDropPick(cardId); cardHaptic("selection"); },
   } : turnIn && table.status === "active" ? {
     // Select, then confirm: a tap in the fan only picks the card (owner item 57).
     choices: turnIn.cardIds,
@@ -240,6 +313,10 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
     </div>
   </>;
 
+  // A public pop-up on the main screen: show it here too, but never over a private moment (card flight, disproof stage, Inspector call, sheets).
+  const pop = momentsOf(table);
+  const privateMoment = !!passageChoice || (!!lostId && lostId !== candleSeen) || !!flight || disproof || !!freshNote || !!reveal || !!handed[0];
+
   if (returnToJoin) return null;
 
   if (table && ended) {
@@ -260,20 +337,20 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
   }
 
   return (
-    <PhoneFrame suspectId={player?.suspectId} still={!table ? "connect" : table.status === "lobby" ? "lobby" : undefined}
+    <PhoneFrame suspectId={player?.suspectId} yourTurn={table?.status === "active" && !!ownTurn} still={!table ? "connect" : table.status === "lobby" ? "lobby" : undefined}
       headerAction={<details className="table-game-menu">
         <summary aria-label="Game menu" title="Game menu"><Menu size={20} aria-hidden="true" /></summary>
         <button type="button" className="phone-button secondary" onClick={exitGame}>Exit game</button>
       </details>}
-      subtitle={player ? `${player.name} · ${cardNames[player.suspectId]} · Code ${code}` : `Digital table · Code ${code}`}>
+      subtitle={player ? cardNames[player.suspectId] : "Digital table"}>
       {!online && <p className="table-connection" role="status">{view ? "Reconnecting…" : "Connecting to the table…"}</p>}
       {error && <p className="table-error" role="alert">{error}</p>}
       {table?.status === "lobby" && (
-        <section className="phone-card phone-stack table-lobby">
+        <section className="phone-card phone-stack table-lobby" data-rows={table.players.length > 4 ? 2 : 1}>
           <h2 className="phone-section-title">Waiting for the host to deal<i className="ui-dots" aria-hidden="true"><b /><b /><b /></i></h2>
           <p className="table-lobby-count">{table.players.length} {table.players.length === 1 ? "detective" : "detectives"} at the table</p>
           {/* The detectives as their cards in a lineup, each in their colour (owner item 62). */}
-          <ul className="table-lobby-lineup">{table.players.map((seat, index) => (
+          <ul className="table-lobby-lineup" style={lobbyGrid(table.players.length)}>{table.players.map((seat, index) => (
             <li key={seat.id} className={seat.id === me?.playerId ? "me" : ""}
               style={{ "--suspect": pawnColors[seat.suspectId], "--i": index } as CSSProperties}>
               <span className="table-join-cardframe"><Card id={seat.suspectId} size="fill" sizes="(min-width: 700px) 120px, 26vw" label="" /></span>
@@ -291,13 +368,15 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
           : "Tap a card in your hand, then confirm it below."}</p>
       </section>}
       {table && me && table.status !== "lobby" && <>
+        {pop.head && needsContinue(pop.head) && table.status === "active" && !privateMoment && <MomentBanner moment={pop.head} waiting={pop.waiting} note={locationNote(pop.head, me.playerId, !!turnIn)}
+          disabled={busy || !online} onContinue={() => command({ type: "continue-moment", momentId: pop.head!.id })} />}
         {banner && player && <div className="ui-turn-banner" role="status" key={banner}
           style={{ "--who": pawnColors[player.suspectId] } as CSSProperties}>
           <Medallion id={player.suspectId} size={48} />
           <span><small>Turn {banner}</small><strong>Your turn</strong></span>
         </div>}
         {notebook}
-        {dock && <HandDock cards={me.hand} choices={dock.choices} prompt={dock.prompt} verb={dock.verb} note={dock.note}
+        {dock && <HandDock cards={sortHand(me.hand)} choices={dock.choices} prompt={dock.prompt} verb={dock.verb} note={dock.note}
           stage={"stage" in dock ? dock.stage : undefined}
           selected={"selected" in dock ? dock.selected : undefined} confirm={"confirm" in dock ? dock.confirm : undefined}
           away={away} returning={returning} onChoose={dock.choose} disabled={busy || !online} />}
@@ -312,10 +391,14 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
           <button type="button" className="phone-button" onClick={closeNote}>Noted</button>
         </div>}
       </Sheet>
+      {handed[0] && <HandedItem key={handed[0]} cardId={handed[0]} onDone={handed[1]} fromPassage={handed[2]} />}
+      {passagePeek && table && <PassagePeekPicker key={passagePeek.id} table={table} targetIds={passagePeek.targetPlayerIds} busy={busy || !online}
+        onConfirm={(targetPlayerId) => { void command({ type: "choose-passage-target", turn: passagePeek.turn, passageId: passagePeek.id, targetPlayerId }); }} />}
+      {lostId && lostId !== candleSeen && <DarkCandle momentKey={lostId} onDone={() => setCandleSeen(lostId)} />}
       {revealOverlay}
       {flight && table && <CardTransfer key={`${flight.direction}:${flight.id}`} transfer={flight} settled={flight.settled} onDone={next}
         acknowledgementDisabled={busy || !online}
-        onAcknowledge={flight.direction === "received" ? () =>
+        onAcknowledge={flight.direction === "received" && flight.kind !== "peek" ? () =>
           command({ type: "ack-shown-card", turn: flight.turn ?? table.turn?.number ?? 1, suggestionId: flight.id })
           : undefined} />}
     </PhoneFrame>
@@ -332,4 +415,11 @@ export default function TablePlayerPage({ code }: { code: string }) {
   }, [code, token]);
   if (token) return <JoinedTable code={code} token={token} />;
   return null;
+}
+
+/** Lobby lineup columns/rows so every detective fits on one screen without scrolling (owner item 107). */
+function lobbyGrid(count: number): CSSProperties {
+  const n = Math.max(1, count);
+  const cols = n <= 4 ? n : n <= 6 ? 3 : n <= 8 ? 4 : 5;
+  return { "--cols": cols, "--rows": Math.ceil(n / cols) } as CSSProperties;
 }

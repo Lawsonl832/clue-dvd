@@ -382,3 +382,26 @@ html.phone-join-mode .phone-shell > .phone-top-deco { top: 1px; left: 52px; righ
 /* Owner item 106 (Dec 6): rounded corners on every character-select portrait, not only the chosen one. */
 .table-join-cardframe { overflow: hidden !important; border-radius: 10px !important; }
 .table-join-cardframe > *, .table-join-cardframe img { border-radius: inherit; }
+
+/* ---- Owner item 107 (Dec 6): the "waiting for the host" screen is one self-contained screen, never scrolls.
+   The card fills from under the still to the bottom; the lineup scales its cards to fit as detectives join. ---- */
+html.phone-mode:has(.table-lobby), html.phone-mode:has(.table-lobby) body { height: 100%; overflow: hidden !important; overscroll-behavior: none; }
+html.phone-mode:has(.table-lobby) body { padding-bottom: 0 !important; }
+.phone-shell:has(.table-lobby) { height: 100vh; height: 100dvh; min-height: 0 !important; overflow: hidden; display: flex; flex-direction: column;
+  padding-bottom: calc(env(safe-area-inset-bottom) + 14px) !important; box-sizing: border-box; }
+.phone-shell:has(.table-lobby) > .table-phone-inner { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.table-phone .table-lobby.table-lobby { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin-bottom: 0; }
+.table-phone .table-lobby .table-lobby-lineup { flex: 1 1 auto; min-height: 0; container-type: size;
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); grid-template-rows: repeat(var(--rows, 1), minmax(0, 1fr));
+  align-content: center; padding-top: 6px; gap: 8px 10px; }
+.table-phone .table-lobby .table-lobby-lineup li { align-content: center; min-height: 0; }
+/* Card width is capped by the height of its row (card aspect .68, minus ~38px for the name lines). */
+.table-phone .table-lobby .table-lobby-lineup .table-join-cardframe {
+  width: min(100%, 130px, calc((100cqh / var(--rows, 1) - 46px) * .68)); }
+/* Names stay on one line under each card; a full table (two rows) starts the card higher so the cards stay big. */
+.table-phone .table-lobby .table-lobby-lineup strong, .table-phone .table-lobby .table-lobby-lineup small {
+  display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.table-phone .table-lobby[data-rows="2"] .table-lobby-lineup strong { font-size: .68rem; letter-spacing: .04em; }
+.table-phone .table-lobby[data-rows="2"] .table-lobby-lineup small { font-size: .62rem; }
+.table-phone .table-lobby.table-lobby[data-rows="2"] { margin-top: clamp(14vh, calc(100vw * .45 - 60px), 30vh) !important; }
+.table-phone .table-lobby .table-lobby-lineup { grid-template-rows: repeat(var(--rows, 1), auto); align-content: center; row-gap: 14px; }

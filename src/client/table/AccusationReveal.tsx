@@ -4,13 +4,14 @@ import { recallAccusation } from "./CardPicker";
 import { cardNames, categories } from "./data";
 import { cardHaptic } from "./haptics";
 
-type Result = { turn: number; correct: boolean; correctCount: number };
+type Result = { turn: number; correct: boolean; correctCount: number; cards?: Partial<Record<string, string>> };
 
 /**
  * The accuser's reveal: the four sealed cards turn over, Inspector Brown checks the case file, four seals light
  * for the number right (never which ones: that stays private), and a verdict stamp lands. Plays once per accusation.
  */
-export function useAccusationReveal(code: string, playerId: string | undefined, result: Result | null | undefined) {
+export function useAccusationReveal(code: string, playerId: string | undefined, result: Result | null | undefined, pending?: Result | null) {
+  const replayed = useRef<number | null>(null);
   const seen = useRef<number | null | undefined>(undefined);
   const [showing, setShowing] = useState<Result | null>(null);
   useEffect(() => {
@@ -20,7 +21,13 @@ export function useAccusationReveal(code: string, playerId: string | undefined, 
     if (turn !== null && turn !== seen.current && result) setShowing(result);
     seen.current = turn;
   }, [playerId, result]);
-  const guess = showing && playerId ? recallAccusation(code, playerId, showing.turn) : null;
+  // A verdict the server still holds for this player (not yet acknowledged) plays again after a reload or reconnect.
+  useEffect(() => {
+    if (!pending || replayed.current === pending.turn) return;
+    replayed.current = pending.turn;
+    setShowing(pending);
+  }, [pending]);
+  const guess = showing?.cards ?? (showing && playerId ? recallAccusation(code, playerId, showing.turn) : null);
   return { reveal: showing, guess, close: () => setShowing(null) };
 }
 

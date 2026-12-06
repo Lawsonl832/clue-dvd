@@ -55,7 +55,7 @@ function SuggestionStage({ table }: { table: PublicTable }) {
   const suggester = table.players.find((p) => p.id === suggestion.playerId);
   const responder = table.players.find((p) => p.id === suggestion.responderId);
   const playerName = (id: string | null) => table.players.find((p) => p.id === id)?.name ?? "A detective";
-  const accent = suggester ? (suggester.suspectId === "S01" ? "#f47785" : pawnColors[suggester.suspectId]) : "#d4af37";
+  const accent = suggester ? (suggester.suspectId === "S01" ? "#f47785" : pawnColors[suggester.suspectId]) : "#f2c230";
   const orderedCards = pickerOrder.flatMap(({ field, label }) => {
     const id = suggestion.cards[field];
     return id ? [{ field, label, id }] : [];
@@ -80,11 +80,11 @@ function SuggestionStage({ table }: { table: PublicTable }) {
             <span className="host-eyebrow">{playerName(suggestion.playerId)}’s Suggestion</span>
           </div>
         </div>
-        <span className={`host-status-pill host-status-pill-${activeStep?.canDisprove ? "undisproved" : suggestion.status}`}>
+        <span className={`host-status-pill host-status-pill-${activeStep?.canDisprove || (suggestion.status === "awaiting-disproof" && responder) ? "undisproved" : suggestion.status}`}>
           {activeStep
-            ? (activeStep.canDisprove ? "Can Disprove" : "Checking")
+            ? (activeStep.canDisprove ? "Can Prove Wrong" : "Checking")
             : suggestion.status === "awaiting-disproof"
-              ? "Checking"
+              ? (responder ? "Can Prove Wrong" : "Checking")
               : suggestion.status === "disproved"
                 ? "Disproved"
                 : "Unchallenged"}
@@ -142,18 +142,20 @@ function SuggestionStage({ table }: { table: PublicTable }) {
               : <XCircle size={18} className="host-disproof-step-no" />}
             <p className={activeStep.canDisprove ? "host-undisproved-text" : undefined}>
               <strong>{playerName(activeStep.playerId)}</strong>{" "}
-              {activeStep.canDisprove ? "can disprove!" : "cannot disprove."}
+              {activeStep.canDisprove ? `can prove ${playerName(suggestion.playerId)} wrong.` : "cannot disprove."}
             </p>
           </>
         ) : suggestion.status === "awaiting-disproof" ? (
-          <>
-            <span className="host-disproof-card host-disproof-card-waiting" aria-hidden="true">
-              <Card id="back" state="back" size="fill" sizes="48px" label="" />
-            </span>
-            <p>
-              Waiting for <strong>{responder?.name ?? "a detective"}</strong> to respond privately…
-            </p>
-          </>
+          responder ? (
+            <>
+              <CheckCircle2 size={18} className="host-disproof-step-ok" />
+              <p className="host-undisproved-text">
+                <strong>{responder.name}</strong> can prove {playerName(suggestion.playerId)} wrong.
+              </p>
+            </>
+          ) : (
+            <p>Checking detectives around the table…</p>
+          )
         ) : null}
         {!activeStep && suggestion.status === "disproved" && (
           <>
@@ -285,7 +287,7 @@ export function HostSidebar({
             <div className="host-turnin-titles">
               <span className="host-eyebrow">Inspector Brown</span>
               <span className="host-turnin-scope">
-                {table.turnIn.scope === "most-cards" ? "Most Cards" : "All Detectives"}
+                {table.turnIn.roomId ? cardNames[table.turnIn.roomId] : table.turnIn.scope === "most-cards" ? "Most Cards" : "All Detectives"}
               </span>
             </div>
             {onOpenTurnIn && (

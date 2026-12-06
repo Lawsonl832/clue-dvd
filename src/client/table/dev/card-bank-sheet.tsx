@@ -13,34 +13,34 @@ const all = [...SUSPECTS, ...ITEMS, ...LOCATIONS, ...TIMES];
 const css = `
 body { margin: 0; background: #0b0e16; color: #ece6dc; font-family: "Crimson Text", serif; }
 .sheet { padding: 28px; display: grid; gap: 18px; }
-.sheet h1 { margin: 0; font: 1.6rem Cinzel, serif; letter-spacing: .12em; color: #f3d382; text-transform: uppercase; }
+.sheet h1 { margin: 0; font: 1.6rem Cinzel, serif; letter-spacing: .12em; color: #ffdf84; text-transform: uppercase; }
 .sheet .legend { display: grid; grid-template-columns: 150px 46px 104px 140px 140px 140px 140px 180px 104px 96px 56px; gap: 18px; align-items: end;
   font: .7rem Cinzel, serif; letter-spacing: .16em; text-transform: uppercase; color: #bfa16a; }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; }
 .row { display: grid; grid-template-columns: 150px 46px 104px 140px 140px 140px 140px 180px 104px 96px 56px; gap: 18px; align-items: center;
-  padding: 16px 0; border-top: 1px solid rgba(212,175,55,.14); }
+  padding: 16px 0; border-top: 1px solid rgba(242, 194, 48,.14); }
 .row > b { font: .8rem Cinzel, serif; letter-spacing: .08em; color: #e8d9b4; }
 .row > b small { display: block; color: #8e8471; font: .75rem "Crimson Text", serif; }
 .row .cb-small { --cb-w: 104px; } .row .cb-medium { --cb-w: 140px; } .row .cb-large { --cb-w: 180px; }
 .arch { display: block; width: 104px; border-radius: 999px 999px 10px 10px; overflow: hidden; border: 2px solid #c4a049; box-shadow: 0 8px 16px rgba(0,0,0,.5); }
 .opts { padding: 26px; display: grid; gap: 22px; }
-.opts h1 { margin: 0; font: 1.5rem Cinzel, serif; letter-spacing: .12em; color: #f3d382; text-transform: uppercase; }
+.opts h1 { margin: 0; font: 1.5rem Cinzel, serif; letter-spacing: .12em; color: #ffdf84; text-transform: uppercase; }
 .opts p { margin: 0; color: #cfc2a8; max-width: 70ch; }
 .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
-.tile { display: grid; justify-items: center; gap: 6px; padding: 8px 6px 10px; border-radius: 16px; background: rgba(0,0,0,.25); border: 1px solid rgba(212,175,55,.16); }
+.tile { display: grid; justify-items: center; gap: 6px; padding: 8px 6px 10px; border-radius: 16px; background: rgba(0,0,0,.25); border: 1px solid rgba(242, 194, 48,.16); }
 .tile.sel { background: radial-gradient(circle at 50% 20%, color-mix(in srgb, var(--who) 30%, transparent), transparent 70%); border-color: var(--who); }
 .tile small { font: .62rem Cinzel, serif; letter-spacing: .1em; text-transform: uppercase; color: #efe4cf; text-align: center; }
 .optA .cb { --cb-w: 100%; width: 100%; --cb-edge: var(--who); border-width: 2px;
   box-shadow: 0 10px 20px rgba(0,0,0,.5), 0 0 0 3px rgba(0,0,0,.45), 0 0 18px color-mix(in srgb, var(--who) 35%, transparent); }
-.optA .sel .cb { transform: translateY(-6px) rotate(-1.5deg); box-shadow: 0 14px 24px rgba(0,0,0,.55), 0 0 0 2px #f3d382, 0 0 26px color-mix(in srgb, var(--who) 70%, transparent); }
+.optA .sel .cb { transform: translateY(-6px) rotate(-1.5deg); box-shadow: 0 14px 24px rgba(0,0,0,.55), 0 0 0 2px #ffdf84, 0 0 26px color-mix(in srgb, var(--who) 70%, transparent); }
 .optA .tile small { display: none; }
 .optB .sel .cb-medallion { filter: drop-shadow(0 0 14px var(--who)) drop-shadow(0 8px 10px rgba(0,0,0,.6)); transform: scale(1.06); }
 .plaque { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: .82; border-radius: 999px 999px 12px 12px; overflow: hidden;
   background: repeating-conic-gradient(from 180deg at 50% 46%, color-mix(in srgb, var(--who) 42%, #1a140c) 0 6deg, color-mix(in srgb, var(--who) 18%, #120e0a) 6deg 12deg);
   border: 2px solid #c4a049; box-shadow: inset 0 0 0 4px #120e0a, inset 0 0 0 5px rgba(243,211,130,.5), 0 10px 20px rgba(0,0,0,.5); }
-.plaque::after { content: ""; position: absolute; left: 50%; top: 6px; width: 12px; height: 12px; translate: -50% 0; rotate: 45deg; background: #f3d382; box-shadow: 0 0 8px rgba(243,211,130,.7); }
+.plaque::after { content: ""; position: absolute; left: 50%; top: 6px; width: 12px; height: 12px; translate: -50% 0; rotate: 45deg; background: #ffdf84; box-shadow: 0 0 8px rgba(243,211,130,.7); }
 .plaque::before { content: ""; position: absolute; left: 10%; right: 10%; bottom: 10%; height: 2px; background: linear-gradient(90deg, transparent, #c4a049, transparent); }
-.optC .sel .plaque { border-color: #f3d382; box-shadow: inset 0 0 0 4px #120e0a, inset 0 0 0 5px #f3d382, 0 0 24px var(--who), 0 10px 20px rgba(0,0,0,.5); }
+.optC .sel .plaque { border-color: #ffdf84; box-shadow: inset 0 0 0 4px #120e0a, inset 0 0 0 5px #ffdf84, 0 0 24px var(--who), 0 10px 20px rgba(0,0,0,.5); }
 .uses { display: flex; align-items: center; gap: 18px; padding: 14px; border-radius: 16px; background: rgba(0,0,0,.3); }
 `;
 

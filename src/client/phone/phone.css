@@ -1,6 +1,6 @@
 :root {
   --phone-card-bg: rgba(22, 11, 28, 0.94);
-  --phone-border: rgba(212, 175, 55, 0.26);
+  --phone-border: rgba(242, 194, 48, 0.26);
   --phone-gap: 12px;
   --suspect-scale: 1.08;
   --suspect-scale-selected: 1.12;
@@ -34,7 +34,7 @@
 
 .phone-shell-join {
   --phone-accent: var(--color-gold);
-  --phone-accent-rgb: 212, 175, 55;
+  --phone-accent-rgb: 242, 194, 48;
 }
 
 .phone-join-hero {
@@ -45,7 +45,7 @@
   background:
     linear-gradient(135deg, color-mix(in oklab, var(--color-gold) 12%, transparent), transparent 60%),
     rgba(23, 11, 29, 0.92);
-  border: 1px solid rgba(212, 175, 55, 0.2);
+  border: 1px solid rgba(242, 194, 48, 0.2);
   box-shadow: var(--phone-shadow-lg);
   overflow: hidden;
   animation: joinFadeUp 0.4s ease-out;
@@ -268,7 +268,7 @@
 .phone-join-step {
   padding: 6px 10px;
   border-radius: 999px;
-  border: 1px solid rgba(212, 175, 55, 0.16);
+  border: 1px solid rgba(242, 194, 48, 0.16);
   font-family: var(--font-display);
   text-transform: uppercase;
   font-size: 0.6rem;
@@ -378,7 +378,7 @@
   padding: 10px 12px;
   border-radius: 12px;
   background: rgba(21, 10, 27, 0.9);
-  border: 1px solid rgba(212, 175, 55, 0.25);
+  border: 1px solid rgba(242, 194, 48, 0.25);
   box-shadow: 0 0 18px rgba(var(--phone-accent-rgb), 0.12);
 }
 
@@ -402,7 +402,7 @@
 
 .phone-join-suspect {
   background: rgba(19, 8, 24, 0.9);
-  border-color: rgba(212, 175, 55, 0.18);
+  border-color: rgba(242, 194, 48, 0.18);
 }
 
 .phone-join-suspect.selected {
@@ -488,7 +488,7 @@
 
 .phone-input {
   background: rgba(28, 15, 36, 0.94);
-  border: 1px solid rgba(212, 175, 55, 0.22);
+  border: 1px solid rgba(242, 194, 48, 0.22);
   border-radius: 12px;
   color: var(--color-cream);
   padding: 12px 14px;
@@ -497,7 +497,7 @@
 }
 
 .phone-input:hover {
-  border-color: rgba(212, 175, 55, 0.25);
+  border-color: rgba(242, 194, 48, 0.25);
 }
 
 .phone-input:focus {

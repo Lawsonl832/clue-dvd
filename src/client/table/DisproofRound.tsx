@@ -1,10 +1,16 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import type { PublicTable } from "./api";
 import { Medallion } from "./Card";
+import { CardImg } from "./card-art";
 import { cardNames, pawnColors } from "./data";
 import { cardHaptic } from "./haptics";
 
 type Step = PublicTable["disproofSteps"][number];
+
+/** The detective's whole face in a ring: cropped from the printed card, so the head and shoulders sit centred rather than zoomed in (owner item 93). */
+function Face({ id }: { id: string }) {
+  return <span className="dr-face"><CardImg id={id} sizes="96px" /></span>;
+}
 
 /** Who the step is about, from this phone's point of view. */
 function who(table: PublicTable, viewerId: string, playerId: string) {
@@ -62,9 +68,9 @@ export function DisproofRound({ table, viewerId }: { table: PublicTable; viewerI
         {steps.map((step) => {
           const seat = table.players.find(({ id }) => id === step.playerId);
           return <li key={step.index} className={`dr-seat ${step.canDisprove ? "dr-seat-yes" : "dr-seat-no"}${step === latest ? " dr-seat-now" : ""}`}
-            style={{ "--who": seat ? pawnColors[seat.suspectId] : "#d4af37" } as CSSProperties}
+            style={{ "--who": seat ? pawnColors[seat.suspectId] : "#f2c230" } as CSSProperties}
             aria-label={stepLine(table, viewerId, step)}>
-            <span className="dr-medal">{seat && <Medallion id={seat.suspectId} size={44} />}<b aria-hidden="true">{step.canDisprove ? "✓" : "✕"}</b></span>
+            <span className="dr-medal">{seat && <Face id={seat.suspectId} />}<b aria-hidden="true">{step.canDisprove ? "✓" : "✕"}</b></span>
             <small>{who(table, viewerId, step.playerId)}</small>
             <em>{step.canDisprove ? "Can disprove" : "Cannot"}</em>
           </li>;
@@ -73,7 +79,7 @@ export function DisproofRound({ table, viewerId }: { table: PublicTable; viewerI
           const seat = table.players.find((entry) => entry.id === id)!;
           return <li key={id} className="dr-seat dr-seat-wait" style={{ "--who": pawnColors[seat.suspectId] } as CSSProperties}
             aria-label={`${who(table, viewerId, id)} has not answered yet`}>
-            <span className="dr-medal"><Medallion id={seat.suspectId} size={44} /></span>
+            <span className="dr-medal"><Face id={seat.suspectId} /></span>
             <small>{who(table, viewerId, id)}</small>
             <em>{cardNames[seat.suspectId]}</em>
           </li>;
@@ -91,7 +97,7 @@ export function DisproofTicker({ table, viewerId }: { table: PublicTable; viewer
   const suggester = who(table, viewerId, table.suggestion.playerId);
   return (
     <div className={`dr-ticker ${step.canDisprove ? "dr-yes" : "dr-no"}`} role="status" aria-live="polite" key={`${step.suggestionId}:${step.index}`}
-      style={{ "--who": seat ? pawnColors[seat.suspectId] : "#d4af37" } as CSSProperties}>
+      style={{ "--who": seat ? pawnColors[seat.suspectId] : "#f2c230" } as CSSProperties}>
       {seat && <Medallion id={seat.suspectId} size={30} />}
       <span><small>{suggester === "You" ? "Your suggestion" : `${suggester}’s suggestion`}</small>{stepLine(table, viewerId, step)}</span>
     </div>

@@ -12,6 +12,14 @@ export const categories = [
 /** Suggestion and accusation order follows the Cluepad: Who, Where, When, What (owner item 56). */
 export const pickerOrder = [categories[0], categories[2], categories[3], categories[1]];
 
+/** Hand order (owner item 88): Cluepad order, Suspects, Locations, Times, Items, each in the original card order. */
+const handOrder = new Map<string, number>(
+  [...SUSPECTS, ...LOCATIONS, ...TIMES, ...ITEMS].map(({ id }, index) => [id, index]));
+export function sortHand(ids: readonly string[]): string[] {
+  const rank = (id: string) => handOrder.get(id) ?? Number.MAX_SAFE_INTEGER;
+  return [...ids].sort((a, b) => rank(a) - rank(b));
+}
+
 export const cardNames = Object.fromEntries(
   [...SUSPECTS, ...ITEMS, ...LOCATIONS, ...TIMES, { id: evidenceRoom, name: "Evidence Room" }].map(
     ({ id, name }) => [id, name]

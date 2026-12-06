@@ -14,7 +14,7 @@ export function cardTheme(cardId: string): {
   if (cardId.startsWith("S")) {
     return {
       kind: "suspect",
-      accent: pawnColors[cardId] ?? "#d4af37",
+      accent: pawnColors[cardId] ?? "#f2c230",
       label: "Suspect",
     };
   }
@@ -48,6 +48,7 @@ function caption(event: PublicCardEvent, table: PublicTable) {
   if (event.type === "deal-leftovers") return "Left over from the deal";
   if (event.type === "surrender") return `Surrendered by ${names.join(", ") || "a detective"}`;
   if (event.type === "long-game-turn-in") return "Turned in for Inspector Brown";
+  if (event.type === "passage-drop") return `Dropped in the secret passage by ${names.join(", ") || "a detective"}`;
   return "In the Evidence Room";
 }
 
@@ -175,7 +176,7 @@ export function PublicEvidence({ table, pending }: { table: PublicTable; pending
     event.cards.map((entry, idx) => ({
       key: `${event.id}-${entry.cardId}-${idx}`,
       cardId: entry.cardId,
-      owner: (event.type === "long-game-turn-in" || event.type === "surrender")
+      owner: (event.type === "long-game-turn-in" || event.type === "surrender" || event.type === "passage-drop")
         ? table.players.find(({ id }) => id === entry.playerId)?.name
         : undefined,
     }))

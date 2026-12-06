@@ -3,6 +3,7 @@ import type { SuggestionCards } from "../../table/rules";
 import { CardImg } from "./card-art";
 import { Card } from "./Card";
 import { cardNames, pickerOrder as categories } from "./data";
+import { narrowedNote, orderForAccusation } from "./accuse-order";
 
 type Field = (typeof categories)[number]["field"];
 export type CaseGuess = Partial<Record<Field, string>>;
@@ -25,8 +26,10 @@ export function recallAccusation(code: string, playerId: string, turn: number): 
  * open slot below. A suggestion leaves out one category (What, unless the player changes it) and names the room you stand in; `noWhere` makes it a suggestion without a room.
  * An accusation names all four.
  */
-export function CardPicker({ mode, room, noWhere = false, hand, disabled, onSubmit, onCancel }: {
+export function CardPicker({ mode, room, noWhere = false, hand, disabled, onSubmit, onCancel, guide }: {
   mode: "suggest" | "accuse"; room: string; noWhere?: boolean; hand: string[]; disabled: boolean;
+  /** The detective's Cluepad: circled cards lead an accusation and crossed-out ones tuck behind "Show all". */
+  guide?: { circled: ReadonlySet<string>; struck: ReadonlySet<string> };
   onSubmit: (cards: SuggestionCards) => void; onCancel?: () => void;
 }) {
   const accusing = mode === "accuse";
@@ -37,6 +40,7 @@ export function CardPicker({ mode, room, noWhere = false, hand, disabled, onSubm
   const choosable = included.filter(({ field }) => !(roomLocked && field === "locationId"));
   const [open, setOpen] = useState<Field>(choosable[0].field);
   const [confirming, setConfirming] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   // "Seal this accusation?" opens at the foot of a long picker; bring it and its buttons into view.
   const confirmRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (confirming) confirmRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [confirming]);
@@ -44,6 +48,9 @@ export function CardPicker({ mode, room, noWhere = false, hand, disabled, onSubm
     && !(roomLocked && field === "locationId")) ?? choosable.find(({ field }) => !picks[field]) ?? choosable[0];
   const complete = included.every(({ field }) => picks[field]);
   const chosen = included.map(({ field }) => picks[field]!).filter(Boolean);
+
+  const narrowed = accusing && guide ? orderForAccusation(openCategory.cards, { ...guide, picked: picks[openCategory.field] }) : null;
+  const shown = narrowed ? (showAll ? [...narrowed.visible, ...narrowed.hidden] : narrowed.visible) : openCategory.cards;
 
   function pick(field: Field, id: string) {
     const next = { ...picks, [field]: id };
@@ -99,14 +106,21 @@ export function CardPicker({ mode, room, noWhere = false, hand, disabled, onSubm
       </div>
 
       {left !== null || accusing ? <div className="table-picker-deck" role="tabpanel" aria-label={`${openCategory.label} cards`} key={openCategory.field}>
-        {openCategory.cards.map(({ id, name }, index) => (
+        {shown.map(({ id, name }, index) => (
           <button key={id} type="button" style={{ animationDelay: `${index * 22}ms` }}
             className={`table-picker-card${picks[openCategory.field] === id ? " chosen" : ""}`}
             aria-pressed={picks[openCategory.field] === id} aria-label={name} onClick={() => pick(openCategory.field, id)}>
             <Card id={id} size="fill" sizes="(min-width: 700px) 140px, 24vw" label="" />
             {hand.includes(id) && <em>Yours</em>}
+            {guide?.circled.has(id) && <b className="table-picker-circled" aria-label="Circled on your Cluepad">Circled</b>}
+            {showAll && guide?.struck.has(id) && !guide.circled.has(id) && <b className="table-picker-crossed" aria-label="Crossed out on your Cluepad">Crossed out</b>}
           </button>
         ))}
+        {narrowed && narrowed.hidden.length > 0 && <div className="table-picker-narrow">
+          <small role="status">{narrowedNote(narrowed.hidden.length, showAll)}</small>
+          <button type="button" className="phone-button secondary" aria-pressed={showAll} onClick={() => setShowAll(!showAll)}>
+            {showAll ? "Back to my Cluepad view" : `Show all ${openCategory.cards.length}`}</button>
+        </div>}
       </div> : <p className="table-picker-hint" role="status">Choose a category to leave out.</p>}
 
       {confirming && complete && <div ref={confirmRef} className="table-picker-confirm" role="alertdialog" aria-label="Seal your accusation">

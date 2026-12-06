@@ -5,9 +5,11 @@ import { cardHaptic } from "./haptics";
 
 export type Transfer = {
   id: string; cardId: string; direction: "sent" | "received"; name: string; suspectId: string; turn?: number;
+  /** A secret-passage peek: the card is shown privately, nobody proves anything wrong, and no acknowledgement is sent. */
+  kind?: "peek";
 };
 
-// Long enough to read "You can prove … wrong" before the card leaves (owner item 48), also when the only card goes by itself.
+// Long enough to read "You can prove … wrong" before the card leaves (owner item 48); the responder always taps to send, even with one matching card (item 98).
 const SENT_MS = 2600;
 const REVEAL_MS = 2900;
 const RETURN_MS = 650;
@@ -110,8 +112,13 @@ export function CardTransfer({ transfer, onDone, onAcknowledge, acknowledgementD
       role="dialog" aria-modal="true" aria-label="A card is shown to you" data-testid="card-flight-received"
       onClick={() => { if (stage === "flight") setStage("revealed"); }}>
       <p className="table-flight-caption">
-        <span>{transfer.name}</span>
-        <strong>{cardNames[transfer.suspectId] ?? transfer.name} can prove you wrong</strong>
+        {transfer.kind === "peek" ? <>
+          <span>Secret passage</span>
+          <strong>You peeked at {transfer.name}\u2019s hand</strong>
+        </> : <>
+          <span>{transfer.name}</span>
+          <strong>{cardNames[transfer.suspectId] ?? transfer.name} can prove you wrong</strong>
+        </>}
       </p>
       <Card id={transfer.cardId} highResolution />
       <div className="table-flight-pad" aria-hidden="true">

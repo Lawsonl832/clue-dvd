@@ -18,16 +18,16 @@ function StairGlyph() {
 }
 
 function Pawn({
-  suspectId, position, label, tag, active, retired, hidden, arrived, crowd,
+  suspectId, position, label, tag, active, retired, hidden, arrived, crowd, highlighted,
 }: {
   suspectId: string; position: Point; label: string; tag: string;
-  active: boolean; retired: boolean; hidden: boolean; arrived: boolean; crowd: number;
+  active: boolean; retired: boolean; hidden: boolean; arrived: boolean; crowd: number; highlighted?: boolean;
 }) {
   const [x, y] = position;
   const sizeClass = crowd >= 7 ? " table-pawn-crowd" : crowd >= 4 ? " table-pawn-medium" : crowd <= 1 ? " table-pawn-solo" : "";
   return (
     <div
-      className={`table-pawn${sizeClass}${active ? " table-pawn-active" : ""}${retired ? " table-pawn-retired" : ""}${hidden ? " table-pawn-hidden" : ""}${arrived ? " table-pawn-arrived" : ""}`}
+      className={`table-pawn${sizeClass}${active ? " table-pawn-active" : ""}${retired ? " table-pawn-retired" : ""}${hidden ? " table-pawn-hidden" : ""}${arrived ? " table-pawn-arrived" : ""}${highlighted ? " host-turnin-pawn" : ""}`}
       style={{ left: `${x}%`, top: `${y}%`, "--pawn-color": pawnColors[suspectId] } as CSSProperties}
       title={label}
       role="img"
@@ -44,9 +44,10 @@ function Pawn({
 }
 
 export function Board({
-  table, scanUrl, move, options, onPick, disabled, onCinemaChange,
+  table, scanUrl, move, options, onPick, disabled, onCinemaChange, showTurnInSpotlight,
 }: { table: PublicTable; scanUrl?: string; move?: MoveEvent | null; options?: Destination[]; onPick?: (destination: Destination) => void;
-  disabled?: boolean; onCinemaChange?: (playing: boolean) => void }) {
+  disabled?: boolean; showTurnInSpotlight?: boolean; onCinemaChange?: (playing: boolean) => void }) {
+  const spotlight = showTurnInSpotlight && table.turnIn?.scope === "location" ? table.turnIn : null;
   const active = table.players.find(({ id }) => id === table.turn?.playerId);
   const stage = useRef<HTMLDivElement>(null);
   const played = useRef<number | undefined>(undefined);
@@ -95,7 +96,7 @@ export function Board({
           const legal = options?.filter(({ roomId }) => roomId === id) ?? [];
           const isLocked = table.lockedRooms?.includes(id) ?? false;
           const tooltip = legal[0]?.via === "secret-passage" ? `${cardNames[id]} via secret passage` : cardNames[id];
-          const appearance = `table-room ${id === evidenceRoom ? "table-room-evidence" : ""} ${grounds ? "table-room-grounds" : ""}${isLocked ? " table-room-locked" : ""}`;
+          const appearance = `table-room ${id === evidenceRoom ? "table-room-evidence" : ""} ${grounds ? "table-room-grounds" : ""}${isLocked ? " table-room-locked" : ""}${spotlight?.roomId === id ? " host-turnin-room" : ""}`;
           const style = { left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` };
           const content = <>
             {cardImages[id] && <img src={cardImages[id]} alt="" />}
@@ -130,6 +131,7 @@ export function Board({
             <Pawn key={player.id} suspectId={player.suspectId} position={position}
               label={`${player.name}, ${cardNames[player.suspectId]}, in ${cardNames[room]}`}
               tag={player.name}
+              highlighted={spotlight?.playerIds?.includes(player.id)}
               active={active?.id === player.id}
               retired={player.retired}
               hidden={cutscene?.suspectId === player.suspectId}

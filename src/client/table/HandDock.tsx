@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { Card } from "./Card";
 import { cardNames } from "./data";
+import { reduce, rest } from "./hand-gesture";
 
 // Match the CSS pivot at 50% 120%. The farthest corner is at the top
 // of the card on the side the rotation leans toward.
@@ -94,11 +95,16 @@ export function HandDock({ cards, choices = [], prompt = "Choose which card to s
   const count = cards.length;
   const spread = count > 1 ? Math.min(count * 4.5, 40) : 0;
   const [fanRef, { width, cardW, cardH }] = useGeometry(count, spread);
-  const [active, setActive] = useState<number | null>(null);
-  const [pinned, setPinned] = useState<number | null>(null);
-  const press = useRef<{ x: number; y: number; time: number; id: number; card: string | undefined } | null>(null);
+  const [gesture, dispatch] = useReducer(reduce, rest);
+  const { active, pinned } = gesture;
+  const press = useRef(gesture.press);
+  press.current = gesture.press;
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const dock = useRef<HTMLDivElement>(null);
+  // Cards that arrive after the hand first showed rise into their slot (owner item 88).
+  const known = useRef<Set<string> | null>(null);
+  const fresh = known.current ? cards.filter((id) => !known.current!.has(id)) : [];
+  useEffect(() => { known.current = new Set(cards); });
   // Keep the page's last lines scrollable above the dock, whatever its height.
   useLayoutEffect(() => {
     const element = dock.current;
@@ -118,9 +124,47 @@ export function HandDock({ cards, choices = [], prompt = "Choose which card to s
   const inset = edge(spread / 2, 1);
   const step = count > 1 ? Math.max(0, Math.min(cardW * .68, (width - cardW - 2 * inset) / (count - 1))) : 0;
 
-  useEffect(() => { setPinned(null); }, [choosing, count]);
+  // 84: whatever interrupts a touch (cancel, lost capture, a second finger, a sheet or overlay opening, a tab switch,
+  // backgrounding), the lift state returns to rest. See hand-gesture.ts.
   useEffect(() => {
-    if (pinned !== null && (away.includes(cards[pinned]) || cards[pinned] === returning)) setPinned(null);
+    const reset = () => dispatch({ type: "interrupt" });
+    const hiddenReset = () => { if (document.visibilityState !== "visible") reset(); };
+    window.addEventListener("blur", reset);
+    window.addEventListener("pagehide", reset);
+    window.addEventListener("touchcancel", reset);
+    window.addEventListener("pointercancel", reset);
+    document.addEventListener("visibilitychange", hiddenReset);
+    return () => {
+      window.removeEventListener("blur", reset);
+      window.removeEventListener("pagehide", reset);
+      window.removeEventListener("touchcancel", reset);
+      window.removeEventListener("pointercancel", reset);
+      document.removeEventListener("visibilitychange", hiddenReset);
+    };
+  }, []);
+  // A sheet or full-screen moment opening over the hand ends any lift (FEEDBACK 91), however the card got raised.
+  useEffect(() => {
+    let open = !!document.querySelector('[aria-modal="true"]');
+    const observer = new MutationObserver(() => {
+      const now = !!document.querySelector('[aria-modal="true"]');
+      if (now && !open) dispatch({ type: "modal" });
+      open = now;
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+  // A held-up card drops back when the player touches anywhere outside the hand.
+  useEffect(() => {
+    if (pinned === null) return;
+    const outside = (event: Event) => { if (!dock.current?.contains(event.target as Node)) dispatch({ type: "outside" }); };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [pinned]);
+  // An overlay, stage or new choice taking over mid-drag ends the gesture; so does the hand changing under the finger.
+  useEffect(() => { dispatch({ type: "interrupt" }); }, [staged, choosing, count, disabled, hidden]);
+  useEffect(() => { dispatch({ type: "unpin" }); }, [choosing, count]);
+  useEffect(() => {
+    if (pinned !== null && (away.includes(cards[pinned]) || cards[pinned] === returning)) dispatch({ type: "unpin" });
   }, [away, cards, pinned, returning]);
 
   const centerX = (index: number) => width / 2 + (index - (count - 1) / 2) * step;
@@ -143,26 +187,31 @@ export function HandDock({ cards, choices = [], prompt = "Choose which card to s
   }
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (press.current || (event.pointerType === "mouse" && event.button !== 0)) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
     const card = (event.target as HTMLElement).closest<HTMLElement>(".table-dock-card")?.dataset.card;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    press.current = { x: event.clientX, y: event.clientY, time: event.timeStamp, id: event.pointerId, card };
-    setActive(card ? cards.indexOf(card) : indexAt(event.clientX));
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* the pointer is already gone */ }
+    dispatch({
+      type: "down", primary: event.isPrimary, index: card ? cards.indexOf(card) : indexAt(event.clientX),
+      press: { x: event.clientX, y: event.clientY, time: event.timeStamp, id: event.pointerId, card },
+    });
   }
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
     if (press.current?.id !== event.pointerId) return;
-    setActive(indexAt(event.clientX));
+    // Mouse released without an up event: end the gesture.
+    if (event.pointerType === "mouse" && event.buttons === 0) { dispatch({ type: "cancel", id: event.pointerId }); return; }
+    dispatch({ type: "move", id: event.pointerId, index: indexAt(event.clientX) });
   }
   function onPointerUp(event: PointerEvent<HTMLDivElement>) {
     const start = press.current;
     if (!start || start.id !== event.pointerId) return;
-    press.current = null;
-    setActive(null);
     const index = start.card ? cards.indexOf(start.card) : -1;
     const tap = Math.hypot(event.clientX - start.x, event.clientY - start.y) < 12 && event.timeStamp - start.time < 650;
-    if (index < 0 || !tap) return;
-    if (choosing && choices.includes(cards[index])) choose(index);
-    else setPinned((current) => current === index ? null : index);
+    if (tap && index >= 0 && choosing && choices.includes(cards[index])) {
+      dispatch({ type: "cancel", id: event.pointerId });
+      choose(index);
+      return;
+    }
+    dispatch({ type: "up", id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, cardIndex: index });
   }
 
   if (hidden || !count) return null;
@@ -193,9 +242,8 @@ export function HandDock({ cards, choices = [], prompt = "Choose which card to s
       </div>}
       {note && !choosing && <p className="table-dock-note" role="status">{note}</p>}
       <div className="table-dock-fan" ref={fanRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp} onLostPointerCapture={(event) => {
-          if (press.current?.id === event.pointerId) { press.current = null; setActive(null); }
-        }}>
+        onPointerUp={onPointerUp} onPointerCancel={(event) => dispatch({ type: "cancel", id: event.pointerId })}
+        onLostPointerCapture={(event) => dispatch({ type: "cancel", id: event.pointerId })}>
         {cards.map((id, index) => {
           const u = count > 1 ? (index - (count - 1) / 2) / ((count - 1) / 2) : 0;
           const choice = choosing && choices.includes(id);
@@ -219,18 +267,18 @@ export function HandDock({ cards, choices = [], prompt = "Choose which card to s
           } as CSSProperties;
           return (
             <button key={id} type="button" ref={(element) => { buttons.current[index] = element; }}
-              className={`table-dock-card${up ? " table-dock-card-up" : ""}${selected === id && choosing ? " table-dock-card-selected" : ""}${choice ? " table-dock-card-choice" : ""}${choosing && !choice ? " table-dock-card-muted" : ""}${away.includes(id) ? " table-dock-card-away" : ""}${returning === id ? " table-dock-card-returning" : ""}`}
+              className={`table-dock-card${fresh.includes(id) ? " table-dock-card-new" : ""}${up ? " table-dock-card-up" : ""}${selected === id && choosing ? " table-dock-card-selected" : ""}${choice ? " table-dock-card-choice" : ""}${choosing && !choice ? " table-dock-card-muted" : ""}${away.includes(id) ? " table-dock-card-away" : ""}${returning === id ? " table-dock-card-returning" : ""}`}
               style={style} data-card={id}
               aria-label={choice ? `${verb} ${cardNames[id]}` : cardNames[id]}
               aria-hidden={away.includes(id) || undefined}
               tabIndex={away.includes(id) ? -1 : undefined}
               aria-disabled={choosing && (!choice || disabled) ? true : undefined}
-              onFocus={() => setActive(index)} onBlur={() => setActive(null)}
+              onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) dispatch({ type: "focus", index }); }} onBlur={() => dispatch({ type: "interrupt" })}
               onClick={(event) => {
                 // Pointer presses are handled on the fan; this path is for the keyboard and switch control.
                 if (event.detail !== 0) return;
                 if (choice) choose(index);
-                else setPinned((current) => current === index ? null : index);
+                else dispatch({ type: "tapCard", index });
               }}>
               <Card id={id} size="fill" sizes={`${Math.round(cardW * (choosing ? 1.9 : 1.45))}px`} label="" />
             </button>

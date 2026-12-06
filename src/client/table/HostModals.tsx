@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
+  ArrowRight,
   Bell,
   BookOpen,
   CheckCircle2,
   DoorOpen,
+  Eye,
+  EyeOff,
+  Flame,
   Footprints,
   Gavel,
   Layers,
@@ -20,7 +24,6 @@ import { pawnColors } from "./data";
 import { PlayingCardFrame } from "./PublicCards";
 import {
   buildHostTimeline,
-  momentReadMs,
   type HostMoment,
   type TimelineEntry,
   type TimelineFilter,
@@ -39,8 +42,18 @@ function TimelineIcon({ kind }: { kind: TimelineEntry["kind"] }) {
   }
 }
 
-function MomentCrestIcon({ kind }: { kind: HostMoment["kind"] }) {
-  switch (kind) {
+function MomentCrestIcon({ moment }: { moment: HostMoment }) {
+  if (moment.kind === "passage") {
+    switch (moment.passageOutcome) {
+      case "peek": return moment.targetSuspectId ? <Eye size={26} /> : <EyeOff size={26} />;
+      case "dropped-evidence": return <Layers size={26} />;
+      case "found-item": return <Sparkles size={26} />;
+      case "lost": return <Flame size={26} />;
+      case "clear":
+      default: return <DoorOpen size={26} />;
+    }
+  }
+  switch (moment.kind) {
     case "butler": return <Bell size={26} />;
     case "accusation": return <Gavel size={26} />;
     case "announcement": return <Sparkles size={26} />;
@@ -57,21 +70,97 @@ function MomentCrestIcon({ kind }: { kind: HostMoment["kind"] }) {
  */
 export function HostMomentStage({
   moment,
+  code,
+  token,
+  onMusicPauseChange,
   blocked,
+  queuedCount = 0,
+  canContinue = true,
+  continuing = false,
   onDismiss,
 }: {
   moment?: HostMoment;
+  code: string;
+  token?: string;
+  onMusicPauseChange: (paused: boolean) => void;
   blocked: boolean;
+  queuedCount?: number;
+  canContinue?: boolean;
+  continuing?: boolean;
   onDismiss: (id: string) => void;
 }) {
-  // The host re-renders on every table update; keep the latest callback without restarting the reading timer.
+  const waiting = moment?.kind === "turn-in";
+  const role = moment && !blocked
+    ? moment.kind === "butler" ? "butler"
+      : moment.kind === "inspector" || moment.kind === "announcement" || moment.kind === "turn-in" ? "inspector"
+      : undefined
+    : undefined;
+  const voiced = Boolean(role);
+  const text = moment?.body;
+  const momentId = moment?.id;
+
+  useEffect(() => {
+    if (!voiced) return;
+    onMusicPauseChange(true);
+    return () => onMusicPauseChange(false);
+  }, [onMusicPauseChange, voiced]);
+
+  useEffect(() => {
+    if (!role || !text) return;
+    const controller = new AbortController();
+    let audio: HTMLAudioElement | undefined;
+    let source: string | undefined;
+    let utterance: SpeechSynthesisUtterance | undefined;
+    const speakLocally = () => {
+      if (controller.signal.aborted || utterance || !window.speechSynthesis) return;
+      utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "en-GB";
+      window.speechSynthesis.speak(utterance);
+    };
+
+    async function narrate() {
+      if (!token) {
+        speakLocally();
+        return;
+      }
+      try {
+        const response = await fetch("/api/tts", {
+          method: "POST",
+          signal: controller.signal,
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ code, role, text }),
+        });
+        if (!response.ok) {
+          speakLocally();
+          return;
+        }
+        const recording = await response.blob();
+        if (controller.signal.aborted) return;
+        source = URL.createObjectURL(recording);
+        audio = new Audio(source);
+        audio.addEventListener("error", speakLocally, { once: true });
+        await audio.play();
+      } catch {
+        speakLocally();
+      }
+    }
+    void narrate();
+
+    return () => {
+      controller.abort();
+      if (audio) {
+        audio.removeEventListener("error", speakLocally);
+        audio.pause();
+      }
+      if (source) URL.revokeObjectURL(source);
+      if (utterance) window.speechSynthesis.cancel();
+    };
+  }, [code, momentId, role, text, token]);
+
   const dismissRef = useRef(onDismiss);
   dismissRef.current = onDismiss;
-  // Reading time adds up across interruptions (a move cutscene or the paced disproof hides the moment),
-  // so a testimony is not shown again and again for the rest of the case.
-  const shownMs = useRef(new Map<string, number>());
   useEffect(() => {
-    if (!moment || blocked) return;
+    if (!moment || !waiting || blocked || !canContinue || continuing) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" || event.key === "Enter" || event.key === " ") {
         event.preventDefault();
@@ -79,51 +168,106 @@ export function HostMomentStage({
       }
     };
     window.addEventListener("keydown", onKey);
-    // Continue by itself after a reading time so the board is never covered for the rest of the case.
-    const startedAt = Date.now();
-    const already = shownMs.current.get(moment.id) ?? 0;
-    const timer = window.setTimeout(() => dismissRef.current(moment.id), Math.max(2500, momentReadMs(moment) - already));
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.clearTimeout(timer);
-      shownMs.current.set(moment.id, already + Date.now() - startedAt);
     };
-  }, [moment, blocked]);
+  }, [moment, blocked, canContinue, continuing, waiting]);
 
   if (!moment || blocked) return null;
 
   const isAlert = moment.tone === "alert";
   const isViolet = moment.tone === "violet";
   const accent = moment.suspectId ? pawnColors[moment.suspectId] : undefined;
+  const moreWaiting = Math.max(0, queuedCount - 1);
+  const timer = moment.expiresAt && moment.durationMs ? {
+    "--host-reading-duration": `${moment.durationMs}ms`,
+    "--host-reading-elapsed": `${Math.min(0, moment.expiresAt - Date.now() - moment.durationMs)}ms`,
+  } as CSSProperties : undefined;
 
   return (
     <div
       key={moment.id}
-      className={`host-stage-scrim host-stage-tone-${moment.tone}`}
-      role="dialog"
-      aria-modal="true"
+      className={`host-stage-scrim host-stage-tone-${moment.tone}${moment.roomId ? " host-stage-location" : ""}`}
+      role={waiting ? "dialog" : "status"}
+      aria-modal={waiting && !moment.roomId ? true : undefined}
       aria-label={moment.title}
       data-testid="host-moment-modal"
-      onClick={() => onDismiss(moment.id)}
+      onClick={() => {
+        if (waiting && !moment.roomId && canContinue && !continuing) onDismiss(moment.id);
+      }}
     >
       <div className="host-stage-aura" aria-hidden="true" />
       <div
-        className="host-stage-content"
+        className={`host-stage-content${moment.kind === "passage" ? ` host-stage-passage host-stage-passage-${moment.passageOutcome ?? "clear"}` : ""}`}
         style={accent ? { "--suspect-color": accent } as CSSProperties : undefined}
         onClick={(event) => event.stopPropagation()}
       >
         <div className={`host-stage-crest${isAlert ? " host-stage-crest-alert" : isViolet ? " host-stage-crest-violet" : ""}`}>
-          <MomentCrestIcon kind={moment.kind} />
+          <MomentCrestIcon moment={moment} />
         </div>
 
         <span className="host-stage-eyebrow">{moment.eyebrow}</span>
         <h2 className="host-stage-title">{moment.title}</h2>
         <div className="host-stage-divider" aria-hidden="true"><i /><b /><i /></div>
 
-        {moment.art && (
+        {moment.art && !moment.roomId && (
           <div className="host-stage-portrait-wrap">
             <img src={moment.art} alt="" className="host-stage-portrait" />
             <div className="host-stage-portrait-feather" aria-hidden="true" />
+          </div>
+        )}
+
+        {moment.kind === "passage" && (
+          <div
+            className={`host-passage-showcase host-passage-showcase-${moment.passageOutcome ?? "clear"}`}
+            data-testid="host-passage-outcome"
+            data-outcome={moment.passageOutcome ?? "clear"}
+          >
+            {moment.leadQuote && (
+              <p className="host-passage-lead" data-testid="host-passage-lead">{moment.leadQuote}</p>
+            )}
+            <div className="host-passage-stage-row">
+              {moment.suspectId && (
+                <div className={`host-passage-actor${moment.passageOutcome === "lost" ? " host-passage-actor-lost" : ""}`}>
+                  <Medallion id={moment.suspectId} size={moment.targetSuspectId ? 96 : 108} live={moment.passageOutcome !== "lost"} />
+                  {moment.playerName && <strong className="host-passage-actor-name">{moment.playerName}</strong>}
+                </div>
+              )}
+
+              {moment.passageOutcome === "peek" && moment.targetSuspectId && (
+                <>
+                  <div className="host-passage-bridge" aria-hidden="true">
+                    <ArrowRight size={20} className="host-passage-arrow" />
+                    <span className="host-passage-card-token host-passage-card-peek">
+                      <Card id="back" state="back" size="fill" sizes="84px" label="" />
+                      <span className="host-passage-card-badge"><Eye size={15} /></span>
+                    </span>
+                    <ArrowRight size={20} className="host-passage-arrow" />
+                  </div>
+                  <div
+                    className="host-passage-actor"
+                    style={{ "--suspect-color": pawnColors[moment.targetSuspectId] } as CSSProperties}
+                  >
+                    <Medallion id={moment.targetSuspectId} size={96} />
+                    {moment.targetPlayerName && <strong className="host-passage-actor-name">{moment.targetPlayerName}</strong>}
+                  </div>
+                </>
+              )}
+
+              {moment.passageOutcome === "found-item" && (
+                <span className="host-passage-card-token host-passage-card-found" aria-hidden="true">
+                  <Card id="back" state="back" size="fill" sizes="88px" label="" />
+                  <span className="host-passage-card-badge"><Sparkles size={15} /></span>
+                </span>
+              )}
+
+              {moment.passageOutcome === "dropped-evidence" && (
+                <span className="host-passage-card-token host-passage-card-dropped" aria-hidden="true">
+                  <Card id="back" state="back" size="fill" sizes="88px" label="" />
+                  <span className="host-passage-card-badge"><Layers size={15} /></span>
+                </span>
+              )}
+            </div>
           </div>
         )}
 
@@ -163,21 +307,27 @@ export function HostMomentStage({
         )}
 
         <div className="host-stage-actions">
-          <button
+          {waiting && <button
             type="button"
             className="host-stage-btn"
+            disabled={!canContinue || continuing}
             onClick={() => onDismiss(moment.id)}
             data-testid="host-moment-continue"
-            style={(() => {
-              const total = momentReadMs(moment);
-              const left = Math.max(2500, total - (shownMs.current.get(moment.id) ?? 0));
-              return { "--moment-read": `${left}ms`, "--moment-from": Math.min(1, left / total) } as CSSProperties;
-            })()}
             autoFocus
           >
-            {moment.kind === "turn-in" ? "View Board" : "Continue"}
-            <span className="host-stage-btn-timer" aria-hidden="true" />
-          </button>
+            {continuing ? "Continuing…" : "Continue"}
+          </button>}
+          {timer && <div className="host-stage-timer" key={moment.id} style={timer} aria-hidden="true"><span /></div>}
+          <div className="host-stage-status-row">
+            {moreWaiting > 0 && (
+              <span className="host-stage-queue-pill" data-testid="host-moment-queue">
+                {moreWaiting === 1 ? "1 more waiting" : `${moreWaiting} more waiting`}
+              </span>
+            )}
+            {waiting && !canContinue && (
+              <span className="host-stage-viewer-hint">Press Continue on any phone or the host screen</span>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -285,7 +435,7 @@ export function HostCaseLogModal({
                       key={entry.id}
                       className={`host-timeline-card host-timeline-kind-${entry.kind}`}
                       style={{
-                        "--entry-accent": entry.accent ?? "#d4af37",
+                        "--entry-accent": entry.accent ?? "#f2c230",
                         "--i": Math.min(idx, 6),
                       } as CSSProperties}
                     >

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import type { MoveEvent } from "../../table/model";
+import type { MoveEvent, PublicMoment } from "../../table/model";
+import type { PassageOutcome } from "../../table/passage";
 import type { PublicTable } from "./api";
 import { cardNames, categories, pawnColors } from "./data";
 
@@ -64,7 +64,10 @@ export interface TimelineGroup {
 
 export interface HostMoment {
   id: string;
-  kind: "butler" | "inspector" | "announcement" | "accusation" | "turn-in";
+  kind: "butler" | "inspector" | "announcement" | "accusation" | "turn-in" | "suggestion" | "passage";
+  expiresAt?: number | null;
+  durationMs?: number | null;
+  roomId?: string;
   eyebrow: string;
   title: string;
   body: string;
@@ -72,6 +75,10 @@ export interface HostMoment {
   tone: "gold" | "alert" | "violet";
   suspectId?: string;
   playerName?: string;
+  targetSuspectId?: string;
+  targetPlayerName?: string;
+  passageOutcome?: PassageOutcome;
+  leadQuote?: string;
   correctCount?: number;
   surrenderCount?: number;
   scopeLabel?: string;
@@ -79,8 +86,8 @@ export interface HostMoment {
 }
 
 function suspectAccent(suspectId: string | undefined): string {
-  if (!suspectId) return "#d4af37";
-  return suspectId === "S01" ? "#f47785" : (pawnColors[suspectId] ?? "#d4af37");
+  if (!suspectId) return "#f2c230";
+  return suspectId === "S01" ? "#f47785" : (pawnColors[suspectId] ?? "#f2c230");
 }
 
 function orderedSuggestionCards(cards: Record<string, string | undefined>): string[] {
@@ -131,16 +138,17 @@ export function formatLiveNarration(
       const stepPlayer = table.players.find((p) => p.id === activeStep.playerId);
       const stepName = stepPlayer?.name ?? "A detective";
       icon = activeStep.canDisprove ? "disproved" : "suggestion";
-      phaseLabel = activeStep.canDisprove ? "Can Disprove" : "Checking Table";
+      phaseLabel = activeStep.canDisprove ? "Can Prove Wrong" : "Checking Table";
       narration = activeStep.canDisprove
-        ? `${stepName} can disprove ${suspectName}’s suggestion!`
+        ? `${stepName} can prove ${playerName(activeSuggestion.playerId)} wrong.`
         : `${stepName} cannot disprove…`;
     } else {
       const responder = table.players.find((p) => p.id === activeSuggestion.responderId);
-      const responderName = responder ? (cardNames[responder.suspectId] ?? responder.name) : "A detective";
-      icon = "suggestion";
-      phaseLabel = "Awaiting Disproof";
-      narration = `${responderName} considers ${suspectName}’s suggestion in private…`;
+      icon = responder ? "disproved" : "suggestion";
+      phaseLabel = responder ? "Can Prove Wrong" : "Checking Table";
+      narration = responder
+        ? `${responder.name} can prove ${playerName(activeSuggestion.playerId)} wrong.`
+        : "Checking detectives around the table…";
     }
   } else if (turn.phase === "observation") {
     icon = "observation";
@@ -216,7 +224,7 @@ export function buildHostTimeline(
       kind: "inspector",
       title,
       body: item.message,
-      accent: "#d4af37",
+      accent: "#f2c230",
     });
   }
 
@@ -227,7 +235,7 @@ export function buildHostTimeline(
       kind: "butler",
       title: "Ashe’s Testimony",
       body: clue.text,
-      accent: "#e8d078",
+      accent: "#ffd966",
     });
   }
 
@@ -244,7 +252,7 @@ export function buildHostTimeline(
       body: notice.message,
       statusText: notice.scope === "most-cards" ? "Most cards" : "All detectives",
       statusTone: "gold",
-      accent: "#d4af37",
+      accent: "#f2c230",
     });
   }
 
@@ -278,7 +286,7 @@ export function buildHostTimeline(
     const cards = orderedSuggestionCards(s.cards);
     const responder = nameOf(s.responderId);
     const statusText = s.status === "awaiting-disproof"
-      ? `Waiting for ${responder}`
+      ? (s.responderId ? `${responder} can prove ${nameOf(s.playerId)} wrong` : "Checking table")
       : s.status === "disproved"
         ? `Disproved privately by ${responder}`
         : "Undisproved";
@@ -307,7 +315,9 @@ export function buildHostTimeline(
         ? `Surrendered by ${names.join(", ") || "a detective"}`
         : ev.type === "long-game-turn-in"
           ? "Turned in for Inspector Brown"
-          : "Placed in the Evidence Room";
+          : ev.type === "passage-drop"
+            ? `Dropped in the secret passage by ${names.join(", ") || "a detective"}`
+            : "Placed in the Evidence Room";
     entries.push({
       id: `ev-${ev.id}`,
       turn: ev.turn,
@@ -316,7 +326,7 @@ export function buildHostTimeline(
       subtitle: caption,
       body: ev.cards.map(({ cardId }) => cardNames[cardId] ?? cardId).join(" · "),
       cardIds: ev.cards.map(({ cardId }) => cardId),
-      accent: "#d4af37",
+      accent: "#f2c230",
     });
   }
 
@@ -345,7 +355,7 @@ export function buildHostTimeline(
       kind: "opening",
       title: "Case Opening",
       body: table.opening,
-      accent: "#d4af37",
+      accent: "#f2c230",
     });
   }
 
@@ -372,181 +382,174 @@ export function buildHostTimeline(
 }
 
 /**
- * Queues full-screen cinematic moments on the web host for LIVE transitions only
- * (never replaying historical events on initial page load or reconnect).
+ * Maps a server-owned public moment entry to the web host's full-screen stage view model.
  */
-/**
- * How long a main-screen moment stays up before it continues by itself. Nobody may be at the TV or
- * computer during a phone-driven game, so a testimony or bulletin must never sit over the board for
- * the rest of the case. Longer text gets more reading time.
- */
-export function momentReadMs(moment: Pick<HostMoment, "body" | "kind">): number {
-  const words = moment.body.trim().split(/\s+/).filter(Boolean).length;
-  const base = moment.kind === "accusation" ? 9000 : 7000;
-  return Math.min(24000, Math.max(9000, base + words * 380));
-}
-
-export function useHostMoments(table: PublicTable | undefined) {
-  const baseline = useRef<{
-    initialized: boolean;
-    wasActive: boolean;
-    butlerTurn?: number;
-    accusationKey?: string;
-    turnInId?: string;
-    announcementIds: Set<string>;
-    itemRooms: Set<string>;
-    noteIds: Set<string>;
-  }>({
-    initialized: false,
-    wasActive: false,
-    announcementIds: new Set(),
-    itemRooms: new Set(),
-    noteIds: new Set(),
-  });
-  const [queue, setQueue] = useState<HostMoment[]>([]);
-
-  useEffect(() => {
-    if (!table) return;
-    const state = baseline.current;
-    const annList = table.announcements ?? [];
-    const noteIds = table.inspectorNoteIds ?? [];
-    const itemRooms = table.itemRooms ?? [];
-    const accKey = table.lastAccusation
-      ? `${table.lastAccusation.turn}-${table.lastAccusation.playerId}-${table.lastAccusation.correct}`
-      : undefined;
-
-    if (!state.initialized) {
-      state.initialized = true;
-      state.wasActive = table.status === "active";
-      state.butlerTurn = table.lastButlerClue?.turn;
-      state.accusationKey = accKey;
-      state.turnInId = table.turnIn?.id;
-      annList.forEach((a) => state.announcementIds.add(a.id));
-      itemRooms.forEach((r) => state.itemRooms.add(r));
-      noteIds.forEach((n) => state.noteIds.add(n));
-      return;
-    }
-
-    if (table.status !== "active") {
-      state.wasActive = false;
-      setQueue([]);
-      return;
-    }
-
-    const prevWasActive = state.wasActive;
-    state.wasActive = true;
-
-    const fresh: HostMoment[] = [];
-
-    if (table.lastButlerClue && table.lastButlerClue.turn !== state.butlerTurn) {
-      state.butlerTurn = table.lastButlerClue.turn;
-      fresh.push({
-        id: `butler-${table.lastButlerClue.turn}`,
+export function toHostMoment(
+  moment: PublicMoment & { expiresAt?: number | null; durationMs?: number | null },
+  table: PublicTable,
+): HostMoment {
+  const timing = { expiresAt: moment.expiresAt, durationMs: moment.durationMs };
+  switch (moment.kind) {
+    case "suggestion":
+      return {
+        ...timing, id: moment.id, kind: "suggestion", eyebrow: `Turn ${moment.turn}`,
+        title: moment.title, body: moment.message, tone: "gold",
+      };
+    case "butler":
+      return {
+        ...timing,
+        id: moment.id,
         kind: "butler",
-        eyebrow: `Turn ${table.lastButlerClue.turn} · Testimony`,
-        title: "Ashe’s Testimony",
-        body: table.lastButlerClue.text,
+        eyebrow: moment.turn > 0 ? `Turn ${moment.turn} · Testimony` : "Ashe’s Testimony",
+        title: moment.title,
+        body: moment.message,
         art: "/images/ui/Butler Image.png",
         tone: "gold",
-      });
-    }
-
-    const freshAnnouncements = annList.filter((a) => !state.announcementIds.has(a.id));
-    freshAnnouncements.forEach((a) => state.announcementIds.add(a.id));
-    for (const ann of freshAnnouncements) {
-      const title = ann.type === "unlock_rooms"
-        ? "Rooms Unlocked"
-        : ann.type === "dramatic_event"
-          ? "Manor Development"
-          : "Inspector Brown";
-      fresh.push({
-        id: `ann-${ann.id}`,
+      };
+    case "announcement":
+      return {
+        ...timing,
+        id: moment.id,
         kind: "announcement",
-        eyebrow: `Turn ${ann.turn} · Official Notice`,
-        title,
-        body: ann.message,
+        eyebrow: moment.turn > 0 ? `Turn ${moment.turn} · Official Notice` : "Official Notice",
+        title: moment.title,
+        body: moment.message,
         art: "/images/ui/Inspector screen.png",
-        tone: ann.type === "dramatic_event" ? "violet" : "gold",
-      });
-    }
-
-    const newNotes = noteIds.filter((n) => !state.noteIds.has(n));
-    newNotes.forEach((n) => state.noteIds.add(n));
-    const newRooms = itemRooms.filter((r) => !state.itemRooms.has(r));
-    newRooms.forEach((r) => state.itemRooms.add(r));
-    const hadNoteAnnouncement = freshAnnouncements.some((a) => a.type === "inspector_note_available");
-
-    if (prevWasActive && ((newNotes.length > 0 && !hadNoteAnnouncement) || newRooms.length > 0)) {
-      const lines: string[] = [];
-      if (newNotes.length > 0 && !hadNoteAnnouncement) {
-        lines.push(`Inspector Brown has made ${newNotes.length === 1 ? "a new note" : "new notes"} available on your phones.`);
-      }
-      for (const room of newRooms) {
-        lines.push(`A facedown item can now be inspected in the ${cardNames[room] ?? room}.`);
-      }
-      fresh.push({
-        id: `insp-${table.version}`,
+        tone: moment.announcementType === "dramatic_event" ? "violet" : "gold",
+      };
+    case "inspector":
+      return {
+        ...timing,
+        id: moment.id,
         kind: "inspector",
         eyebrow: "Scotland Yard Bulletin",
-        title: "Inspector Brown",
-        body: lines.join(" "),
+        title: moment.title,
+        body: moment.message,
         art: "/images/ui/Inspector screen.png",
         tone: "gold",
-      });
-    }
-
-    if (table.turnIn && table.turnIn.id !== state.turnInId) {
-      state.turnInId = table.turnIn.id;
-      fresh.push({
-        id: `turnin-${table.turnIn.id}`,
+      };
+    case "turn-in":
+      return {
+        ...timing,
+        id: moment.id,
         kind: "turn-in",
         eyebrow: "Evidence Room Directive",
-        title: "Inspector Brown",
-        body: table.turnIn.message,
+        title: moment.title,
+        body: moment.message,
         art: "/images/ui/Inspector Brown.png",
         tone: "gold",
-        scopeLabel: table.turnIn.scope === "most-cards" ? "Most Cards" : "All Detectives",
+        roomId: moment.roomId,
+        scopeLabel: moment.roomId ? (cardNames[moment.roomId] ?? moment.roomId) : moment.scope === "most-cards" ? "Most Cards" : "All Detectives",
         footerNote: "Detectives are choosing a card on their phones.",
-      });
-    } else if (!table.turnIn) {
-      state.turnInId = undefined;
+      };
+    case "accusation": {
+      const seat = table.players.find((p) => p.id === moment.playerId);
+      return {
+        ...timing,
+        id: moment.id,
+        kind: "accusation",
+        eyebrow: moment.turn > 0 ? `Turn ${moment.turn} · Verdict` : "Verdict",
+        title: moment.title,
+        body: moment.message,
+        tone: "alert",
+        suspectId: moment.suspectId,
+        playerName: seat?.name,
+        correctCount: moment.correctCount,
+        surrenderCount: moment.surrenderCount,
+      };
     }
-
-    if (table.lastAccusation && accKey !== state.accusationKey) {
-      state.accusationKey = accKey;
-      if (!table.lastAccusation.correct) {
-        const seat = table.players.find((p) => p.id === table.lastAccusation?.playerId);
-        const correctCount = table.lastAccusation.correctCount;
-        const debt = correctCount !== undefined ? Math.max(0, 4 - correctCount) : undefined;
-        const retired = seat?.retired === true;
-        const body = retired
-          ? `${seat?.name ?? "The detective"}’s accusation was incorrect — eliminated from the case.`
-          : debt !== undefined && debt > 0
-            ? `${seat?.name ?? "The detective"}’s accusation was incorrect. Surrender ${debt} ${debt === 1 ? "card" : "cards"} to the Evidence Room.`
-            : `${seat?.name ?? "The detective"}’s accusation was incorrect.`;
-        fresh.push({
-          id: `acc-${accKey}`,
-          kind: "accusation",
-          eyebrow: `Turn ${table.lastAccusation.turn} · Verdict`,
-          title: "Accusation Incorrect",
-          body,
-          tone: "alert",
-          suspectId: seat?.suspectId,
-          playerName: seat?.name,
-          correctCount,
-          surrenderCount: retired ? 0 : debt,
-        });
+    case "passage": {
+      const seat = table.players.find((p) => p.id === moment.playerId);
+      const targetSeat = moment.targetPlayerId
+        ? table.players.find((p) => p.id === moment.targetPlayerId)
+        : undefined;
+      const eyebrow = moment.turn > 0 ? `Turn ${moment.turn} · Secret Passage` : "Secret Passage";
+      const base = {
+        ...timing,
+        id: moment.id,
+        kind: "passage" as const,
+        passageOutcome: moment.outcome,
+        eyebrow,
+        body: moment.message,
+        suspectId: seat?.suspectId,
+        playerName: seat?.name,
+        targetSuspectId: targetSeat?.suspectId,
+        targetPlayerName: targetSeat?.name,
+      };
+      switch (moment.outcome) {
+        case "clear":
+          return {
+            ...base,
+            title: "Clear Passage",
+            leadQuote: "Silent footsteps along the hidden stair…",
+            tone: "gold",
+            scopeLabel: "Safe Passage",
+            footerNote: "Continue the turn as normal.",
+          };
+        case "peek":
+          return targetSeat
+            ? {
+                ...base,
+                title: "Secret Peek",
+                leadQuote: "A glimpse through a crack in the paneling…",
+                tone: "violet",
+                scopeLabel: "Private Peek",
+                footerNote: "The peeked card stays private.",
+              }
+            : {
+                ...base,
+                title: "Empty Shadows",
+                leadQuote: "No lantern burns beyond the wall…",
+                tone: "violet",
+                scopeLabel: "No Cards to Peek",
+                footerNote: "Continue the turn as normal.",
+              };
+        case "dropped-evidence": {
+          const mustDrop = !moment.message.toLowerCase().includes("no evidence");
+          return {
+            ...base,
+            title: "Dropped Evidence",
+            leadQuote: "Something slipped loose in the dark…",
+            tone: "alert",
+            scopeLabel: mustDrop ? "Leave 1 Card Behind" : "No Cards Held",
+            footerNote: mustDrop
+              ? "Choosing a card on their phone to place face up in the Evidence Room."
+              : "Continue the turn as normal.",
+          };
+        }
+        case "found-item":
+          return {
+            ...base,
+            title: "Found in the Passage",
+            leadQuote: "Glinting beneath a loose floorboard…",
+            tone: "gold",
+            scopeLabel: "Butler’s Pantry",
+            footerNote: "Added privately into their hand.",
+          };
+        case "lost":
+          return {
+            ...base,
+            title: "Lost in the Dark",
+            leadQuote: "A draft blows out your candle…",
+            tone: "violet",
+            scopeLabel: "Turn Ended",
+            footerNote: "Arrived safely, but the turn ends with no action.",
+          };
       }
     }
+  }
+}
 
-    if (fresh.length) {
-      setQueue((current) => {
-        const existing = new Set(current.map((m) => m.id));
-        return [...current, ...fresh.filter((m) => !existing.has(m.id))];
-      });
-    }
-  }, [table]);
-
-  const dismiss = (id: string) => setQueue((current) => current.filter((m) => m.id !== id));
-  return { moment: queue[0], dismiss };
+/**
+ * Projects the head of the server-owned public moment queue for the live web host.
+ * Pop-ups stay on screen until someone presses Continue (host or any joined human phone).
+ */
+export function activeHostMoment(table: PublicTable | undefined): {
+  moment?: HostMoment;
+  queuedCount: number;
+} {
+  if (!table || table.status !== "active") return { moment: undefined, queuedCount: 0 };
+  const queue = table.moments ?? [];
+  if (!queue.length) return { moment: undefined, queuedCount: 0 };
+  return { moment: toHostMoment(queue[0], table), queuedCount: queue.length };
 }

@@ -1,6 +1,6 @@
 import { useBoardScan } from "./useBoardScan";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { ArrowLeft, Bot, CheckCircle2, Copy, Flag, Users, X, XCircle } from "lucide-react";
+import { ArrowLeft, Bot, CheckCircle2, Copy, Flag, RefreshCw, Users, X, XCircle } from "lucide-react";
 import type { MoveEvent } from "../../table/model";
 import { THEMES } from "../../shared/game-elements";
 import { CaseClosed, CaseWinner } from "../components/CaseClosed";
@@ -10,7 +10,7 @@ import { Board } from "./Board";
 import { Card, Medallion } from "./Card";
 import { HostCaseLogModal, HostMomentStage } from "./HostModals";
 import { HostSidebar } from "./HostSidebar";
-import { useHostMoments, type HostMoment } from "./host-view-model";
+import { activeHostMoment, type HostMoment } from "./host-view-model";
 import { PlayingCardFrame, PublicReveal, usePublicReveals } from "./PublicCards";
 import { useInspectorSchedule } from "./useInspectorSchedule";
 import { cardImages, cardNames, categories, pawnColors, pickerOrder } from "./data";
@@ -27,7 +27,18 @@ function HostDisproofSequence({
   blocked: boolean;
 }) {
   const suggestion = table.suggestion;
-  const step = table.currentDisproofStep;
+  const step = suggestion
+    ? (table.currentDisproofStep?.suggestionId === suggestion.id
+      ? table.currentDisproofStep
+      : suggestion.status === "awaiting-disproof" && suggestion.responderId
+        ? ((table.disproofSteps ?? []).find((s) => s.suggestionId === suggestion.id && s.canDisprove) ?? {
+            suggestionId: suggestion.id,
+            index: (table.disproofSteps ?? []).length,
+            playerId: suggestion.responderId,
+            canDisprove: true,
+          })
+        : null)
+    : null;
   if (blocked || !suggestion || !step || step.suggestionId !== suggestion.id) return null;
 
   const suggesterIdx = orderedPlayers.findIndex((p) => p.id === suggestion.playerId);
@@ -45,7 +56,7 @@ function HostDisproofSequence({
   });
   const playerName = (id: string) => table.players.find((p) => p.id === id)?.name ?? "A detective";
   const activeSeat = table.players.find((p) => p.id === step.playerId);
-  const activeAccent = activeSeat ? (activeSeat.suspectId === "S01" ? "#f47785" : pawnColors[activeSeat.suspectId]) : "#d4af37";
+  const activeAccent = activeSeat ? (activeSeat.suspectId === "S01" ? "#f47785" : pawnColors[activeSeat.suspectId]) : "#f2c230";
 
   return (
     <div
@@ -74,7 +85,7 @@ function HostDisproofSequence({
             : seatStep
               ? (seatStep.canDisprove ? " host-disproof-seat-match" : " host-disproof-seat-passed")
               : " host-disproof-seat-waiting";
-          const label = !seatStep ? "Waiting" : seatStep.canDisprove ? "Can disprove" : "Cannot disprove";
+          const label = !seatStep ? "—" : seatStep.canDisprove ? "Can prove wrong" : "Cannot disprove";
           return (
             <div
               key={seat.id}
@@ -104,13 +115,11 @@ function HostDisproofSequence({
         {activeSeat && <Medallion id={activeSeat.suspectId} size={42} live />}
         <div className="host-disproof-banner-copy">
           <strong>
-            {playerName(step.playerId)} {step.canDisprove ? "can disprove!" : "cannot disprove"}
-          </strong>
-          <span>
             {step.canDisprove
-              ? `Preparing to show ${playerName(suggestion.playerId)} a card privately…`
-              : "Passing clockwise around the table…"}
-          </span>
+              ? `${playerName(step.playerId)} can prove ${playerName(suggestion.playerId)} wrong`
+              : `${playerName(step.playerId)} cannot disprove`}
+          </strong>
+          {!step.canDisprove && <span>Passing clockwise around the table…</span>}
         </div>
         {step.canDisprove && (
           <span className="host-disproof-banner-card" aria-hidden="true">
@@ -128,7 +137,10 @@ function joinLink(code: string) {
   return url.toString();
 }
 
-export default function TableHostPage({ code }: { code: string }) {
+export default function TableHostPage({ code, onMusicPauseChange }: {
+  code: string;
+  onMusicPauseChange: (paused: boolean) => void;
+}) {
   const [token] = useState(() => loadToken("host", code));
   const { view, command, online, move, busy, error, setError, unavailable, wasLive } = useTable(code, token);
   const [copied, setCopied] = useState(false);
@@ -136,8 +148,11 @@ export default function TableHostPage({ code }: { code: string }) {
   const [caseLogOpen, setCaseLogOpen] = useState(false);
   const [moves, setMoves] = useState<MoveEvent[]>([]);
   const [manualMoment, setManualMoment] = useState<HostMoment | undefined>();
+  const [continuingMomentId, setContinuingMomentId] = useState<string | null>(null);
   const boardSection = useRef<HTMLElement>(null);
   const table = view?.table;
+  const joinCode = table?.code ?? code;
+  useEffect(() => setCopied(false), [joinCode]);
   const ended = !!table && !isLiveTable(table);
   const returnHome = unavailable || table?.status === "closed" || (ended && !wasLive);
   useEffect(() => {
@@ -147,10 +162,17 @@ export default function TableHostPage({ code }: { code: string }) {
   const solution = table?.revealedSolution;
   const winner = table?.players.find(({ id }) => id === table.winnerPlayerId);
   const { queue, dismiss } = usePublicReveals(table);
-  const { moment: queuedMoment, dismiss: dismissMoment } = useHostMoments(table);
-  const activeMoment = manualMoment ?? queuedMoment;
-  // A queued testimony or bulletin waits while the paced disproof goes around the table (item 54).
-  const disproofRunning = Boolean(table?.suggestion && table.currentDisproofStep?.suggestionId === table.suggestion.id);
+  const { moment: queuedMoment, queuedCount } = activeHostMoment(table);
+  const activeMoment = queuedMoment ?? manualMoment;
+  const isServerMoment = Boolean(queuedMoment);
+  const canContinueMoment = !isServerMoment || Boolean(token && online);
+  // A queued testimony or bulletin waits while the paced disproof goes around the table (item 54 & 98).
+  const disproofRunning = Boolean(
+    table?.suggestion && (
+      table.currentDisproofStep?.suggestionId === table.suggestion.id ||
+      (table.suggestion.status === "awaiting-disproof" && table.suggestion.responderId)
+    )
+  );
 
   useEffect(() => {
     if (!move) return;
@@ -266,14 +288,14 @@ export default function TableHostPage({ code }: { code: string }) {
                     <span className="lobby-code-corner lobby-code-corner-bl" />
                     <span className="lobby-code-corner lobby-code-corner-br" />
                   </div>
-                  <span className="lobby-code-value table-lobby-code-value" data-testid="table-code">{code}</span>
+                  <span className="lobby-code-value table-lobby-code-value" data-testid="table-code">{joinCode}</span>
                 </div>
 
                 <div className="lobby-code-instructions">
                   <div className="lobby-code-url">
                     <span className="lobby-code-url-label">Visit</span>
-                    <a className="lobby-code-url-value table-lobby-url" href={joinLink(code)}>
-                      {joinLink(code)}
+                    <a className="lobby-code-url-value table-lobby-url" href={joinLink(joinCode)}>
+                      {joinLink(joinCode)}
                     </a>
                   </div>
                   <p className="lobby-code-hint">
@@ -286,13 +308,24 @@ export default function TableHostPage({ code }: { code: string }) {
                     type="button"
                     className="lobby-action-button"
                     onClick={async () => {
-                      try { await navigator.clipboard.writeText(joinLink(code)); setCopied(true); }
+                      try { await navigator.clipboard.writeText(joinLink(joinCode)); setCopied(true); }
                       catch { setError("Use the join link shown in the lobby."); }
                     }}
                   >
                     <Copy className="w-4 h-4" />
                     {copied ? "Link Copied" : "Copy Link"}
                   </button>
+                  {token && (
+                    <button
+                      type="button"
+                      disabled={busy || !online}
+                      className="lobby-action-button"
+                      onClick={() => { void command({ type: "rotate-code" }); }}
+                    >
+                      <RefreshCw className="w-4 h-4" />
+                      New Join Code
+                    </button>
+                  )}
                   {token && (
                     <button
                       type="button"
@@ -436,7 +469,7 @@ export default function TableHostPage({ code }: { code: string }) {
           </div>
         </div>
         <div className="lux-hostbar-center">
-          {!ended && <div className="table-code"><span>Join code</span><strong data-testid="table-code">{code}</strong></div>}
+          {!ended && <div className="table-code"><span>Join code</span><strong data-testid="table-code">{joinCode}</strong></div>}
           <span className={`lux-hostbar-status lux-hostbar-status-${table?.status === "active" ? "live" : winner ? "solved" : "idle"}`}>
             {table?.status === "active" && <span className="lux-live-dot" aria-hidden="true" />}
             {table?.status === "active" ? `In progress${table.turn ? ` · Turn ${table.turn.number}` : ""}`
@@ -459,7 +492,7 @@ export default function TableHostPage({ code }: { code: string }) {
       })) : []} closing={table.closing} onReturn={() => { window.location.hash = "/"; }} returnLabel="Return to Investigations" />}
       {table && !ended && <div className="table-host-layout">
         <section className="phone-card table-host-board" aria-label="Mansion board" ref={boardSection}>
-          <Board table={table} scanUrl={scanUrl} move={move} onCinemaChange={setPlayingMove} />
+          <Board table={table} showTurnInSpotlight scanUrl={scanUrl} move={move} onCinemaChange={setPlayingMove} />
           <PublicReveal table={table} blocked={playingMove} showing={queue[0]} dismiss={dismiss} />
           <HostDisproofSequence table={table} orderedPlayers={orderedPlayers} blocked={playingMove || Boolean(queue[0])} />
         </section>
@@ -470,7 +503,7 @@ export default function TableHostPage({ code }: { code: string }) {
           orderedPlayers={orderedPlayers}
           pendingReveals={queue}
           onOpenCaseLog={() => setCaseLogOpen(true)}
-          onOpenTurnIn={table.turnIn ? () => setManualMoment({
+          onOpenTurnIn={table.turnIn && !queuedMoment ? () => setManualMoment({
             id: `manual-turnin-${table.turnIn!.id}`,
             kind: "turn-in",
             eyebrow: "Evidence Room Directive",
@@ -478,7 +511,8 @@ export default function TableHostPage({ code }: { code: string }) {
             body: table.turnIn!.message,
             art: "/images/ui/Inspector Brown.png",
             tone: "gold",
-            scopeLabel: table.turnIn!.scope === "most-cards" ? "Most Cards" : "All Detectives",
+            roomId: table.turnIn!.roomId,
+            scopeLabel: table.turnIn!.roomId ? cardNames[table.turnIn!.roomId] : table.turnIn!.scope === "most-cards" ? "Most Cards" : "All Detectives",
             footerNote: "Detectives are choosing a card on their phones.",
           }) : undefined}
         />
@@ -487,10 +521,23 @@ export default function TableHostPage({ code }: { code: string }) {
         <>
           <HostMomentStage
             moment={activeMoment}
+            code={joinCode}
+            token={token}
+            onMusicPauseChange={onMusicPauseChange}
             blocked={playingMove || Boolean(queue[0]) || disproofRunning}
+            queuedCount={isServerMoment ? queuedCount : 0}
+            canContinue={canContinueMoment}
+            continuing={Boolean(isServerMoment && activeMoment && continuingMomentId === activeMoment.id)}
             onDismiss={(id) => {
-              if (manualMoment?.id === id) setManualMoment(undefined);
-              else dismissMoment(id);
+              if (!isServerMoment && manualMoment?.id === id) {
+                setManualMoment(undefined);
+                return;
+              }
+              if (!token || continuingMomentId === id) return;
+              setContinuingMomentId(id);
+              void command({ type: "continue-moment", momentId: id }).finally(() => {
+                setContinuingMomentId((current) => (current === id ? null : current));
+              });
             }}
           />
           <HostCaseLogModal
