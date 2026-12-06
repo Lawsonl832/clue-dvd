@@ -1,15 +1,16 @@
 import { z } from "zod";
+import { generateSessionCode } from "../phone/utils";
 import type { GeneratedScenario } from "../types/campaign";
 import type { MysteryProgressEvent } from "../services/ai-mystery-engine";
 import { chooseBotCommand, DEFAULT_BOT_DELAYS, pickDelay, type BotDelays, type BotView } from "./bots";
 import {
   addBot, advanceCaseClock, advanceDisproof, applyCommand, audienceFor, configureGeneratedCase, joinTable, newTable,
-  nextCaseAlarm, nextDisproofAlarm, removeBot, snapshot, TableError,
+  nextCaseAlarm, nextDisproofAlarm, nextMomentAlarm, removeBot, restorePendingMoments, snapshot, TableError,
 } from "./model";
 import type { Audience, TableEvent, Table } from "./model";
 import { addBotSchema, commandSchema, createSchema, joinSchema, removeBotSchema, themeId, type Command } from "./rules";
 
-type TableSocket = { code: string; audience: Audience | null };
+type TableSocket = { code: string; hubCode?: string; audience: Audience | null };
 type StoredTable = { revision: number; state: string };
 type BotSchedule = {
   turnKey: string | null;
@@ -95,10 +96,12 @@ export class DigitalTableHub {
   }
 
   private async load(code: string) {
-    const row = await this.db.prepare("SELECT revision, state FROM digital_tables WHERE code = ?")
+    const row = await this.db.prepare("SELECT revision, state FROM digital_tables WHERE hub_code = ?")
       .bind(code).first<StoredTable>();
     if (!row) throw new TableError(404, "Table not found");
-    return { revision: row.revision, table: JSON.parse(row.state) as Table };
+    const table = JSON.parse(row.state) as Table;
+    restorePendingMoments(table);
+    return { revision: row.revision, table };
   }
 
   private async save(table: Table, revision: number) {
@@ -114,40 +117,56 @@ export class DigitalTableHub {
     const now = this.now();
     const expired = table.lastActivityAt !== undefined && now >= table.lastActivityAt + TABLE_IDLE_MS;
     // Older saves have no activity timestamp. Start their idle window on first access.
+    const head = table.moments?.[0];
+    const momentsChanged = !expired && !!head && head.kind !== "turn-in" &&
+      now >= (nextMomentAlarm(table) ?? now) && advanceCaseClock(table, now);
     if (table.lastActivityAt === undefined) {
       table.lastActivityAt = now;
     } else if (expired) {
       applyCommand(table, { role: "host" }, { type: "close" }, now);
+      table.version++;
+    } else if (momentsChanged) {
       table.version++;
     } else {
       return { table, revision };
     }
     await this.rememberCode(code);
     await this.save(table, revision);
-    if (expired) this.publish(table, null);
+    if (expired || momentsChanged) this.publish(table, null);
     await this.syncAlarm(table);
     return { table, revision: revision + 1 };
   }
 
   private async handleRequest(request: Request) {
-    const [, , code, action] = new URL(request.url).pathname.split("/");
+    const [, , code, action, hubCode = code] = new URL(request.url).pathname.split("/");
     if (action === "create" && request.method === "POST") {
       const { rules } = createSchema.parse(await request.json().catch(() => null));
       const table = newTable(code, rules);
       table.lastActivityAt = this.now();
       const result = await this.db.prepare(
-        "INSERT INTO digital_tables (code, revision, state) VALUES (?, 1, ?) ON CONFLICT(code) DO NOTHING"
-      ).bind(code, JSON.stringify(table)).run();
-      if (result.meta.changes !== 1) return json({ error: "Table code already in use" }, 409);
+        `INSERT INTO digital_tables (code, revision, state)
+         SELECT ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM digital_table_codes WHERE code = ?)
+         ON CONFLICT(code) DO NOTHING`
+      ).bind(code, JSON.stringify(table), code).run();
+      if (result.meta.changes === 0) return json({ error: "Table code already in use" }, 409);
       await this.rememberCode(code);
       await this.syncAlarm(table);
       return json({ ...snapshot(table, { role: "host" }), hostToken: table.hostToken }, 201);
     }
-    const { table, revision } = await this.loadCurrent(code);
-    await this.rememberCode(code);
-    if (action === "ws" && request.method === "GET") return this.upgrade(request, code);
+    const { table, revision } = await this.loadCurrent(hubCode);
+    await this.rememberCode(hubCode);
+    if (action === "ws" && request.method === "GET") return this.upgrade(request, code, hubCode);
 
     const audience = audienceFor(table, readBearer(request));
+    if (code !== table.code && (audience.role === "public" || action === "join")) {
+      throw new TableError(404, "Table not found");
+    }
+    if (action === "rotate-code" && request.method === "POST") {
+      if (audience.role !== "host") throw new TableError(403, "Host authorization required");
+      if (code !== table.code) return json(snapshot(table, audience));
+      if (table.status !== "lobby") throw new TableError(409, "Only lobby codes can be changed");
+      return this.rotateCode(table, revision, audience);
+    }
     if (!action && request.method === "GET") return json(snapshot(table, audience));
     if (action === "board" && request.method === "GET") {
       if (audience.role === "public") throw new TableError(403, "Table authorization required");
@@ -224,6 +243,7 @@ export class DigitalTableHub {
         });
         command = commandSchema.parse({
           type: "deal",
+          locationTurnInAfterClue: 3,
           solution: scenario.solution,
           butlerClues: scenario.clues.filter(({ type }) => type === "butler").slice(0, 10).map(({ text }) => text),
           inspectorNotes: scenario.inspectorNotes?.slice(0, 2).map(({ text }) => text),
@@ -245,28 +265,59 @@ export class DigitalTableHub {
     return json(snapshot(table, audience));
   }
 
+  private async rotateCode(table: Table, revision: number, audience: Audience) {
+    const previousCode = table.code;
+    table.version++;
+    table.lastActivityAt = this.now();
+    for (let attempt = 0; attempt < 5; attempt++) {
+      table.code = generateSessionCode(6);
+      const result = await this.db.prepare(
+        `UPDATE digital_tables SET code = ?, state = ?, revision = revision + 1
+         WHERE code = ? AND revision = ? AND NOT EXISTS (SELECT 1 FROM digital_table_codes WHERE code = ?)`
+      ).bind(table.code, JSON.stringify(table), previousCode, revision, table.code).run();
+      if (result.meta.changes === 0) continue;
+      this.publish(table, null);
+      await this.syncAlarm(table);
+      return json(snapshot(table, audience));
+    }
+    return json({ error: "Failed to allocate a table code" }, 503);
+  }
+
   private async commitCommand(table: Table, revision: number, audience: Audience, command: Command) {
     const activeTurnIn = table.turnIn;
+    const passageChoice = table.passageChoice;
     const lastInterruption = table.lastTurnIn;
     const pendingCards = table.pendingCardReturns;
     const startRequest = table.startRequest;
+    const headMomentId = table.moments?.[0]?.id;
     const playerId = audience.role === "player" ? audience.playerId : undefined;
+    const previousAcknowledgment = table.players.find(({ id }) => id === playerId)?.acknowledgedAccusationTurn;
     const humanAction = command.type !== "interruption" &&
       (audience.role === "host" || (playerId && table.players.some(({ id, bot }) => id === playerId && !bot)));
     const activeChoice = command.type === "choose-turn-in" && activeTurnIn && lastInterruption?.id === command.turnInId;
     const previousPick = activeChoice && playerId ? activeTurnIn.choices[playerId] : undefined;
     const event = applyCommand(table, audience, command, this.now());
     let recipients: string[] | undefined;
-    if (command.type === "ack-shown-card") {
+    if (command.type === "ack-accusation") {
+      const acknowledged = table.players.find(({ id }) => id === playerId)?.acknowledgedAccusationTurn;
+      if (previousAcknowledgment === acknowledged) return;
+      recipients = [playerId!];
+    } else if (command.type === "ack-shown-card") {
       const receipt = pendingCards?.find(({ suggestionId }) => suggestionId === command.suggestionId);
       if (!receipt) return;
       recipients = [receipt.playerId, receipt.responderId];
     } else if (command.type === "choose-turn-in") {
-      if (!activeChoice || previousPick === command.cardId) return;
-      if (table.turnIn && table.lastTurnIn === lastInterruption) recipients = [playerId!];
+      if (passageChoice === table.passageChoice) {
+        if (!activeChoice || previousPick === command.cardId) return;
+        if (table.turnIn && table.lastTurnIn === lastInterruption) recipients = [playerId!];
+      }
+    } else if (command.type === "choose-passage-target" && passageChoice === table.passageChoice) {
+      return;
     } else if (command.type === "interruption" && lastInterruption === table.lastTurnIn) {
       return;
     } else if (command.type === "request-start" && startRequest === table.startRequest) {
+      return;
+    } else if (command.type === "continue-moment" && command.momentId !== headMomentId) {
       return;
     } else if (command.type === "pad") {
       recipients = [playerId!];
@@ -287,7 +338,7 @@ export class DigitalTableHub {
     // in case the new schedule cannot be stored after the state commits.
     const storage = this.state.storage;
     if (!storage || table.status !== "active" ||
-      !(nextDisproofAlarm(table) !== null || table.caseProgress || table.players.some(({ bot }) => bot))) return;
+      !(nextDisproofAlarm(table) !== null || nextMomentAlarm(table) !== null || table.caseProgress || table.players.some(({ bot }) => bot))) return;
     const now = this.now();
     const recoveryAt = now + RECOVERY_DELAY;
     const existing = await storage.getAlarm();
@@ -331,12 +382,12 @@ export class DigitalTableHub {
     const deadline = table.status === "lobby" || table.status === "active"
       ? (table.lastActivityAt ?? this.now()) + TABLE_IDLE_MS
       : null;
-    const caseAt = nextCaseAlarm(table, this.now());
+    const caseAt = Math.min(nextCaseAlarm(table, this.now()) ?? Infinity, nextMomentAlarm(table) ?? Infinity);
     const disproofAt = nextDisproofAlarm(table);
     if (table.status !== "active" || !botIds.size) {
       await storage.delete(BOT_SCHEDULE_KEY);
       if (deadline === null) await storage.deleteAlarm();
-      else await storage.setAlarm(Math.max(this.now(), Math.min(deadline, caseAt ?? Infinity, disproofAt ?? Infinity)));
+      else await storage.setAlarm(Math.max(this.now(), Math.min(deadline, caseAt, disproofAt ?? Infinity)));
       return;
     }
     const existing = (await storage.get<BotSchedule>(BOT_SCHEDULE_KEY)) ?? { turnKey: null, turnAt: null, ackDue: {} };
@@ -362,7 +413,7 @@ export class DigitalTableHub {
     const dueTimes = [
       ...(turnAt !== null ? [turnAt] : []),
       ...Object.values(ackDue),
-      ...(caseAt !== null ? [caseAt] : []),
+      ...(Number.isFinite(caseAt) ? [caseAt] : []),
       ...(disproofAt !== null ? [disproofAt] : []),
       ...(deadline !== null ? [deadline] : []),
     ];
@@ -441,13 +492,13 @@ export class DigitalTableHub {
     });
   }
 
-  private upgrade(request: Request, code: string) {
+  private upgrade(request: Request, code: string, hubCode: string) {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       throw new TableError(400, "Expected WebSocket upgrade");
     }
     const pair = new WebSocketPair();
     this.state.acceptWebSocket(pair[1], ["digital"]);
-    pair[1].serializeAttachment({ code, audience: null } satisfies TableSocket);
+    pair[1].serializeAttachment({ code, hubCode, audience: null } satisfies TableSocket);
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -473,8 +524,11 @@ export class DigitalTableHub {
         return;
       }
       try {
-        const { table } = await this.loadCurrent(connection.code);
+        const { table } = await this.loadCurrent(connection.hubCode ?? connection.code);
         const audience = audienceFor(table, message.token ?? null);
+        if (audience.role === "public" && connection.code !== table.code) {
+          throw new TableError(404, "Table not found");
+        }
         socket.serializeAttachment({ ...connection, audience });
         send(socket, { type: "snapshot", ...snapshot(table, audience) });
       } catch (error) {
@@ -493,8 +547,12 @@ export class DigitalTableHub {
 
   private publish(table: Table, event: TableEvent | null, recipients?: string[]) {
     for (const socket of this.state.getWebSockets("digital")) {
-      const { audience } = socket.deserializeAttachment() as TableSocket;
+      const { audience, code } = socket.deserializeAttachment() as TableSocket;
       if (!audience) continue;
+      if (audience.role === "public" && code !== table.code) {
+        if (socket.readyState === WebSocket.OPEN) socket.close(1008, "Join code changed");
+        continue;
+      }
       if (audience.role === "player" && !table.players.some(({ id, token }) => id === audience.playerId && token)) {
         if (socket.readyState === WebSocket.OPEN) socket.close(1008, "Seat no longer available");
         continue;

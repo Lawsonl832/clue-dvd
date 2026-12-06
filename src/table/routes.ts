@@ -3,10 +3,13 @@ import { generateSessionCode } from "../phone/utils";
 
 const table = new Hono<{ Bindings: CloudflareBindings }>();
 
-function forward(env: CloudflareBindings, code: string, action: string, init: RequestInit) {
-  const id = env.PHONE_SESSION_HUB.idFromName(`digital:${code}`);
+async function forward(env: CloudflareBindings, code: string, action: string, init: RequestInit) {
+  const hubCode = action === "create" ? code : await env.DB
+    .prepare("SELECT hub_code FROM digital_table_codes WHERE code = ?").bind(code).first<string>("hub_code");
+  if (!hubCode) return Response.json({ error: "Table not found" }, { status: 404 });
+  const id = env.PHONE_SESSION_HUB.idFromName(`digital:${hubCode}`);
   const stub = env.PHONE_SESSION_HUB.get(id);
-  return stub.fetch(new Request(`https://table-hub/table/${code}${action ? `/${action}` : ""}`, init));
+  return stub.fetch(new Request(`https://table-hub/table/${code}/${action}/${hubCode}`, init));
 }
 
 table.use("/*", async (c, next) => {
@@ -50,7 +53,7 @@ table.patch(`${sessionPath}/pad`, async (c) => forward(c.env, c.req.param("code"
 }));
 table.post(`${sessionPath}/:action`, async (c) => {
   const action = c.req.param("action");
-  if (!["join", "leave", "add-bot", "remove-bot", "request-start", "start", "deal", "move", "suggest", "disprove", "ack-shown-card", "interruption", "choose-turn-in", "summon-butler", "read-inspector-note", "look-at-item", "answer-observation", "accuse", "surrender", "end-turn", "close"].includes(action)) {
+  if (!["join", "leave", "rotate-code", "add-bot", "remove-bot", "request-start", "start", "deal", "move", "choose-passage-target", "suggest", "disprove", "ack-shown-card", "continue-moment", "interruption", "choose-turn-in", "summon-butler", "read-inspector-note", "look-at-item", "answer-observation", "accuse", "ack-accusation", "surrender", "end-turn", "close"].includes(action)) {
     return c.json({ error: "Unknown table endpoint" }, 404);
   }
   return forward(c.env, c.req.param("code").toUpperCase(), action, {

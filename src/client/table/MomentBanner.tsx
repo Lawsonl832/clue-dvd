@@ -30,12 +30,12 @@ export function momentsOf(table: Pick<PublicTable, "moments"> | null | undefined
 
 /** Compact banner shown on every phone while a public pop-up is up on the main screen. Any player may continue it for the table. */
 export function MomentBanner({ moment, waiting, disabled, onContinue, note }: {
-  moment: PublicMoment; waiting: number; note?: string; disabled: boolean; onContinue: (id: string) => Promise<unknown> | void;
+  moment: PublicMoment; waiting: number; note?: string; disabled: boolean; onContinue?: (id: string) => Promise<unknown> | void;
 }) {
   const [sending, setSending] = useState(false);
   async function go() {
     setSending(true);
-    try { await onContinue(moment.id); } finally { setSending(false); }
+    try { await onContinue?.(moment.id); } finally { setSending(false); }
   }
   return (
     <section className="ui-moment" role="status" aria-label="Main screen announcement">
@@ -44,7 +44,9 @@ export function MomentBanner({ moment, waiting, disabled, onContinue, note }: {
         <strong>{moment.title}</strong>
         {note && <span className="ui-moment-note">{note}</span>}
       </span>
-      <button type="button" className="phone-button ui-moment-continue" disabled={disabled || sending} onClick={go}>Continue</button>
+      {/* Item 145 (owner): the main screen alone continues the Inspector's summons; phones only see it. */}
+      {onContinue ? <button type="button" className="phone-button ui-moment-continue" disabled={disabled || sending} onClick={go}>Continue</button>
+        : <span className="ui-moment-note ui-moment-wait">Continue on the main screen</span>}
     </section>
   );
 }

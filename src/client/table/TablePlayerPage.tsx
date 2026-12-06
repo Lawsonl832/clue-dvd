@@ -369,7 +369,7 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
       </section>}
       {table && me && table.status !== "lobby" && <>
         {pop.head && needsContinue(pop.head) && table.status === "active" && !privateMoment && <MomentBanner moment={pop.head} waiting={pop.waiting} note={locationNote(pop.head, me.playerId, !!turnIn)}
-          disabled={busy || !online} onContinue={() => command({ type: "continue-moment", momentId: pop.head!.id })} />}
+          disabled={busy || !online} />}
         {banner && player && <div className="ui-turn-banner" role="status" key={banner}
           style={{ "--who": pawnColors[player.suspectId] } as CSSProperties}>
           <Medallion id={player.suspectId} size={48} />

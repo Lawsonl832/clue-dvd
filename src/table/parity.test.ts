@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SUSPECTS } from "../data/game-elements";
 import { generateScenarioWithPlan } from "../services/scenario-generator";
 import {
   advanceCaseClock, advanceDisproof, applyCommand, configureGeneratedCase, DISPROOF_STEP_MS, joinTable, newTable,
@@ -12,13 +13,13 @@ const actor = (playerId: string) => ({ role: "player" as const, playerId });
 const start = 1_000_000;
 const minutes = 60_000;
 
-function setup({ flexible = false, lockedRooms = [] as string[] } = {}) {
+function setup({ flexible = false, lockedRooms = [] as string[], playerCount = 3 } = {}) {
   const { scenario } = generateScenarioWithPlan({ themeId: "DEV01" });
   const butlerClues = Array.from({ length: 10 }, (_, index) => `Testimony ${index + 1}`);
   const table = newTable("ABCD23", createSchema.parse({
     rules: { startingSeat: "first", turnMode: flexible ? "flexible" : "dvd" },
   }).rules);
-  const players = ["S02", "S03", "S04"].map((suspectId) => joinTable(table, { name: suspectId, suspectId }));
+  const players = SUSPECTS.slice(1, 1 + playerCount).map(({ id }) => joinTable(table, { name: id, suspectId: id }));
   configureGeneratedCase(table, {
     ...scenario, lockedRooms,
     clues: butlerClues.map((text, index) => ({ ...scenario.clues[0], text, type: "butler", position: index + 1 })),
@@ -103,6 +104,40 @@ describe("original game parity", () => {
     expect(snapshot(table, host).table.announcements.filter(({ type }) => type === "inspector_note_available")).toHaveLength(2);
   });
 
+  it("delivers every public testimony after the Pantry runs out, without another private draw", () => {
+    const { table, players, send, privateView } = setup({ flexible: true, playerCount: 8 });
+    expect(table.pantry).toHaveLength(6);
+    for (let turn = 1; turn <= 10; turn++) {
+      const index = (turn - 1) % players.length;
+      const { hand, lastButlerDraw } = privateView(index);
+      const beforeHand = [...hand];
+      const draw = table.pantry.at(-1);
+      const expected = { turn, text: `Testimony ${turn}` };
+      expect(snapshot(table, guest).table).toMatchObject({
+        butlerAvailable: true, turn: { actions: expect.arrayContaining(["summon-butler"]) },
+        pantryCount: Math.max(7 - turn, 0),
+      });
+      send(index, { type: "summon-butler", turn });
+      expect(snapshot(table, guest).table).toMatchObject({
+        lastButlerClue: expected,
+        moments: expect.arrayContaining([expect.objectContaining({ id: `butler-${turn}`, kind: "butler", turn, title: "Ashe’s Testimony", message: expected.text })]),
+      });
+      expect(privateView(index)).toMatchObject({
+        hand: draw ? [...beforeHand, draw] : beforeHand,
+        lastButlerDraw: draw ? { turn, cardId: draw } : lastButlerDraw,
+      });
+      while (table.moments?.length) send(index, { type: "continue-moment", momentId: table.moments[0].id });
+      send(index, { type: "end-turn", turn });
+    }
+    const finished = snapshot(table, guest).table;
+    expect(finished.butlerHistory).toEqual(Array.from({ length: 10 }, (_, index) => ({
+      turn: index + 1, text: `Testimony ${index + 1}`,
+    })));
+    expect(finished).toMatchObject({ butlerAvailable: false, pantryCount: 0 });
+    expect(finished.turn?.actions).not.toContain("summon-butler");
+    expect(() => send(2, { type: "summon-butler", turn: 11 })).toThrow("Ashe is unavailable");
+  });
+
   it.each(["testimony", "turns", "time"])("unlocks scenario rooms from the %s threshold exactly once", (threshold) => {
     const { table, players, send } = setup({ flexible: true, lockedRooms: ["L01", "L06"] });
     expect(snapshot(table, host).table.lockedRooms).toEqual(["L01", "L06"]);
@@ -124,13 +159,13 @@ describe("original game parity", () => {
       }
     }
     expect(snapshot(table, host).table.lockedRooms).toEqual([]);
-    expect(advanceCaseClock(table, start + 22 * minutes)).toBe(false);
+    advanceCaseClock(table, start + 22 * minutes);
     expect(snapshot(table, host).table.announcements.filter(({ type }) => type === "unlock_rooms")).toEqual([
       expect.objectContaining({ roomIds: ["L01", "L06"], message: expect.stringContaining("Hall, Conservatory") }),
     ]);
   });
 
-  it("holds a timed interruption for the end of the turn and excludes sealed choices and pause time", () => {
+  it("holds a timed interruption for the end of the turn and excludes the full turn-in and moment pause", () => {
     const { table, players, send, privateView, solution } = setup();
     const deadline = start + 60 * minutes;
     expect(nextCaseAlarm(table, start)).toBe(deadline);
@@ -150,6 +185,11 @@ describe("original game parity", () => {
     expect(advanceCaseClock(table, resolvedAt)).toBe(true);
     const announcement = table.lastTurnIn!;
     expect(announcement).toMatchObject({ turn: 2, scope: "most-cards", interruptionCount: 1 });
+    const result = snapshot(table, host).table.moments[0];
+    expect(result.kind).toBe("suggestion");
+    expect(advanceCaseClock(table, result.expiresAt!)).toBe(true);
+    const moment = snapshot(table, host).table.moments[0];
+    expect(moment).toMatchObject({ kind: "turn-in", turnInId: announcement.id, expiresAt: null });
     expect(snapshot(table, host).table.nextInterruptionAt).toBeNull();
     expect(() => send(1, { type: "move", turn: 2, roomId: "L01" }, resolvedAt)).toThrow("interruption");
     for (let index = 0; index < players.length; index++) {
@@ -160,11 +200,40 @@ describe("original game parity", () => {
         expect(snapshot(table, host).table.evidence).not.toContain(cardId);
       }
     }
-    expect(snapshot(table, host).table.nextInterruptionAt).toBe(start + 73 * minutes);
+    expect(snapshot(table, host).table).toMatchObject({
+      turnIn: announcement, moments: [moment], clockPaused: true, nextInterruptionAt: null,
+    });
     expect(snapshot(table, guest).table.turnInHistory).toEqual([announcement]);
     expect(snapshot(table, guest).table.turn).toMatchObject({ number: 2, phase: "move" });
-    expect(advanceCaseClock(table, start + 73 * minutes)).toBe(true);
+    applyCommand(table, host, commandSchema.parse({ type: "continue-moment", momentId: moment.id }), resolvedAt + 5 * minutes);
+    expect(snapshot(table, host).table.nextInterruptionAt).toBe(start + 75 * minutes);
+    expect(advanceCaseClock(table, start + 75 * minutes - 1)).toBe(false);
+    expect(advanceCaseClock(table, start + 75 * minutes)).toBe(true);
     expect(table.lastTurnIn).toMatchObject({ interruptionCount: 2, scope: "everyone" });
+    const secondMoment = snapshot(table, host).table.moments[0];
+    applyCommand(table, host, commandSchema.parse({
+      type: "continue-moment", momentId: secondMoment.id,
+    }), start + 76 * minutes);
+    expect(snapshot(table, host).table).toMatchObject({ moments: [], clockPaused: true, nextInterruptionAt: null });
+    for (const [index, { hand }] of players.entries()) {
+      send(index, { type: "choose-turn-in", turn: 2, turnInId: table.lastTurnIn!.id, cardId: hand[0] }, start + 77 * minutes);
+    }
+    expect(snapshot(table, host).table.nextInterruptionAt).toBe(start + 87 * minutes);
+    expect(advanceCaseClock(table, start + 87 * minutes)).toBe(true);
+    expect(table.lastTurnIn?.interruptionCount).toBe(3);
+  });
+
+  it("keeps the room unlock and Inspector clocks running during a testimony", () => {
+    const { table, send } = setup({ flexible: true, lockedRooms: ["L01"] });
+    const unlockAt = start + 22 * minutes;
+    send(0, { type: "summon-butler", turn: 1 }, unlockAt - 1);
+    expect(nextCaseAlarm(table, unlockAt - 1)).toBe(unlockAt);
+    expect(advanceCaseClock(table, unlockAt)).toBe(true);
+    expect(snapshot(table, host).table).toMatchObject({
+      lockedRooms: [], clockPaused: false,
+      moments: [{ kind: "butler" }, { announcementType: "unlock_rooms", expiresAt: null }],
+    });
+    expect(nextCaseAlarm(table, unlockAt)).toBe(start + 60 * minutes);
   });
 
   it("accepts any held cards for a generated-case penalty and retires a player who cannot pay", () => {

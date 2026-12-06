@@ -411,6 +411,19 @@ export function chooseBotCommand(view: BotView): Command | null {
 
   if (turn.playerId !== me.playerId) return null;
 
+  const passage = me.passageChoice;
+  if (passage?.outcome === "peek") {
+    return {
+      type: "choose-passage-target", turn: passage.turn, passageId: passage.id,
+      targetPlayerId: pickRandom(passage.targetPlayerIds),
+    };
+  }
+  if (passage?.outcome === "dropped-evidence") {
+    return {
+      type: "choose-turn-in", turn: passage.turn, turnInId: passage.id, cardId: pickRandom(passage.cardIds),
+    };
+  }
+
   if (turn.phase === "observation") {
     if (!me.observation) return null;
     return {

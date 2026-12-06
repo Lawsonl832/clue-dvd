@@ -984,6 +984,10 @@ function apply(table: Table, audience: Audience, command: Command, now: number):
       throw new TableError(403, "Only a human detective or the host may continue a moment");
     }
     const head = table.moments?.[0];
+    // Item 145 (owner): only the main screen (host) may continue the Inspector's summons.
+    if (head?.id === command.momentId && head.kind === "turn-in" && audience.role !== "host") {
+      throw new TableError(403, "Continue the Inspector's summons on the main screen");
+    }
     if (head?.id === command.momentId) {
       table.moments!.shift();
       if (head.kind === "turn-in" && table.turnIn && table.lastTurnIn?.id === head.turnInId) {

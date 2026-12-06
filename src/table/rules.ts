@@ -118,6 +118,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     butlerClues: z.array(clueText).max(10).default([]),
     inspectorNotes: z.array(clueText).max(2).default([]),
     butlerOnTurn: turnNumber.default(1),
+    locationTurnInAfterClue: z.number().int().min(1).max(10).optional(),
     inspectorNoteTurns: z.array(turnNumber).max(2).default([]),
     observations: z.array(observation).max(10).default([]).refine(
       (rows) => new Set(rows.map(({ roomId }) => roomId)).size === rows.length,
@@ -129,6 +130,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("leave") }).strict(),
   z.object({ type: z.literal("request-start"), themeId: themeId.optional() }).strict(),
   turnSchema.extend({ type: z.literal("move"), roomId, via: moveVia.default("room") }),
+  turnSchema.extend({ type: z.literal("choose-passage-target"), passageId: z.string().uuid(), targetPlayerId: z.string().uuid() }),
   turnSchema.extend({ type: z.literal("suggest"), cards: suggestionSchema }),
   turnSchema.extend({
     type: z.literal("disprove"),
@@ -136,6 +138,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     cardId,
   }),
   turnSchema.extend({ type: z.literal("ack-shown-card"), suggestionId: z.string().uuid() }),
+  z.object({ type: z.literal("continue-moment"), momentId: z.string().min(1).max(128) }).strict(),
   z.object({
     type: z.literal("interruption"),
     interruption: z.object({
@@ -149,6 +152,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   turnSchema.extend({ type: z.literal("look-at-item") }),
   turnSchema.extend({ type: z.literal("answer-observation"), choice: z.number().int().min(0).max(2) }),
   turnSchema.extend({ type: z.literal("accuse"), cards: caseSchema }),
+  turnSchema.extend({ type: z.literal("ack-accusation") }),
   turnSchema.extend({ type: z.literal("surrender"), cardIds: z.array(cardId).min(1).max(4) }),
   turnSchema.extend({ type: z.literal("end-turn") }),
   z.object({ type: z.literal("pad"), notes: z.string().max(8000).optional(), eliminations: eliminations.optional() }).strict(),

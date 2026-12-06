@@ -5,12 +5,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { PrivateNotes } from "../client/table/PlayerNotebook";
 import { canResumeTable, latestTableCode, loadToken, storeToken } from "../client/table/api";
 import { DigitalTableHub } from "./hub";
+import { chooseBotCommand, type BotView } from "./bots";
 import { addBot, advanceDisproof, applyCommand, DISPROOF_STEP_MS, joinTable, newTable, nextDisproofAlarm, snapshot } from "./model";
 import type { Table } from "./model";
+import { passageOutcome } from "./passage";
 import { commandSchema, createSchema, EVIDENCE_ROOM } from "./rules";
 import routes from "./routes";
 import { generateScenarioWithPlan } from "../services/scenario-generator";
-import { SUSPECTS } from "../data/game-elements";
+import { ITEMS, LOCATIONS, SUSPECTS, TIME_PERIODS } from "../data/game-elements";
 import { PLAYER_CONFIG } from "../data/game-constants";
 
 type PublicSnapshot = Pick<ReturnType<typeof snapshot>, "table">;
@@ -39,6 +41,111 @@ function modelTable(rules = {}, options = {}, suspectIds = ["S02", "S03", "S04"]
   apply(table, host, { type: "deal", solution, ...options });
   return { table, players };
 }
+
+const passageMove = { type: "move", turn: 1, roomId: "L06", via: "secret-passage" };
+
+function passageTable(seed: number, turnMode = "dvd") {
+  const game = modelTable({ turnMode });
+  game.table.passageRandomState = seed;
+  game.players[0].roomId = "L02";
+  return game;
+}
+
+describe("secret passage outcomes", () => {
+  it.each([
+    [0, "clear"], [0.49999, "clear"], [0.5, "peek"], [0.69999, "peek"],
+    [0.7, "dropped-evidence"], [0.84999, "dropped-evidence"], [0.85, "found-item"],
+    [0.94999, "found-item"], [0.95, "lost"], [0.99999, "lost"],
+  ] as const)("maps roll %s to %s", (roll, outcome) => {
+    expect(passageOutcome(roll)).toBe(outcome);
+  });
+
+  it.each(["dvd", "flexible"])("moves before resolving clear or lost (%s)", (mode) => {
+    for (const [seed, outcome, number] of [[0, "clear", 1], [36, "lost", 2]] as const) {
+      const { table, players: [mover, next] } = passageTable(seed, mode);
+      expect(apply(table, player(mover.id), passageMove)).toMatchObject({
+        type: "move", turn: 1, fromRoomId: "L02", toRoomId: "L06", playerId: mover.id,
+      });
+      const board = snapshot(table, host).table;
+      expect(board.positions[mover.suspectId]).toBe("L06");
+      expect(board.moments[0]).toMatchObject({ kind: "passage", turn: 1, outcome, playerId: mover.id });
+      expect(board.turn).toMatchObject(number === 1
+        ? { number, playerId: mover.id, phase: "action" } : { number, playerId: next.id, phase: "move" });
+      expect(() => apply(table, player(mover.id), passageMove)).toThrow();
+    }
+  });
+
+  it.each([true, false])("uses the Pantry and announces clear when empty (item available: %s)", (hasItem) => {
+    const { table, players: [mover] } = passageTable(4);
+    table.pantry = hasItem ? ["I09"] : [];
+    table.butlerClues = ["Ashe's next testimony"];
+    apply(table, player(mover.id), passageMove);
+    const view = snapshot(table, player(mover.id));
+    expect(view).toMatchObject({ me: { lastButlerDraw: hasItem ? { turn: 1, cardId: "I09", source: "passage" } : null } });
+    expect(mover.hand.includes("I09")).toBe(hasItem);
+    expect(view.table.moments[0]).toMatchObject({ kind: "passage", outcome: hasItem ? "found-item" : "clear" });
+    expect(view.table.turn).toMatchObject({ number: 1, phase: "action" });
+    expect(JSON.stringify(snapshot(table, host))).not.toContain("I09");
+    expect(table.pantry).toEqual([]);
+    expect(table.butlerClues).toEqual(["Ashe's next testimony"]);
+  });
+
+  it("asks a bot to choose a valid target and skips peeking when the last target leaves", () => {
+    const { table, players: [mover, empty, target] } = passageTable(1);
+    empty.hand = [];
+    apply(table, player(mover.id), passageMove);
+    const view = snapshot(table, player(mover.id)) as BotView;
+    expect(view.me.passageChoice).toMatchObject({ outcome: "peek", targetPlayerIds: [target.id] });
+    expect(chooseBotCommand(view)).toMatchObject({ type: "choose-passage-target", targetPlayerId: target.id });
+    apply(table, player(target.id), { type: "leave" });
+    expect(snapshot(table, player(mover.id))).toMatchObject({ me: { passageChoice: null, shownCards: [] } });
+    expect(snapshot(table, host).table).toMatchObject({
+      turn: { number: 1, actions: expect.arrayContaining(["suggest"]) },
+      moments: [{ outcome: "peek", kind: "passage" }],
+    });
+  });
+
+  it("skips the peek choice if nobody else has cards", () => {
+    const { table, players: [mover, empty, retired] } = passageTable(1);
+    empty.hand = [];
+    retired.retired = true;
+    apply(table, player(mover.id), passageMove);
+    expect(snapshot(table, player(mover.id))).toMatchObject({ me: { passageChoice: null, shownCards: [] } });
+    expect(table.moments).toMatchObject([{ kind: "passage", outcome: "peek" }]);
+  });
+
+  it.each([false, true])("a bot drops a valid card and the last card retires the mover (last card: %s)", (lastCard) => {
+    const { table, players: [mover, next] } = passageTable(2);
+    mover.hand = lastCard ? ["T02"] : ["T02", "T03"];
+    apply(table, player(mover.id), passageMove);
+    const choice = chooseBotCommand(snapshot(table, player(mover.id)) as BotView);
+    expect(choice).toMatchObject({ type: "choose-turn-in", cardId: expect.stringMatching(/^T0[23]$/) });
+    if (choice?.type !== "choose-turn-in") throw new Error("Expected a passage drop command");
+    expect(mover.hand).toContain(choice.cardId);
+    expect(snapshot(table, host).table).toMatchObject({ clockPaused: false, turnIn: null, turn: { actions: [] } });
+    apply(table, player(mover.id), choice);
+    expect(snapshot(table, host).table).toMatchObject({
+      turn: lastCard ? { number: 2, playerId: next.id, phase: "move" } : { number: 1, playerId: mover.id, phase: "action" },
+      evidence: expect.arrayContaining([choice.cardId]),
+      publicCardEvents: expect.arrayContaining([{ id: choice.turnInId, turn: 1, type: "passage-drop", cards: [{ playerId: mover.id, cardId: choice.cardId }] }]),
+    });
+    expect(mover.retired).toBe(lastCard);
+    expect(mover.hand).not.toContain(choice.cardId);
+  });
+
+  it("finishes the case when a passage drop retires the last detective", () => {
+    const { table, players: [mover, ...others] } = passageTable(2);
+    mover.hand = ["T02"];
+    for (const seat of others) seat.retired = true;
+    apply(table, player(mover.id), passageMove);
+    const choice = chooseBotCommand(snapshot(table, player(mover.id)) as BotView)!;
+    apply(table, player(mover.id), choice);
+    expect(snapshot(table, host).table).toMatchObject({
+      status: "finished", winnerPlayerId: null, turn: null, revealedSolution: solution,
+      evidence: expect.arrayContaining(["T02"]),
+    });
+  });
+});
 
 describe("digital table rules", () => {
   it("publishes one clockwise result per beat and stops at the first match", () => {
@@ -104,6 +211,7 @@ describe("digital table rules", () => {
     apply(table, player(second.id), {
       type: "choose-turn-in", turn: 1, turnInId: table.lastTurnIn!.id, cardId: "S03",
     });
+    apply(table, host, { type: "continue-moment", momentId: table.moments![0].id });
     apply(table, player(first.id), { type: "leave" });
     expect(table.turnIn).toBeNull();
     expect(table.turn).toMatchObject({ number: 2, playerId: second.id });
@@ -137,22 +245,32 @@ describe("digital table rules", () => {
   });
 
   it.each([
-    { count: 2, handSize: 14, leftovers: 0 },
-    { count: 3, handSize: 9, leftovers: 1 },
-    { count: 4, handSize: 7, leftovers: 0 },
-    { count: 5, handSize: 5, leftovers: 3 },
-    { count: 6, handSize: 4, leftovers: 4 },
-    { count: 7, handSize: 4, leftovers: 0 },
-    { count: 8, handSize: 3, leftovers: 4 },
-    { count: 9, handSize: 3, leftovers: 1 },
-    { count: 10, handSize: 2, leftovers: 8 },
-  ])("deals $count detectives evenly and runs Inspector turn-ins to the end", ({ count, handSize, leftovers }) => {
+    { count: 2, handSize: 14, leftovers: 0, itemsDealt: 0 },
+    { count: 3, handSize: 9, leftovers: 1, itemsDealt: 0 },
+    { count: 4, handSize: 7, leftovers: 0, itemsDealt: 0 },
+    { count: 5, handSize: 5, leftovers: 3, itemsDealt: 0 },
+    { count: 6, handSize: 5, leftovers: 0, itemsDealt: 2 },
+    { count: 7, handSize: 4, leftovers: 0, itemsDealt: 0 },
+    { count: 8, handSize: 4, leftovers: 0, itemsDealt: 4 },
+    { count: 9, handSize: 3, leftovers: 1, itemsDealt: 0 },
+    { count: 10, handSize: 3, leftovers: 0, itemsDealt: 2 },
+  ])("deals $count detectives evenly and runs Inspector turn-ins to the end", ({ count, handSize, leftovers, itemsDealt }) => {
     const table = newTable("ABCD23", createSchema.parse({ rules: { turnMode: "flexible", startingSeat: "first" } }).rules);
     const seats = SUSPECTS.slice(0, count).map(({ id }) => joinTable(table, { name: id, suspectId: id }));
     apply(table, host, { type: "deal", solution });
     expect(seats.map(({ hand }) => hand.length)).toEqual(Array(count).fill(handSize));
     expect(table.evidence).toHaveLength(leftovers);
-    expect(new Set([...seats.flatMap(({ hand }) => hand), ...table.evidence]).size).toBe(28);
+    expect(table.evidence.every((cardId) => !cardId.startsWith("I"))).toBe(true);
+    expect(table.pantry).toHaveLength(10 - itemsDealt);
+    expect(table.pantry.every((cardId) => cardId.startsWith("I"))).toBe(true);
+    const hands = seats.flatMap(({ hand }) => hand);
+    expect(hands.filter((cardId) => cardId.startsWith("I"))).toHaveLength(itemsDealt);
+    const allCards = [...SUSPECTS, ...ITEMS, ...LOCATIONS, ...TIME_PERIODS].map(({ id }) => id);
+    expect([...Object.values(table.solution!), ...hands, ...table.evidence, ...table.pantry].sort()).toEqual(allCards.sort());
+    expect(snapshot(table, host).table.publicCardEvents).toEqual(leftovers ? [{
+      id: "deal-leftovers", type: "deal-leftovers", turn: 1,
+      cards: table.evidence.map((cardId) => ({ cardId, playerId: null })),
+    }] : []);
     for (const [index, seat] of seats.entries()) {
       expect(table.turn).toMatchObject({ number: index + 1, playerId: seat.id });
       apply(table, player(seat.id), { type: "end-turn", turn: index + 1 });
@@ -167,12 +285,19 @@ describe("digital table rules", () => {
       for (const seat of seats) {
         apply(table, player(seat.id), { type: "choose-turn-in", turn: lastTurnIn!.turn, turnInId: lastTurnIn!.id, cardId: seat.hand[0] });
       }
+      apply(table, host, { type: "continue-moment", momentId: table.moments![0].id });
       expect(table.publicCardEvents!.at(-1)!.cards).toHaveLength(count);
       expect(seats.every(({ hand }) => hand.length === handSize - round)).toBe(true);
     }
     expect(table.status).toBe("finished");
-    expect(table.evidence).toHaveLength(28);
+    expect(table.evidence).toHaveLength(28 + itemsDealt);
     expect(seats.every(({ retired }) => retired)).toBe(true);
+    for (const audience of [host, { role: "public" } as const, ...seats.map(({ id }) => player(id))]) {
+      expect(snapshot(table, audience).table).toMatchObject({
+        status: "finished", winnerPlayerId: null, revealedSolution: solution, turn: null,
+        moments: [], clockPaused: false,
+      });
+    }
   });
 
   it("seats up to one detective per suspect and no more", () => {
@@ -347,7 +472,7 @@ describe("digital table rules", () => {
     expect(snapshot(table, host).table.revealedSolution).toEqual(solution);
   });
 
-  it("automatically shows a single match and advances the default DVD turn", () => {
+  it("waits for a single match to be chosen before advancing the default DVD turn", () => {
     const { table, players } = modelTable({ turnMode: "dvd" });
     players[1].hand = ["S05"];
     players[2].hand = ["S06"];
@@ -357,6 +482,11 @@ describe("digital table rules", () => {
     expect(table.turn?.number).toBe(1);
     expect(players[0].shownCards).toEqual([]);
     finishDisproofPacing(table);
+    expect(table.turn).toMatchObject({ number: 1, phase: "disprove" });
+    expect(players[0].shownCards).toEqual([]);
+    const responder = player(players[1].id);
+    expect(snapshot(table, responder)).toMatchObject({ me: { disproofOptions: ["S05"] } });
+    apply(table, responder, { type: "disprove", turn: 1, suggestionId: table.suggestion!.id, cardId: "S05" });
     expect(table.turn?.number).toBe(2);
     expect(table.suggestion).toMatchObject({ status: "disproved", turn: 1 });
     expect(snapshot(table, actor)).toMatchObject({ me: { shownCards: [{ cardId: "S05" }] } });
@@ -389,11 +519,13 @@ describe("digital table rules", () => {
       type: "choose-turn-in", turn: table.lastTurnIn!.turn, turnInId, cardId,
     });
     choose(2, "T05");
+    apply(table, host, { type: "continue-moment", momentId: table.moments![0].id });
     expect(table.players.map(({ retired }) => retired)).toEqual([true, false, false]);
     interrupt(2);
     const second = snapshot(table, host).table.turnIn!;
     choose(1, "S04", second.id);
     choose(2, "L03", second.id);
+    apply(table, host, { type: "continue-moment", momentId: table.moments![0].id });
     expect(table.players.map(({ hand }) => hand)).toEqual([[], [], []]);
     expect(table.players.every(({ retired }) => retired)).toBe(true);
     expect(snapshot(table, host).table).toMatchObject({ status: "finished", revealedSolution: solution, turn: null, turnIn: null });
@@ -417,6 +549,7 @@ describe("digital table rules", () => {
     expect(snapshot(table, player(players[2].id))).toMatchObject({ me: { turnIn: null } });
     expect(() => apply(table, player(players[2].id), { ...choice, cardId: "T05" })).toThrow("did not ask you");
     apply(table, player(players[1].id), choice);
+    apply(table, host, { type: "continue-moment", momentId: table.moments![0].id });
     expect(table.turn).toMatchObject({ number: 2, playerId: players[1].id, phase: "move" });
     expect(snapshot(table, host).table.publicCardEvents[0]).toMatchObject({
       type: "legacy-evidence", cards: oldEvidence.map((cardId) => ({ cardId, playerId: null })),
@@ -452,6 +585,10 @@ describe("digital table rules", () => {
     apply(table, player(players[0].id), { type: "accuse", turn: 1, cards: { ...solution, suspectId: "S02" } });
     expect(table.players[0].retired).toBe(true);
     expect(table.turn).toMatchObject({ playerId: players[1].id, number: 2 });
+    const verdict = snapshot(table, host).table.moments[0];
+    expect(verdict).toMatchObject({ kind: "accusation", correctCount: 3, surrenderCount: 0 });
+    apply(table, player(players[0].id), { type: "continue-moment", momentId: verdict.id });
+    expect(snapshot(table, host).table.moments).toEqual([]);
     apply(table, player(players[1].id), { type: "move", roomId: "L01", turn: 2 });
     expect(() => apply(table, player(players[1].id), { type: "accuse", turn: 2, cards: solution })).toThrow("Evidence Room");
     const { itemId, locationId, timeId } = solution;
@@ -470,24 +607,49 @@ describe("digital table rules", () => {
 
 function tableD1(board?: number[]) {
   const rows = new Map<string, { revision: number; state: string }>();
+  const codes = new Map<string, string>();
+  const currentCodes = new Map<string, string>();
   return {
+    editTable: (code: string, edit: (table: Table) => void) => {
+      const row = rows.get(code)!;
+      const table = JSON.parse(row.state) as Table;
+      edit(table);
+      row.state = JSON.stringify(table);
+    },
     prepare: (sql: string) => {
       if (sql.startsWith("SELECT jpeg_base64")) return { first: async () => board ? btoa(String.fromCharCode(...board)) : null };
       return {
         bind: (...values: unknown[]) => ({
-          first: async () => rows.get(values[0] as string) ?? null,
+          first: async () => {
+            const code = values[0] as string;
+            if (sql.startsWith("SELECT hub_code")) return codes.get(code) ?? null;
+            return rows.get(currentCodes.get(code) ?? code) ?? null;
+          },
           run: async () => {
+            if (sql.startsWith("UPDATE digital_tables SET code")) {
+              const [fresh, state, previous, revision] = values as [string, string, string, number];
+              if (codes.has(fresh) || rows.get(previous)?.revision !== revision) return { meta: { changes: 0 } };
+              const hub = codes.get(previous)!;
+              rows.delete(previous);
+              rows.set(fresh, { state, revision: revision + 1 });
+              codes.set(fresh, hub);
+              currentCodes.set(hub, fresh);
+              return { meta: { changes: 2 } };
+            }
             const insert = sql.startsWith("INSERT");
             const [code, state] = (insert ? values : [values[1], values[0]]) as [string, string];
             const current = rows.get(code);
-            const canWrite = insert ? !current : current?.revision === values[2];
-            if (canWrite) rows.set(code, { state, revision: (current?.revision ?? 0) + 1 });
-            return { meta: { changes: canWrite ? 1 : 0 } };
+            const canWrite = insert ? !codes.has(code) : current?.revision === values[2];
+            if (canWrite) {
+              rows.set(code, { state, revision: (current?.revision ?? 0) + 1 });
+              if (insert) codes.set(code, code);
+            }
+            return { meta: { changes: canWrite ? (insert ? 3 : 1) : 0 } };
           },
         }),
       };
     },
-  } as unknown as D1Database;
+  } as unknown as D1Database & { editTable: (code: string, edit: (table: Table) => void) => void };
 }
 
 function wireSocket(code: string) {
@@ -540,6 +702,7 @@ function harness(board?: number[]) {
     },
   } as unknown as CloudflareBindings;
   return {
+    editTable: db.editTable,
     request: (suffix = "", method = "GET", body?: unknown, token?: string) =>
       app.request(`/api/table/sessions${suffix}`, {
         method,
@@ -565,6 +728,332 @@ function harness(board?: number[]) {
 }
 
 describe("digital table HTTP and socket privacy", () => {
+  it("publishes identical disproof snapshots, events and pacing for one, two or three matches", async () => {
+    const cards = { suspectId: "S05", itemId: "I02", timeId: "T02" };
+    const matching = Object.values(cards);
+    const recordings = [];
+    for (const count of [1, 2, 3]) {
+      const { request, subscribe, advance, editTable } = harness();
+      const { table: lobby, hostToken } = await (await request("", "POST", { rules: { startingSeat: "first" } }))
+        .json<PublicSnapshot & { hostToken: string }>();
+      const path = `/${lobby.code}`;
+      const join = async (name: string, suspectId: string) =>
+        (await request(`${path}/join`, "POST", { name, suspectId })).json<JoinResponse>();
+      const suggester = await join("Mustard", "S02");
+      const responder = await join("Green", "S04");
+      const witness = await join("Scarlet", "S01");
+      expect((await request(`${path}/deal`, "POST", { solution }, hostToken)).status).toBe(200);
+      editTable(lobby.code, (state) => {
+        state.players[0].hand = ["T05"];
+        state.players[1].hand = [...matching.slice(0, count), ...["S08", "T08"].slice(0, 3 - count)];
+        state.players[2].hand = ["T06"];
+        state.evidence = [];
+        state.publicCardEvents = [];
+      });
+      expect((await request(`${path}/move`, "POST", { turn: 1, roomId: "L01" }, suggester.playerToken)).status).toBe(200);
+      const board = await subscribe(lobby.code);
+      const hostView = await subscribe(lobby.code, hostToken);
+      const third = await subscribe(lobby.code, witness.playerToken);
+      const choosing = await subscribe(lobby.code, responder.playerToken);
+      const suggested = await request(`${path}/suggest`, "POST", { turn: 1, cards }, suggester.playerToken);
+      expect(suggested.status).toBe(200);
+      const suggestionId = (await suggested.json<PlayerSnapshot>()).table.suggestion!.id;
+      expect(board.messages.at(-1)).toMatchObject({ event: {
+        type: "disproof-step", step: { playerId: responder.me.playerId, canDisprove: true },
+      } });
+      expect(choosing.messages.at(-1)).toMatchObject({ me: { disproofOptions: [] } });
+      const choice = { suggestionId, turn: 1, cardId: matching[0] };
+      await advance(lobby.code, DISPROOF_STEP_MS - 1);
+      expect(board.messages).toHaveLength(2);
+      expect((await request(`${path}/disprove`, "POST", choice, responder.playerToken)).status).toBe(409);
+
+      await advance(lobby.code, 1);
+      expect(board.messages).toHaveLength(3);
+      expect(board.messages.at(-1)).toMatchObject({ event: null, table: {
+        turn: { number: 1, phase: "disprove" }, currentDisproofStep: null,
+        suggestion: { status: "awaiting-disproof", responderId: responder.me.playerId },
+      } });
+      const privateChoice = choosing.messages.at(-1) as unknown as PlayerSnapshot;
+      expect(privateChoice.me.disproofOptions.toSorted()).toEqual(matching.slice(0, count).sort());
+      await advance(lobby.code, 60_000);
+      expect(board.messages).toHaveLength(3);
+      expect((await request(`${path}/disprove`, "POST", choice, responder.playerToken)).status).toBe(200);
+      expect(board.messages).toHaveLength(4);
+      expect(board.messages.at(-1)).toMatchObject({ event: null, table: {
+        turn: { number: 2, phase: "move" }, suggestion: { status: "disproved" }, moments: [],
+      } });
+      expect(hostView.messages).toEqual(board.messages);
+      expect(third.messages.at(-1)).toMatchObject({ me: { disproofOptions: [], shownCards: [], sentCards: [] } });
+      const identifiers = [lobby.code, suggester.me.playerId, responder.me.playerId, witness.me.playerId, suggestionId];
+      const publicHttp = await (await request(path)).json<PublicSnapshot>();
+      const hostHttp = await (await request(path, "GET", undefined, hostToken)).json<PublicSnapshot>();
+      const record = JSON.stringify({ board: board.messages, third: third.messages, publicHttp, hostHttp });
+      recordings.push(identifiers.reduce((value, id, index) => value.replaceAll(id, `test-id-${index}`), record));
+    }
+    expect(new Set(recordings).size).toBe(1);
+  });
+
+  it.each([1, 2])("persists passage choices, publishes only intended cards and accepts retries (seed %s)", async (seed) => {
+    const { request, subscribe, restart, editTable } = harness();
+    const { table, hostToken } = await (await request("", "POST", {
+      rules: { startingSeat: "first" },
+    })).json<PublicSnapshot & { hostToken: string }>();
+    const path = `/${table.code}`;
+    const join = async (name: string, suspectId: string) =>
+      (await request(`${path}/join`, "POST", { name, suspectId })).json<JoinResponse>();
+    const mover = await join("Mustard", "S02");
+    const target = await join("Green", "S04");
+    const empty = await join("Scarlet", "S01");
+    expect((await request(`${path}/deal`, "POST", { solution }, hostToken)).status).toBe(200);
+    editTable(table.code, (state) => {
+      state.passageRandomState = seed;
+      state.players[0].roomId = "L02";
+      state.players[0].hand = ["T02", "T03"];
+      state.players[1].hand = ["T09", "T10"];
+      state.players[2].hand = [];
+      state.evidence = [];
+      state.publicCardEvents = [];
+    });
+    const watcher = await subscribe(table.code);
+    const hostSocket = await subscribe(table.code, hostToken);
+    const targetSocket = await subscribe(table.code, target.playerToken);
+    const emptySocket = await subscribe(table.code, empty.playerToken);
+    const { type: _type, ...move } = passageMove;
+    const response = await request(`${path}/move`, "POST", move, mover.playerToken);
+    expect(response.status).toBe(200);
+    const moved = await response.json<PlayerSnapshot>();
+    expect(moved.table).toMatchObject({ clockPaused: false, turn: { number: 1, phase: "action", actions: [] } });
+    const choice = moved.me.passageChoice!;
+    expect(choice.outcome).toBe(seed === 1 ? "peek" : "dropped-evidence");
+    expect((await request(`${path}/summon-butler`, "POST", { turn: 1 }, mover.playerToken)).status).toBe(409);
+    expect((await request(`${path}/interruption`, "POST", {
+      interruption: { type: "turn_in_card", interruptionCount: 1, message: "Turn in one card." },
+    }, hostToken)).status).toBe(409);
+    expect(watcher.messages.at(-1)).not.toHaveProperty("me");
+    expect(targetSocket.messages.at(-1)).toMatchObject({ me: { passageChoice: null } });
+    restart(table.code);
+    const moverSocket = await subscribe(table.code, mover.playerToken);
+    expect(moverSocket.messages.at(-1)).toMatchObject({ me: { passageChoice: choice } });
+
+    const resolve = async (body: Record<string, unknown>, token = mover.playerToken) =>
+      request(`${path}/${seed === 1 ? "choose-passage-target" : "choose-turn-in"}`, "POST", body, token);
+    let command: Record<string, unknown>;
+    if (choice.outcome === "peek") {
+      expect(choice.targetPlayerIds).toEqual([target.me.playerId]);
+      command = { turn: 1, passageId: choice.id, targetPlayerId: target.me.playerId };
+      expect((await resolve({ ...command, targetPlayerId: empty.me.playerId })).status).toBe(409);
+      expect((await resolve(command, target.playerToken)).status).toBe(403);
+    } else {
+      command = { turn: 1, turnInId: choice.id, cardId: "T02" };
+      expect((await resolve({ ...command, cardId: "T09" })).status).toBe(409);
+      expect((await resolve(command, target.playerToken)).status).toBe(403);
+    }
+    const resolved = await resolve(command);
+    expect(resolved.status).toBe(200);
+    const after = await resolved.json<PlayerSnapshot>();
+    expect(after).toMatchObject({ table: { turn: { number: 1, actions: expect.arrayContaining(["suggest"]) } }, me: { passageChoice: null } });
+    expect(after.table.version).toBe(moved.table.version + 1);
+    if (choice.outcome === "peek") {
+      expect(after.me).toMatchObject({
+        shownCards: [{ source: "passage-peek", suggestionId: choice.id, responderId: target.me.playerId, cardId: "T09", turn: 1 }],
+        autoMarks: expect.arrayContaining([{ cardId: "T09", sources: ["shown"] }]),
+        pendingShownCards: [],
+      });
+      expect(watcher.messages.at(-1)).toMatchObject({ table: { moments: [{
+        kind: "passage", outcome: "peek", targetPlayerId: target.me.playerId, message: "Mustard peeked at one of Green’s cards.",
+      }] } });
+      for (const socket of [watcher, hostSocket, emptySocket]) {
+        expect(JSON.stringify(socket.messages.at(-1))).not.toContain("T09");
+      }
+      expect(targetSocket.messages.at(-1)).toMatchObject({ me: { hand: ["T09", "T10"], sentCards: [], shownCards: [] } });
+    } else {
+      expect(watcher.messages.at(-1)).toMatchObject({ table: { publicCardEvents: [{
+        id: choice.id, turn: 1, type: "passage-drop", cards: [{ cardId: "T02", playerId: mover.me.playerId }],
+      }] } });
+      expect(targetSocket.messages.at(-1)).toMatchObject({ me: { autoMarks: expect.arrayContaining([{ cardId: "T02", sources: ["public"] }]) } });
+    }
+    const messageCount = watcher.messages.length;
+    const retry = await resolve(command);
+    expect(retry.status).toBe(200);
+    expect((await retry.json<PlayerSnapshot>()).table.version).toBe(after.table.version);
+    expect(watcher.messages).toHaveLength(messageCount);
+  });
+
+  it("replaces the lobby join code without moving seats or losing authenticated connections", async () => {
+    const { request, subscribe, restart } = harness();
+    const { table, hostToken } = await (await request("", "POST", {})).json<PublicSnapshot & { hostToken: string }>();
+    const old = `/${table.code}`;
+    const { me, playerToken } = await (await request(`${old}/join`, "POST", { name: "Hazel", suspectId: "S02" })).json<JoinResponse>();
+    const publicSocket = await subscribe(table.code);
+    const seatSocket = await subscribe(table.code, playerToken);
+    expect((await request(`${old}/rotate-code`, "POST", {}, playerToken)).status).toBe(403);
+
+    const rotate = (path: string) => request(`${path}/rotate-code`, "POST", undefined, hostToken);
+    const { table: rotated } = await (await rotate(old)).json<PublicSnapshot>();
+    expect(rotated.code).not.toBe(table.code);
+    expect(rotated.players[0].id).toBe(me.playerId);
+    expect(publicSocket.closed).toEqual([1008]);
+    expect(seatSocket.messages.at(-1)).toMatchObject({ table: { code: rotated.code }, me: { playerId: me.playerId } });
+    expect((await request(old)).status).toBe(404);
+    expect((await request(`${old}/join`, "POST", { name: "Alex", suspectId: "S03" })).status).toBe(404);
+    expect((await subscribe(table.code)).closed).toEqual([1008]);
+
+    restart(table.code);
+    expect(await (await rotate(old)).json()).toMatchObject({ table: { code: rotated.code, version: rotated.version } });
+    expect(await (await request(old, "GET", undefined, playerToken)).json()).toMatchObject({
+      table: { code: rotated.code }, me: { playerId: me.playerId },
+    });
+
+    const { table: latest } = await (await rotate(`/${rotated.code}`)).json<PublicSnapshot>();
+    expect(latest.code).not.toBe(rotated.code);
+    expect((await request(`/${rotated.code}`)).status).toBe(404);
+    const path = `/${latest.code}`;
+    expect((await request(`${path}/join`, "POST", { name: "Alex", suspectId: "S03" })).status).toBe(201);
+    expect((await request(`${path}/deal`, "POST", { solution }, hostToken)).status).toBe(200);
+    expect((await rotate(path)).status).toBe(409);
+  });
+
+  it.each([true, false])("recovers a private accusation verdict after reconnect (correct: %s)", async (correct) => {
+    const { request, subscribe, restart } = harness();
+    const { table, hostToken } = await (await request("", "POST", {
+      rules: { startingSeat: "first", turnMode: "flexible" },
+    })).json<PublicSnapshot & { hostToken: string }>();
+    const path = `/${table.code}`;
+    const first = await (await request(`${path}/join`, "POST", { name: "Hazel", suspectId: "S02" })).json<JoinResponse>();
+    const second = await (await request(`${path}/join`, "POST", { name: "Alex", suspectId: "S03" })).json<JoinResponse>();
+    const publicSocket = await subscribe(table.code);
+    expect((await request(`${path}/deal`, "POST", { solution }, hostToken)).status).toBe(200);
+    const cards = { ...solution, suspectId: correct ? "S01" : "S02" };
+    expect((await request(`${path}/accuse`, "POST", { turn: 1, cards }, first.playerToken)).status).toBe(200);
+    expect(publicSocket.messages.at(-1)).not.toHaveProperty("me");
+
+    restart(table.code);
+    const restored = await subscribe(table.code, first.playerToken);
+    expect(restored.messages.at(-1)).toMatchObject({ me: { pendingAccusation: { turn: 1, correct, cards } } });
+    const other = await subscribe(table.code, second.playerToken);
+    expect(other.messages.at(-1)).toMatchObject({ me: { pendingAccusation: null } });
+    const ack = (turn: number, token = first.playerToken) =>
+      request(`${path}/ack-accusation`, "POST", { turn }, token);
+    await ack(1, second.playerToken);
+    await ack(2);
+    expect(restored.messages).toHaveLength(1);
+    const boardMessages = publicSocket.messages.length;
+    const acknowledged = await (await ack(1)).json<PlayerSnapshot>();
+    expect(acknowledged.me).toMatchObject({ pendingAccusation: null, lastAccusation: { turn: 1, correct, cards } });
+    expect(restored.messages.at(-1)).toMatchObject({ me: { pendingAccusation: null } });
+    expect(await (await ack(1)).json()).toEqual(acknowledged);
+    expect(other.messages).toHaveLength(1);
+    expect(publicSocket.messages).toHaveLength(boardMessages);
+  });
+
+  it("highlights the occupied room and keeps location choices private until Continue", async () => {
+    const { request, subscribe, advance } = harness();
+    const { table, hostToken } = await (await request("", "POST", {
+      rules: { startingSeat: "first" },
+    })).json<PublicSnapshot & { hostToken: string }>();
+    const path = `/${table.code}`;
+    const join = async (name: string, suspectId: string) =>
+      (await request(`${path}/join`, "POST", { name, suspectId })).json<JoinResponse>();
+    const hazel = await join("Hazel", "S02");
+    const alex = await join("Alex", "S03");
+    const sam = await join("Sam", "S04");
+    const move = (seat: JoinResponse, turn: number, roomId: string) =>
+      request(`${path}/move`, "POST", { turn, roomId }, seat.playerToken);
+    const summon = (seat: JoinResponse, turn: number) =>
+      request(`${path}/summon-butler`, "POST", { turn }, seat.playerToken);
+    const { table: dealt } = await (await request(`${path}/deal`, "POST", {
+      solution, butlerClues: ["First clue.", "Second clue.", "Third clue."], locationTurnInAfterClue: 3,
+    }, hostToken)).json<PublicSnapshot>();
+    expect((await move(hazel, 1, "L01")).status).toBe(200);
+    expect((await summon(hazel, 1)).status).toBe(200);
+    expect((await move(alex, 2, "L01")).status).toBe(200);
+    expect((await summon(alex, 2)).status).toBe(200);
+    expect((await move(sam, 3, "L03")).status).toBe(200);
+    const summoned = await (await summon(sam, 3)).json<PlayerSnapshot>();
+    const prompt = summoned.table.turnIn!;
+    expect(prompt).toMatchObject({
+      scope: "location", roomId: "L01", playerIds: [hazel.me.playerId, alex.me.playerId],
+      message: expect.stringContaining("Hall. Hazel and Alex"),
+    });
+    expect(summoned.table.clockPaused).toBe(true);
+    expect(summoned.me.turnIn).toBeNull();
+    expect((await subscribe(table.code, hazel.playerToken)).messages.at(-1)).toMatchObject({
+      me: { turnIn: { id: prompt.id, roomId: "L01", selectedCardId: null } },
+    });
+    const choose = (seat: JoinResponse, cardId: string) => request(`${path}/choose-turn-in`, "POST", {
+      turn: prompt.turn, turnInId: prompt.id, cardId,
+    }, seat.playerToken);
+    expect((await choose(sam, "T01")).status).toBe(403);
+    for (const seat of [hazel, alex]) {
+      const { me } = await (await request(path, "GET", undefined, seat.playerToken)).json<PlayerSnapshot>();
+      expect((await choose(seat, me.turnIn!.cardIds[0])).status).toBe(200);
+    }
+    for (let step = 0; step < 3; step++) await advance(table.code, 8_000);
+    const waiting = await (await request(path)).json<PublicSnapshot>();
+    expect(waiting.table).toMatchObject({
+      clockPaused: true, turnIn: prompt,
+      moments: [{ kind: "turn-in", scope: "location", roomId: "L01", expiresAt: null }],
+    });
+    expect(waiting.table.publicCardEvents).toEqual(dealt.publicCardEvents);
+    expect((await move(hazel, 4, "L02")).status).toBe(409);
+    const { table: cleared } = await (await request(`${path}/continue-moment`, "POST", {
+      momentId: waiting.table.moments[0].id,
+    }, hostToken)).json<PublicSnapshot>();
+    expect(cleared).toMatchObject({ turnIn: null, clockPaused: false, moments: [] });
+    expect(cleared.publicCardEvents.at(-1)?.cards.map(({ playerId }) => playerId)).toEqual(prompt.playerIds);
+    const inspector = await request(`${path}/interruption`, "POST", {
+      interruption: { type: "turn_in_card", interruptionCount: 1, message: "The most cards." },
+    }, hostToken);
+    expect((await inspector.json<PublicSnapshot>()).table.turnIn).toMatchObject({ scope: "most-cards", interruptionCount: 1 });
+  });
+
+  it("auto-advances a public reading queue after reconnect without pausing play", async () => {
+    const { request, subscribe, restart, advance } = harness();
+    const { table, hostToken } = await (await request("", "POST", {
+      rules: { startingSeat: "first" },
+    })).json<PublicSnapshot & { hostToken: string }>();
+    const path = `/${table.code}`;
+    const first = await (await request(`${path}/join`, "POST", { suspectId: "S02", name: "Hazel" })).json<JoinResponse>();
+    const second = await (await request(`${path}/join`, "POST", { suspectId: "S03", name: "Alex" })).json<JoinResponse>();
+    const deal = await request(`${path}/deal`, "POST", {
+      solution, butlerClues: ["A public testimony."],
+      observations: [{ roomId: "L03", onTurn: 2, scene: "A blue vase.", question: "Its color?", choices: ["Blue", "Red", "Gold"], answer: 0 }],
+    }, hostToken);
+    expect(deal.status).toBe(200);
+    const board = await subscribe(table.code);
+    const phone = await subscribe(table.code, second.playerToken);
+    expect((await request(`${path}/move`, "POST", { turn: 1, roomId: "L01" }, first.playerToken)).status).toBe(200);
+    const { table: queued, me } = await (await request(`${path}/summon-butler`, "POST", {
+      turn: 1,
+    }, first.playerToken)).json<PlayerSnapshot>();
+    expect(queued).toMatchObject({
+      clockPaused: false, turn: { number: 2 },
+      moments: [
+        { kind: "butler", title: "Ashe’s Testimony", message: "A public testimony.", turn: 1, expiresAt: 1_008_000, durationMs: 8_000 },
+        { kind: "inspector", title: "Inspector Brown", message: expect.stringContaining("Dining Room"), turn: 2, expiresAt: null },
+      ],
+    });
+    expect(me.lastButlerDraw).toMatchObject({ turn: 1, cardId: expect.stringMatching(/^I/) });
+    expect(JSON.stringify(queued.moments)).not.toContain(me.lastButlerDraw!.cardId);
+    expect(phone.messages.at(-1)).toMatchObject({ me: { lastButlerDraw: null } });
+    const [butler, inspector] = queued.moments;
+    expect(board.messages.at(-1)).toMatchObject({ table: { moments: [butler, inspector] } });
+    restart(table.code);
+    const resumed = await subscribe(table.code, hostToken);
+    expect(resumed.messages.at(-1)).toMatchObject({
+      type: "snapshot", table: { moments: [butler, inspector], clockPaused: false },
+    });
+    expect((await request(`${path}/move`, "POST", { turn: 2, roomId: "L03" }, second.playerToken)).status).toBe(200);
+    await advance(table.code, 7_999);
+    expect((await (await request(path)).json<PublicSnapshot>()).table.moments[0].id).toBe(butler.id);
+    await advance(table.code, 1);
+    expect(resumed.messages.at(-1)).toMatchObject({
+      table: { moments: [{ id: inspector.id, expiresAt: 1_016_000 }], clockPaused: false },
+    });
+    await advance(table.code, 8_000);
+    expect(board.messages.at(-1)).toMatchObject({ table: { moments: [], clockPaused: false } });
+  });
+
   it.each(["closed", "finished", 403, 404] as const)("clears saved host and player access on resume from %s", async (outcome) => {
     const { request, subscribe, restart } = harness();
     const { table, hostToken } = await (await request("", "POST", {
@@ -989,6 +1478,13 @@ describe("digital table HTTP and socket privacy", () => {
     expect(reconnect.messages.at(-1)).toMatchObject({ me: { turnIn: { selectedCardId: cards[0] } } });
     expect((await choose(1)).status).toBe(200);
     expect((await choose(2)).status).toBe(200);
+    expect(board.messages).toHaveLength(before);
+    expect((await request(`${path}/continue-moment`, "POST", {
+      momentId: `turnin-${announcement.id}`,
+    }, seats[1].playerToken)).status).toBe(403);
+    expect((await request(`${path}/continue-moment`, "POST", {
+      momentId: `turnin-${announcement.id}`,
+    }, hostToken)).status).toBe(200);
     expect(board.messages.at(-1)).toMatchObject({ table: { turnIn: null, lastTurnIn: announcement } });
     const reveal = (board.messages.at(-1) as PublicSnapshot).table.publicCardEvents.at(-1);
     expect(reveal).toEqual({

@@ -30,7 +30,11 @@ function tableD1() {
     db: {
       prepare: (sql: string) => ({
         bind: (...values: unknown[]) => ({
-          first: async () => rows.get(values[0] as string) ?? null,
+          first: async () => {
+            const code = values[0] as string;
+            if (sql.startsWith("SELECT hub_code")) return rows.has(code) ? code : null;
+            return rows.get(code) ?? null;
+          },
           run: async () => {
             const insert = sql.startsWith("INSERT");
             const [code, state] = (insert ? values : [values[1], values[0]]) as [string, string];
@@ -156,6 +160,7 @@ async function playHumanStep(
   h: ReturnType<typeof botHarness>,
   code: string,
   humanToken: string,
+  hostToken: string,
 ): Promise<boolean> {
   const path = `/${code}`;
   const view = await (await h.request(path, "GET", undefined, humanToken)).json<PlayerSnapshot>();
@@ -172,6 +177,12 @@ async function playHumanStep(
     return true;
   }
 
+  const prompt = table.moments[0];
+  if (prompt?.kind === "turn-in") {
+    const res = await h.request(`${path}/continue-moment`, "POST", { momentId: prompt.id }, hostToken);
+    expect(res.status).toBe(200);
+    return true;
+  }
   if (me.turnIn && !me.turnIn.selectedCardId) {
     const res = await h.request(`${path}/choose-turn-in`, "POST", {
       turn: me.turnIn.turn,
@@ -181,6 +192,7 @@ async function playHumanStep(
     expect(res.status).toBe(200);
     return true;
   }
+  if (table.turnIn) return false;
 
   const turn = table.turn;
   if (!turn) return false;
@@ -363,6 +375,37 @@ describe("practice bots", () => {
     expect(h.alarmTime(table.code)).toBe(openedAt + TABLE_IDLE_MS);
   });
 
+  it("lets a bot take its turn without letting it dismiss a public moment", async () => {
+    const h = botHarness();
+    const { table, hostToken } = await (await h.request("", "POST", {
+      rules: { startingSeat: "first" },
+    })).json<PublicSnapshot & { hostToken: string }>();
+    const path = `/${table.code}`;
+    const human = await (await h.request(`${path}/join`, "POST", {
+      name: "Hazel", suspectId: "S02",
+    })).json<JoinResponse>();
+    await h.request(`${path}/add-bot`, "POST", { suspectId: "S03" }, hostToken);
+    const { scenario } = generateScenarioWithPlan({ themeId: "DEV01" });
+    await h.request(`${path}/deal`, "POST", {
+      solution: scenario.solution, butlerClues: ["A public testimony."],
+    }, hostToken);
+    expect((await h.request(`${path}/move`, "POST", { turn: 1, roomId: "L03" }, human.playerToken)).status).toBe(200);
+    const summoned = await (await h.request(`${path}/summon-butler`, "POST", {
+      turn: 1,
+    }, human.playerToken)).json<PlayerSnapshot>();
+    expect(summoned.table.moments).toMatchObject([{ id: "butler-1" }]);
+    expect(await h.fireAlarm(table.code)).toBe(true);
+    const afterBot = h.rawTable(table.code);
+    const bot = afterBot.players.find(({ bot }) => bot)!;
+    expect(afterBot.turn).toMatchObject({ playerId: bot.id, number: 2, phase: "action" });
+    expect(afterBot.moments?.map(({ id }) => id)).toEqual(summoned.table.moments.map(({ id }) => id));
+    const command = commandSchema.parse({ type: "continue-moment", momentId: "butler-1" });
+    expect(() => applyCommand(afterBot, { role: "player", playerId: bot.id }, command, h.now())).toThrow(
+      "Only a human detective or the host",
+    );
+    expect(afterBot.moments?.map(({ id }) => id)).toEqual(summoned.table.moments.map(({ id }) => id));
+  });
+
   it("recovers a bot turn after D1 commits but the alarm schedule write fails", async () => {
     const h = botHarness();
     const created = await (await h.request("", "POST", { rules: { startingSeat: "first" } }))
@@ -422,7 +465,7 @@ describe("practice bots", () => {
           h.restart(lobby.code);
         }
 
-        const humanActed = await playHumanStep(h, lobby.code, human.playerToken);
+        const humanActed = await playHumanStep(h, lobby.code, human.playerToken, hostToken);
         if (humanActed) continue;
 
         const alarmAt = h.alarmTime(lobby.code);
@@ -596,7 +639,7 @@ describe("practice bots", () => {
         continue;
       }
       if (snap.table.turn?.playerId === human.me.playerId &&
-        await playHumanStep(h, lobby.code, human.playerToken)) {
+        await playHumanStep(h, lobby.code, human.playerToken, hostToken)) {
         continue;
       }
       if (!(await h.fireAlarm(lobby.code))) break;
@@ -662,6 +705,9 @@ describe("practice bots", () => {
     // Human picks their card -> all 3 cards reveal together!
     const hView = await (await h.request(path, "GET", undefined, human.playerToken)).json<PlayerSnapshot>();
     expect(hView.me.turnIn).not.toBeNull();
+    expect((await h.request(`${path}/continue-moment`, "POST", {
+      momentId: `turnin-${turnIn.id}`,
+    }, hostToken)).status).toBe(200);
     const pick = await h.request(`${path}/choose-turn-in`, "POST", {
       turn: turnIn.turn,
       turnInId: turnIn.id,
@@ -681,7 +727,7 @@ describe("practice bots", () => {
         progressedToTurn3 = true;
         break;
       }
-      if (await playHumanStep(h, lobby.code, human.playerToken)) continue;
+      if (await playHumanStep(h, lobby.code, human.playerToken, hostToken)) continue;
       if (!(await h.fireAlarm(lobby.code))) break;
     }
     expect(progressedToTurn3).toBe(true);
