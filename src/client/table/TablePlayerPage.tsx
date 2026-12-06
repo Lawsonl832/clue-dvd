@@ -381,14 +381,17 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
           selected={"selected" in dock ? dock.selected : undefined} confirm={"confirm" in dock ? dock.confirm : undefined}
           away={away} returning={returning} onChoose={dock.choose} disabled={busy || !online} />}
       </>}
-      <Sheet open={!!freshNote} onClose={closeNote} label="Inspector’s note" tone="private">
+      <Sheet open={!!freshNote} onClose={closeNote} label="Inspector’s note" tone="private" full>
         {lastNote.current && <div className="ui-sheet-body ui-note-reveal">
           <span className="ui-note-art"><CardImg id="inspector" highResolution sizes="(min-width: 700px) 480px, 90vw" alt="" /></span>
           <span className="ui-kicker"><Icon name="lock" size={12} /> Only you · Inspector Brown</span>
           <h3 className="ui-sheet-title">Inspector’s Note {lastNote.current.id.match(/\d+/)?.[0]}</h3>
           <blockquote>{lastNote.current.text}</blockquote>
           <p className="ui-sheet-foot">Filed in your Notes and the Case File.</p>
-          <button type="button" className="phone-button" onClick={closeNote}>Noted</button>
+          <div className="ui-note-actions">
+            <button type="button" className="phone-button secondary" onClick={() => { closeNote(); choose("Cluepad"); }}>Open Cluepad</button>
+            <button type="button" className="phone-button" onClick={closeNote}>Noted</button>
+          </div>
         </div>}
       </Sheet>
       {handed[0] && <HandedItem key={handed[0]} cardId={handed[0]} onDone={handed[1]} fromPassage={handed[2]} />}

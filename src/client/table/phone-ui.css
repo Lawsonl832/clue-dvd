@@ -946,3 +946,34 @@ html:has(.ui-sheet-layer) .table-dock { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .phone-deduction-row-label-btn::before, .table-picker-card::after { animation: none !important; } }
 .table-phone .phone-deduction-row.final .phone-deduction-row-label-btn::before { rotate: -2.5deg; }
 .table-picker-card:has(.table-picker-circled)::after { rotate: 2deg; }
+
+/* 125 (owner, Dec 6): suggestion, accusation and Inspector's notes take over the screen under the header instead of
+   sitting as a box among the turn tiles. Back and Cluepad stay one tap away. */
+.turn-picker.turn-takeover { position: fixed; z-index: 12; left: 0; right: 0; bottom: 0; top: var(--phone-header-h, 80px);
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; margin: 0;
+  padding: 12px max(14px, var(--safe-r)) calc(24px + env(safe-area-inset-bottom)) max(14px, var(--safe-l));
+  background: radial-gradient(ellipse at 50% 0%, rgba(84, 38, 104, .55), transparent 60%), #16091d; animation: takeover-in .32s var(--ease-out, ease-out) both; }
+.turn-takeover > .table-picker { max-width: 760px; margin: 0 auto; border: 0; box-shadow: none; background: none; }
+@keyframes takeover-in { from { opacity: 0; transform: translateY(18px); } }
+html:has(.turn-takeover) body { overflow: hidden !important; }
+html:has(.turn-takeover) .table-dock { visibility: hidden; }
+.turn-takeover-pad { display: flex; align-items: center; gap: 6px; margin: 0 auto 10px; min-height: 34px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+  font: .7rem var(--font-display); letter-spacing: .14em; text-transform: uppercase; color: #e9dcc0;
+  background: rgba(30, 15, 39, .8); border: 1px solid rgba(242, 194, 48, .3); }
+/* Full-screen sheets (Cluepad over a suggestion, Inspector's notes): edge to edge under the header. */
+.ui-sheet-layer.ui-sheet-full { top: var(--phone-header-h, 0px); padding: 0; align-items: stretch; z-index: 31; }
+.ui-sheet-full .ui-sheet { width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0;
+  padding: 12px max(14px, var(--safe-r)) calc(24px + env(safe-area-inset-bottom)) max(14px, var(--safe-l)); animation-name: takeover-in; }
+.ui-sheet-full .ui-sheet > * { max-width: 760px; margin-inline: auto; }
+.ui-sheet-full .ui-sheet-handle { display: none; }
+.turn-takeover-padbar { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; margin-bottom: 10px; position: relative; min-height: 36px; }
+.turn-takeover-padbar .table-picker-back { position: static; }
+.turn-takeover-padbar strong { text-align: center; font: .9rem var(--font-display); letter-spacing: .16em; text-transform: uppercase; color: #ffdf84; padding-right: 70px; }
+.ui-note-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* The tab panel's slide-in animation keeps a transform, which would trap the fixed takeover inside the panel. */
+.table-phone-content.ui-panel:has(.turn-takeover) { animation: none !important; transform: none !important; }
+.phone-shell > .turn-picker.turn-takeover { position: fixed !important; top: var(--phone-header-h, 80px) !important; left: 0 !important; right: 0 !important;
+  bottom: 0 !important; width: auto !important; max-width: none !important; z-index: 12 !important; }
+/* No transform left behind after the entrance, so sheets inside the takeover sit against the screen, not the layer. */
+.turn-picker.turn-takeover, .turn-picker.turn-takeover.ui-enter { animation: takeover-in .32s ease-out backwards !important; }
+.ui-sheet-full .ui-sheet { animation-fill-mode: backwards; }

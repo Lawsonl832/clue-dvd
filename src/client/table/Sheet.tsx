@@ -7,8 +7,10 @@ const EXIT_MS = 320;
  * A bottom sheet over everything, including the hand dock: slides up on a soft scrim, slides back down on close.
  * Pass `onClose` to let a tap on the scrim, Escape or the handle dismiss it; leave it out for a choice that must be made.
  */
-export function Sheet({ open, onClose, label, children, tone }: {
+export function Sheet({ open, onClose, label, children, tone, full }: {
   open: boolean; onClose?: () => void; label: string; children: ReactNode; tone?: "gold" | "private";
+  /** Takes over the whole screen under the header instead of a centred box (owner item 125). */
+  full?: boolean;
 }) {
   const [mounted, setMounted] = useState(open);
   const [leaving, setLeaving] = useState(false);
@@ -34,7 +36,7 @@ export function Sheet({ open, onClose, label, children, tone }: {
 
   if (!mounted) return null;
   return (
-    <div className={`ui-sheet-layer${leaving ? " ui-leaving" : ""}`}>
+    <div className={`ui-sheet-layer${full ? " ui-sheet-full" : ""}${leaving ? " ui-leaving" : ""}`}>
       <div className="ui-sheet-scrim" aria-hidden="true" onClick={onClose} />
       <div ref={panel} className={`ui-sheet${tone ? ` ui-sheet-${tone}` : ""}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}>
         {onClose ? <button type="button" className="ui-sheet-handle" aria-label="Close" onClick={onClose}><i /></button>

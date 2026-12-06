@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { allCardIds } from "./card-art";
 import { Card, Medallion } from "./Card";
 import type { CommandInput, SuggestionCards } from "../../table/rules";
@@ -11,6 +12,7 @@ import { cardNames, evidenceRoom, pawnColors, pickerOrder, sortHand } from "./da
 import { Icon, type IconName } from "./icons";
 import { Sheet } from "./Sheet";
 import { cluepadGuide } from "./cluepad-guide";
+import { Cluepad } from "./Cluepad";
 
 function Observation({ challenge, disabled, onAnswer }: {
   challenge: NonNullable<PlayerView["observation"]>; disabled: boolean; onAnswer: (choice: number) => void;
@@ -201,6 +203,7 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
   me: PlayerView; table: PublicTable; disabled: boolean; command: (input: CommandInput) => Promise<boolean>; suggesterName?: string; scanUrl?: string;
 }) {
   const [picking, setPicking] = useState<"suggest" | "accuse" | null>(null);
+  const [padOpen, setPadOpen] = useState(false);
   // Summoning the Butler or reading a new Inspector note spends the turn: ask first, in the game's voice.
   const [confirm, setConfirm] = useState<{ title: string; line: string; go: () => void } | null>(null);
   const lastConfirm = useRef(confirm);
@@ -273,7 +276,8 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
         </div>
       </div>}
 
-      {choosingAction && (picking ? <div className="turn-picker ui-enter">
+      {choosingAction && (picking ? <Takeover><div className="turn-picker turn-takeover ui-enter">
+        <button type="button" className="turn-takeover-pad" onClick={() => setPadOpen(true)}><Icon name="file" size={14} /> Cluepad</button>
         <CardPicker key={picking} mode={picking} room={room} noWhere={picking === "suggest" && inEvidenceRoom}
           hand={me.hand} disabled={disabled} onCancel={() => setPicking(null)}
           guide={picking === "accuse" ? cluepadGuide(table.code, me) : undefined}
@@ -283,7 +287,13 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
               void command({ type: "accuse", turn: turn!.number, cards: cards as Required<SuggestionCards> })
                 .then((ok) => { if (ok) setPicking(null); });
             } else void command({ type: "suggest", turn: turn!.number, cards }).then((ok) => { if (ok) setPicking(null); });
-          }} /></div> :
+          }} />
+      <Sheet open={padOpen && !!picking} onClose={() => setPadOpen(false)} label="Cluepad" full>
+        <div className="turn-takeover-padbar"><button type="button" className="table-picker-back" onClick={() => setPadOpen(false)}>‹ Back</button>
+          <strong>Cluepad</strong></div>
+        <Cluepad me={me} table={table} onSave={(pad) => command({ type: "pad", ...pad })} />
+      </Sheet>
+        </div></Takeover> :
         <div className="turn-tiles table-action-chooser" aria-label="Choose an action">
           {inEvidenceRoom && <p className="turn-panel-lead turn-tiles-lead">You stand in the Evidence Room. What will you do?</p>}
           {can("suggest") && <ActionTile icon="suggest" tone="gold" index={tile++} wide
@@ -347,4 +357,10 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
       </section>}
     </section>
   );
+}
+
+/** Draws a full-screen takeover straight into the phone shell, outside the animated tab panel (owner item 125). */
+function Takeover({ children }: { children: ReactNode }) {
+  const host = typeof document === "undefined" ? null : document.querySelector(".phone-shell");
+  return host ? createPortal(children, host) : <>{children}</>;
 }
