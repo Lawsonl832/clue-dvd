@@ -1,12 +1,11 @@
-/* Card bank (owner item 38): one frame system for every card. The art is shown whole (contain on its own 640 x 942
-   aspect), never cropped and never re-labelled. Sizes set --cb-w; a parent may override it. */
+/* Card bank (owner item 38): one frame system for every card. The art fills its frame (cover, item 130: no dark strips top or bottom), never re-labelled. Sizes set --cb-w; a parent may override it. */
 .cb { --cb-w: 128px; --cb-edge: rgba(243, 211, 130, .55); position: relative; display: inline-block; flex: none; vertical-align: top;
   width: var(--cb-w); aspect-ratio: 640 / 942; border-radius: calc(var(--cb-w) * .065); overflow: hidden; background: #0d0b09;
   border: 1px solid var(--cb-edge);
   box-shadow: 0 calc(var(--cb-w) * .06) calc(var(--cb-w) * .14) rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(0, 0, 0, .35);
   transition: transform 280ms cubic-bezier(.2, .8, .25, 1), box-shadow 280ms cubic-bezier(.2, .8, .25, 1), filter 280ms; }
 .cb picture { display: contents; }
-.cb img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.cb img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .cb-tiny { --cb-w: 46px; border-radius: 5px; }
 .cb-small { --cb-w: min(24vw, 104px); }
 .cb-medium { --cb-w: min(28vw, 140px); }
