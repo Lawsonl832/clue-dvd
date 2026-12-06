@@ -39,6 +39,8 @@ export function CaseSolvedEnvelope({ table, onDone }: { table: PublicTable; onDo
   const solution = table.revealedSolution;
   const winner = table.players.find(({ id }) => id === table.winnerPlayerId);
   const [ready, setReady] = useState(false);
+  // Item 159 (owner): Continue deepens the win screen into a blurred backdrop and lays the solution story over it.
+  const [story, setStory] = useState(false);
   useEffect(() => {
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const timer = window.setTimeout(() => setReady(true), reduced ? 0 : ENVELOPE_MS);
@@ -46,7 +48,7 @@ export function CaseSolvedEnvelope({ table, onDone }: { table: PublicTable; onDo
   }, []);
   if (!solution) return null;
   return (
-    <div className="env-stage" role="dialog" aria-modal="true" aria-label="The case is solved">
+    <div className={`env-stage${story ? " env-stage-story" : ""}`} role="dialog" aria-modal="true" aria-label="The case is solved">
       <div className="env-backdrop" aria-hidden="true" />
       <p className="env-kicker">❖ Scotland Yard · The Case File</p>
       <div className="env-table">
@@ -78,9 +80,13 @@ export function CaseSolvedEnvelope({ table, onDone }: { table: PublicTable; onDo
       </div>
       <div className={`env-result${ready ? " env-result-in" : ""}`}>
         {winner && <p className="env-winner"><Medallion id={winner.suspectId} size={56} live /><span>Solved by <em>{winner.name}</em></span></p>}
-        {table.closing && <p className="env-closing">{table.closing}</p>}
-        <button type="button" className="phone-button" onClick={onDone} disabled={!ready}>Continue</button>
+        <button type="button" className="phone-button" onClick={() => (table.closing ? setStory(true) : onDone())} disabled={!ready || story}>Continue</button>
       </div>
+      {story && <div className="env-story" role="document" aria-label="What really happened">
+        <span className="env-story-kicker">❖ What really happened</span>
+        <p>{table.closing}</p>
+        <button type="button" className="phone-button" onClick={onDone} autoFocus>Done</button>
+      </div>}
     </div>
   );
 }

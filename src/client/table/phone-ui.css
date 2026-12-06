@@ -1115,3 +1115,20 @@ html:has(.turn-takeover) .table-dock { visibility: hidden; }
 .table-dock-card.table-dock-card-dragging { transition: none !important; filter: drop-shadow(0 0 14px rgba(230, 80, 80, .55)); }
 .table-dock-note.table-dock-note-push { color: #ffd2c4; font-weight: 600; }
 .table-dock-note-action { margin-left: 10px; color: #ffdf84; text-decoration: underline; font: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+/* Item 159: the solution story over a deep-faded, blurred win screen (still readable behind). */
+.env-stage > :not(.env-story):not(.env-backdrop) { transition: filter .9s ease, opacity .9s ease; }
+.env-stage-story > :not(.env-story):not(.env-backdrop) { filter: blur(5px) saturate(.8); opacity: .42; pointer-events: none; }
+.env-stage-story .env-backdrop { filter: blur(3px) brightness(.55); transition: filter .9s ease; }
+.env-story { position: absolute; inset: 0; z-index: 10; display: grid; align-content: center; justify-items: center; gap: 18px;
+  padding: calc(env(safe-area-inset-top) + 28px) 26px calc(env(safe-area-inset-bottom) + 28px); text-align: center;
+  background: radial-gradient(ellipse at 50% 50%, rgba(12, 4, 16, .55), rgba(8, 3, 11, .82) 75%); animation: env-fade .9s ease-out both; }
+.env-story-kicker { font: .8rem var(--font-display); letter-spacing: .24em; text-transform: uppercase; color: #e8c766; }
+.env-story p { margin: 0; max-width: 34rem; font: italic 1.18rem/1.6 var(--font-body, Georgia, serif); color: #f4ead9;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, .8); overflow-y: auto; max-height: 62dvh; }
+.env-story .phone-button { min-width: 200px; }
+@media (min-width: 700px) { .env-story p { font-size: 1.45rem; } .env-story-kicker { font-size: 1rem; } }
+/* 159 tune: keep the win screen visible behind the story; blur does the work, not darkness. */
+.env-stage-story > :not(.env-story):not(.env-backdrop) { filter: blur(4px) saturate(.9); opacity: .78; }
+.env-stage-story .env-backdrop { filter: blur(3px) brightness(.8); }
+.env-story { background: radial-gradient(ellipse at 50% 50%, rgba(12, 4, 16, .62) 0%, rgba(12, 4, 16, .38) 55%, rgba(8, 3, 11, .5) 100%); }
+.env-story .phone-button { min-width: 200px; width: auto; justify-self: center; padding-inline: 40px; }

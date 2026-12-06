@@ -4,6 +4,7 @@ import { CardImg } from "./card-art";
 import { Card } from "./Card";
 import { cardNames, pickerOrder as categories } from "./data";
 import { narrowedNote, orderForAccusation } from "./accuse-order";
+import { useGlideToSubmitOnce } from "./common";
 
 type Field = (typeof categories)[number]["field"];
 export type CaseGuess = Partial<Record<Field, string>>;
@@ -48,6 +49,9 @@ export function CardPicker({ mode, room, noWhere = false, hand, disabled, onSubm
     && !(roomLocked && field === "locationId")) ?? choosable.find(({ field }) => !picks[field]) ?? choosable[0];
   const complete = included.every(({ field }) => picks[field]);
   const chosen = included.map(({ field }) => picks[field]!).filter(Boolean);
+  // Item 157: the first time the theory is complete, glide the Submit/Accuse button into view if it is off screen.
+  const submitRef = useRef<HTMLButtonElement>(null);
+  useGlideToSubmitOnce(complete, submitRef);
 
   const narrowed = accusing && guide ? orderForAccusation(openCategory.cards, { ...guide, picked: picks[openCategory.field] }) : null;
   const shown = narrowed ? (showAll ? [...narrowed.visible, ...narrowed.hidden] : narrowed.visible) : openCategory.cards;
@@ -80,7 +84,7 @@ export function CardPicker({ mode, room, noWhere = false, hand, disabled, onSubm
         {/* Owner item 118: Back lives top-left, Submit top-right; the bottom row is gone. */}
         {!confirming && onCancel && <button type="button" className="table-picker-back" onClick={onCancel}>‹ Back</button>}
         {/* Owner item 114: submit from the top too, without scrolling past the card rows. */}
-        {!confirming && <button type="button" className={`table-picker-quick${complete ? " ready" : ""}`} disabled={!complete || disabled}
+        {!confirming && <button ref={submitRef} type="button" className={`table-picker-quick${complete ? " ready" : ""}`} disabled={!complete || disabled}
           onClick={submit} aria-label={accusing ? "Accuse" : "Submit suggestion"}>{accusing ? "Accuse" : "Submit"}</button>}
         <p>{accusing ? "Name who stole what, from where, and when. A wrong guess costs you cards."
           : noWhere ? "Name three: who, when and what."

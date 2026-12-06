@@ -3,12 +3,15 @@ import { Medallion } from "./Card";
 import { cardNames, pawnColors } from "./data";
 import { Icon } from "./icons";
 import type { PublicTable } from "./api";
+import { useGlideToSubmitOnce } from "./common";
 
 /** Peek: choose whose hand to look into, shown as a lineup of the detectives' medallions. Select, then confirm. */
 export function PassagePeekPicker({ table, targetIds, busy, onConfirm }: {
   table: PublicTable; targetIds: string[]; busy?: boolean; onConfirm: (playerId: string) => void;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  useGlideToSubmitOnce(!!picked, submitRef);
   const seats = targetIds.map((id) => table.players.find((seat) => seat.id === id)).filter((seat) => !!seat);
   const chosen = seats.find((seat) => seat!.id === picked);
   return (
@@ -29,7 +32,7 @@ export function PassagePeekPicker({ table, targetIds, busy, onConfirm }: {
             </li>
           ))}
         </ul>
-        <button type="button" className="phone-button" disabled={!picked || busy} onClick={() => picked && onConfirm(picked)}>
+        <button ref={submitRef} type="button" className="phone-button" disabled={!picked || busy} onClick={() => picked && onConfirm(picked)}>
           {chosen ? `Peek at ${chosen.name}\u2019s hand` : "Choose a detective"}
         </button>
       </div>

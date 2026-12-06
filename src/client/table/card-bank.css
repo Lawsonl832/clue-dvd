@@ -47,3 +47,8 @@
    the card art is pinned to the whole tile so the tile's own background can never show above or below it. */
 .table-card-grid-hand .table-art-card, .table-card-grid-choice .table-art-card { aspect-ratio: 640 / 942 !important; min-height: 0 !important; padding: 0 !important; position: relative; }
 .table-art-card > .cb-fill { position: absolute !important; inset: 0; width: 100% !important; height: 100% !important; }
+/* Item 158 (owner: "see the solution" screen bugged on phones and iPad): every art tile anchors its pinned picture, so a
+   card can never spill over the page; solution cards are card-shaped on every layout. */
+.table-art-card { position: relative; }
+.table-solution-grid .table-art-card { aspect-ratio: 640 / 942 !important; min-height: 0 !important; padding: 0 !important;
+  width: min(100%, 180px); margin-inline: auto; }

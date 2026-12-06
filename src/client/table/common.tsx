@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { CardImg } from "./card-art";
 import { Card } from "./Card";
 import { cardNames, pawnColors } from "./data";
@@ -162,4 +162,28 @@ export function CaseLog({ table }: { table: PublicTable }) {
       </ol>
     </details>
   );
+}
+
+/**
+ * Item 157 (owner): the accusation's "glide to Seal & accuse", everywhere. The FIRST time a choice becomes complete, if
+ * its submit button is off screen (or under the hand dock), smoothly bring it to the middle of the screen. Only once per
+ * screen, so going back to change a pick never fights the player.
+ */
+export function useGlideToSubmitOnce(ready: boolean, target: RefObject<HTMLElement | null>) {
+  const done = useRef(false);
+  useEffect(() => {
+    if (!ready || done.current) return;
+    done.current = true;
+    const timer = window.setTimeout(() => {
+      const element = target.current;
+      if (!element) return;
+      const box = element.getBoundingClientRect();
+      const height = window.visualViewport?.height ?? window.innerHeight;
+      const dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--dock-space")) || 0;
+      if (box.top >= 60 && box.bottom <= height - dock) return;
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      element.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [ready, target]);
 }
