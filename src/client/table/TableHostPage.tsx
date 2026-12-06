@@ -4,6 +4,7 @@ import { ArrowLeft, Bot, CheckCircle2, Copy, Flag, RefreshCw, Users, X, XCircle 
 import type { MoveEvent } from "../../table/model";
 import { THEMES } from "../../shared/game-elements";
 import { CaseClosed, CaseWinner } from "../components/CaseClosed";
+import { CaseSolvedEnvelope, useSolvedStage } from "./CaseSolvedEnvelope";
 import { Button } from "../components/ui/button";
 import { clearTableSeat, isLiveTable, loadToken, type PublicTable } from "./api";
 import { Board } from "./Board";
@@ -153,7 +154,9 @@ export default function TableHostPage({ code, onMusicPauseChange }: {
   const table = view?.table;
   const joinCode = table?.code ?? code;
   useEffect(() => setCopied(false), [joinCode]);
-  const ended = !!table && !isLiveTable(table);
+  const [solvedStage, finishSolved] = useSolvedStage(code, table);
+  // Item 151: the main screen also waits out the accuser's reveal, then plays the same envelope.
+  const ended = !!table && !isLiveTable(table) && solvedStage !== "live";
   const returnHome = unavailable || table?.status === "closed" || (ended && !wasLive);
   useEffect(() => {
     if (ended || unavailable) clearTableSeat("host", code, token);
@@ -487,6 +490,7 @@ export default function TableHostPage({ code, onMusicPauseChange }: {
       </header>
       {error && <p className="table-error" role="alert">{error}</p>}
       {!online && <p className="table-connection" role="status">{view ? "Reconnecting…" : "Connecting to the table…"}</p>}
+      {solvedStage === "envelope" && table && <CaseSolvedEnvelope table={table} onDone={finishSolved} />}
       {ended && <CaseClosed cards={solution ? categories.map(({ field, label }) => ({
         label: label.toUpperCase(), value: cardNames[solution[field]], imageSrc: cardImages[solution[field]],
       })) : []} closing={table.closing} onReturn={() => { window.location.hash = "/"; }} returnLabel="Return to Investigations" />}

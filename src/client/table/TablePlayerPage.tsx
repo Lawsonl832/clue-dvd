@@ -13,6 +13,7 @@ import { HandDock } from "./HandDock";
 import { AccusationReveal, useAccusationReveal } from "./AccusationReveal";
 import { Cluepad } from "./Cluepad";
 import { PrivateNotes, SolvedCase } from "./PlayerNotebook";
+import { CaseSolvedEnvelope, useSolvedStage } from "./CaseSolvedEnvelope";
 import { TurnActions } from "./TurnActions";
 import { DisproofTicker } from "./DisproofRound";
 import { useTable } from "./useTable";
@@ -157,7 +158,9 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
   const [tabMotion, setTabMotion] = useState(1);
   const { flight, next, returning } = useCardFlights(view);
   const table = view?.table;
-  const ended = !!table && !isLiveTable(table);
+  const [solvedStage, finishSolved] = useSolvedStage(code, table);
+  // Item 151: a solved case stays "live" here until the accuser's reveal has played, then the envelope runs.
+  const ended = !!table && !isLiveTable(table) && solvedStage !== "live";
   const clearSeat = useCallback(() => {
     clearTableSeat("player", code, token);
     (window as Window & { ClueNative?: { clearSeat?: (code: string) => void } }).ClueNative?.clearSeat?.(code);
@@ -207,6 +210,7 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
     void command({ type: "ack-accusation", turn: pendingAccusation.turn });
   }, [pendingAccusation, reveal, busy, online, command]);
   const handed = useHandedItem(me);
+  useEffect(() => { if (solvedStage === "envelope" && reveal?.correct) closeReveal(); }, [solvedStage]); // eslint-disable-line react-hooks/exhaustive-deps
   const revealOverlay = reveal && <AccusationReveal key={reveal.turn} result={reveal} guess={guess} onClose={closeReveal} />;
 
   const events = useTimeline(code, table, me, move);
@@ -327,7 +331,8 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
           <button type="button" className="phone-button" onClick={returnToPhoneJoin}>Join a new game</button>
         </section>
         {table.status === "finished" && <SolvedCase table={table} />}
-        {table.status === "finished" && revealOverlay}
+        {table.status === "finished" && solvedStage !== "envelope" && revealOverlay}
+        {solvedStage === "envelope" && <CaseSolvedEnvelope table={table} onDone={finishSolved} />}
         {table.status === "finished" && notebook && <details className="table-phone-revisit">
           <summary className="phone-button secondary">Review notebook</summary>
           {notebook}

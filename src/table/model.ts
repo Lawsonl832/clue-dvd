@@ -486,7 +486,8 @@ function advanceMoments(table: Table, now: number): boolean {
     head = table.moments![0];
     changed = true;
   }
-  if (!head || head.kind === "turn-in") {
+  // Item 150 (owner): the verdict never auto-clears; it waits on the main screen until someone presses Continue.
+  if (!head || head.kind === "turn-in" || head.kind === "accusation") {
     if (!table.momentDeadline) return changed;
     table.momentDeadline = undefined;
     return true;
@@ -1268,7 +1269,7 @@ export function snapshot(table: Table, audience: Audience) {
       moments: (table.moments ?? []).map((moment, index) => ({
         ...moment,
         expiresAt: index === 0 && table.momentDeadline?.id === moment.id ? table.momentDeadline.at : null,
-        durationMs: moment.kind === "turn-in" ? null : readingTime(moment),
+        durationMs: moment.kind === "turn-in" || moment.kind === "accusation" ? null : readingTime(moment),
       })),
       clockPaused: caseClockPaused(table),
       nextInterruptionAt: interruptionDeadline(table),

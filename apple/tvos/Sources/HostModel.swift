@@ -120,7 +120,7 @@ struct PublicMoment: Identifiable {
     var expiresAt: Date? = nil
     var readingDuration: TimeInterval? = nil
 
-    var requiresContinue: Bool { kind == .turnIn }
+    var requiresContinue: Bool { kind == .turnIn || kind == .accusation }  // item 150: verdict waits for Continue
 
     /// Whose server voice reads this announcement.
     var voice: TableAudio.Role? {
@@ -146,6 +146,12 @@ struct PublicMoment: Identifiable {
     private(set) var saved: HostSession?
     private(set) var session: HostSession?
     private(set) var table: PublicTable?
+    /// Item 151: a solved case holds the board until the accuser's phone reveal has played, then every screen opens the envelope.
+    static let solvedHold: TimeInterval = 4.6 + 4 * 0.38 + 1.5
+    private(set) var solvedHoldUntil: Date?
+    private(set) var solvedTick = 0
+    private(set) var envelopeFinished = false
+    func finishEnvelope() { envelopeFinished = true }
     private(set) var showingSetup = false
     var closing: String? { table?.closing ?? session?.read("ending") }
     private(set) var move: BoardMove?
@@ -685,6 +691,14 @@ struct PublicMoment: Identifiable {
             if next.status == .closed || old == nil {
                 leave()
                 return
+            }
+        }
+        if old?.status == .active, next.status == .finished, next.winnerPlayerId != nil, solvedHoldUntil == nil {
+            solvedHoldUntil = Date().addingTimeInterval(Self.solvedHold)
+            envelopeFinished = false
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(Self.solvedHold * 1_000_000_000))
+                self?.solvedTick &+= 1
             }
         }
         if let old, next.version == old.version {

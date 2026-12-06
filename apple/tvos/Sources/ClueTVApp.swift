@@ -13,7 +13,7 @@ struct ClueTVApp: App {
 }
 
 struct HostScreen: View {
-    private enum Stage: Equatable { case home, connecting, lobby, setup, active, ending }
+    private enum Stage: Equatable { case home, connecting, lobby, setup, active, envelope, ending }
     private enum Sheet: Equatable { case settings, newCase, close }
     private enum Focus: Hashable {
         case newCase, resume, settings, home, retry, addBot, removeBot(String), rotateCode, prepare, begin, close, music, musicSetting
@@ -39,7 +39,14 @@ struct HostScreen: View {
         switch table.status {
         case .lobby: return model.showingSetup ? .setup : .lobby
         case .active: return .active
-        case .finished, .closed: return .ending
+        case .finished:
+            _ = model.solvedTick
+            if table.winnerPlayerId != nil, table.revealedSolution != nil, !model.envelopeFinished {
+                if let hold = model.solvedHoldUntil, Date() < hold { return .active }
+                return .envelope
+            }
+            return .ending
+        case .closed: return .ending
         }
     }
 
@@ -75,6 +82,7 @@ struct HostScreen: View {
                     case .lobby: if let table = model.table { lobby(table) }
                     case .setup: if let table = model.table { setup(table) }
                     case .active: if let table = model.table { active(table) }
+                    case .envelope: if let table = model.table { CaseEnvelopeReveal(table: table) { model.finishEnvelope() } }
                     case .ending: if let table = model.table { ending(table) }
                     }
                 }
@@ -177,6 +185,7 @@ struct HostScreen: View {
         case .lobby: return lobbyReady ? .prepare : .home
         case .setup: return model.online ? .begin : .home
         case .active: return .home
+        case .envelope: return .continueMoment
         case .ending:
             if model.table?.revealedSolution != nil {
                 return .reveal("suspectId")
@@ -259,7 +268,7 @@ struct HostScreen: View {
             case .active:
                 EmptyView()
 
-            case .ending:
+            case .ending, .envelope:
                 let endingHero = model.table?.winner != nil ? "hero-05-box-medallion-montage" : "hero-02-art-deco-title-backdrop"
                 HeroStill(name: endingHero).opacity(0.50)
                 RadialGradient(
@@ -625,6 +634,7 @@ struct HostScreen: View {
         case .lobby: return "LOBBY"
         case .setup: return "SETUP"
         case .active: return model.table?.turn.map { "IN PROGRESS · TURN \($0.number)" } ?? "IN PROGRESS"
+        case .envelope: return "CASE SOLVED"
         case .ending:
             if model.table?.winner != nil { return "CASE SOLVED" }
             return model.table?.revealedSolution != nil ? "CASE CLOSED" : "CLOSED"
@@ -1708,7 +1718,7 @@ struct HostScreen: View {
             if revealed.count == Cards.categories.count, let closing = model.closing {
                 narrate(closing)
             }
-        case .home, .connecting, .lobby:
+        case .home, .connecting, .lobby, .envelope:
             break
         }
     }
@@ -1839,5 +1849,125 @@ private struct ExitHandler: ViewModifier {
             }
         }
         .onAppear { pulse = true }
+    }
+}
+
+
+/// Item 151: the solved-case envelope on the main screen. It lands, opens, the four answer cards slide out and flip,
+/// and it then waits for Continue (it never clears on its own).
+@MainActor struct CaseEnvelopeReveal: View {
+    let table: PublicTable
+    let onContinue: () -> Void
+    @State private var landed = false
+    @State private var turned = false
+    @State private var flapOpen = false
+    @State private var cardsOut = 0
+    @State private var cardsFlipped = 0
+    @State private var done = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private let order: [(key: String, label: String)] = [("suspectId", "WHO"), ("locationId", "WHERE"), ("timeId", "WHEN"), ("itemId", "WHAT")]
+
+    var body: some View {
+        let solution = table.revealedSolution ?? [:]
+        VStack(spacing: 34) {
+            Text("❖  SCOTLAND YARD · THE CASE FILE")
+                .font(Manor.display(24)).tracking(3.4).foregroundStyle(Manor.lightGold)
+            ZStack {
+                envelope
+                    .frame(width: 560, height: 350)
+                    .rotationEffect(.degrees(landed ? -2 : -14))
+                    .offset(y: landed ? 0 : -900)
+                    .opacity(landed ? 1 : 0)
+            }
+            .frame(height: 360)
+            HStack(spacing: 40) {
+                ForEach(Array(order.enumerated()), id: \.offset) { index, entry in
+                    VStack(spacing: 12) {
+                        ZStack {
+                            if cardsFlipped > index, let id = solution[entry.key] {
+                                CardFace(id: id).transition(.asymmetric(insertion: .scale(scale: 0.2, anchor: .center).combined(with: .opacity), removal: .opacity))
+                            } else {
+                                CardBackArt()
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Manor.borderBrassStrong, lineWidth: 1.4) }
+                            }
+                        }
+                        .frame(width: 196, height: 288)
+                        .rotation3DEffect(.degrees(cardsFlipped > index ? 0 : 0), axis: (x: 0, y: 1, z: 0))
+                        .shadow(color: .black.opacity(0.6), radius: 16, y: 10)
+                        Text(entry.label).font(Manor.display(22)).tracking(2.4).foregroundStyle(Manor.lightGold)
+                            .opacity(cardsFlipped > index ? 1 : 0)
+                    }
+                    .offset(x: cardsOut > index ? 0 : CGFloat(1.5 - Double(index)) * 236, y: cardsOut > index ? 0 : -330)
+                    .scaleEffect(cardsOut > index ? 1 : 0.5)
+                    .opacity(cardsOut > index ? 1 : 0)
+                }
+            }
+            VStack(spacing: 12) {
+                Text("CASE SOLVED").font(Manor.display(64)).tracking(4).foregroundStyle(Manor.lightGold)
+                    .shadow(color: Manor.gold.opacity(0.5), radius: 24)
+                if let winner = table.winner {
+                    HStack(spacing: 14) {
+                        DetectiveMedallion(suspectId: winner.suspectId, diameter: 64, active: true)
+                        Text("by \(winner.name)").font(Manor.quote(40)).foregroundStyle(Manor.cream)
+                    }
+                }
+                Button(action: onContinue) {
+                    Text("Continue").font(Manor.display(26)).tracking(2).padding(.horizontal, 44).padding(.vertical, 14)
+                }
+                .disabled(!done)
+                .accessibilityIdentifier("envelope-continue")
+            }
+            .opacity(done ? 1 : 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task { await play() }
+    }
+
+    private var envelope: some View {
+        ZStack(alignment: .top) {
+            if turned {
+                ZStack(alignment: .top) {
+                    envelopeLayer("envelope-pocket")
+                    envelopeLayer("envelope-flap")
+                        .frame(height: 182)
+                        .rotation3DEffect(.degrees(flapOpen ? -178 : 0), axis: (x: 1, y: 0, z: 0), anchor: .top, perspective: 0.6)
+                }
+                .transition(.opacity)
+            } else {
+                envelopeLayer("envelope-front").transition(.opacity)
+            }
+        }
+        .rotation3DEffect(.degrees(turned ? 0 : 0), axis: (x: 0, y: 1, z: 0))
+        .shadow(color: .black.opacity(0.6), radius: 26, y: 16)
+    }
+
+    private func envelopeLayer(_ name: String) -> some View {
+        Group {
+            if let image = Art.load(named: name) {
+                Image(uiImage: image).resizable()
+            } else {
+                RoundedRectangle(cornerRadius: 8).fill(LinearGradient(colors: [Color(red: 0.85, green: 0.69, blue: 0.45), Color(red: 0.76, green: 0.59, blue: 0.33)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
+        }
+    }
+
+    private func step(_ seconds: Double, _ change: @escaping () -> Void, animation: Animation) async {
+        if !reduceMotion { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+        withAnimation(reduceMotion ? nil : animation) { change() }
+    }
+
+    private func play() async {
+        await step(0.3, { landed = true }, animation: .spring(response: 0.8, dampingFraction: 0.72))
+        await step(1.2, { turned = true }, animation: .easeInOut(duration: 0.45))
+        await step(0.7, { flapOpen = true }, animation: .easeInOut(duration: 0.6))
+        for index in 0..<4 {
+            await step(index == 0 ? 0.7 : 0.3, { cardsOut = index + 1 }, animation: .spring(response: 0.7, dampingFraction: 0.8))
+        }
+        for index in 0..<4 {
+            await step(index == 0 ? 0.8 : 0.4, { cardsFlipped = index + 1 }, animation: .spring(response: 0.5, dampingFraction: 0.75))
+        }
+        await step(0.8, { done = true }, animation: .easeOut(duration: 0.5))
     }
 }

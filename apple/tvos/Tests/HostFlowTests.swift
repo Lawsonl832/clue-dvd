@@ -25,6 +25,7 @@ final class HostFlowTests: XCTestCase {
             struct PublicCard: Decodable { let cardId: String; let playerId: String? }
             struct PublicCardEvent: Decodable { let id: String; let type: String; let turn: Int; let cards: [PublicCard] }
             struct TurnIn: Decodable { let id: String; let turn: Int; let scope: String?; let message: String }
+            struct Moment: Decodable { let id: String; let kind: String; let title: String; let message: String }
 
             let turn: Turn?
             let turnOrder: [String]?
@@ -36,6 +37,8 @@ final class HostFlowTests: XCTestCase {
             let publicCardEvents: [PublicCardEvent]?
             let turnIn: TurnIn?
             let lastTurnIn: TurnIn?
+            let moments: [Moment]?
+            let clockPaused: Bool?
             let inspectorNoteIds: [String]
             let itemRooms: [String]
             let winnerPlayerId: String?
@@ -203,10 +206,10 @@ final class HostFlowTests: XCTestCase {
             try? await Task.sleep(for: .milliseconds(450))
             screenshot("06a-disproof-cannot", app)
         }
-        // Wait for a "can disprove" step (or pacing completion).
+        // Wait for a "can prove ... wrong" step (or pacing completion).
         let canDeadline = Date.now.addingTimeInterval(10)
         while Date.now < canDeadline {
-            if stepBanner.exists && stepBanner.label.localizedCaseInsensitiveContains("can disprove") {
+            if stepBanner.exists && stepBanner.label.localizedCaseInsensitiveContains("can prove") {
                 try? await Task.sleep(for: .milliseconds(450))
                 screenshot("06b-disproof-can", app)
                 break
@@ -233,10 +236,10 @@ final class HostFlowTests: XCTestCase {
         }
 
         let observation = app.staticTexts["moment-detail"]
-        XCTAssertTrue(observation.waitForExistence(timeout: 8))
-        XCTAssertTrue(observation.label.contains("facedown item"))
+        let itemNotice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'facedown item'")).firstMatch
+        XCTAssertTrue(itemNotice.waitForExistence(timeout: 25))
         screenshot("07-inspector-item", app)
-        select(app.buttons["continue-moment"], in: app)
+        XCTAssertTrue(itemNotice.waitForNonExistence(timeout: 15))
 
         _ = try await command(path, "move", 2, b, ["roomId": "L03"])
         let looking = try await command(path, "look-at-item", 2, b)
@@ -248,7 +251,7 @@ final class HostFlowTests: XCTestCase {
 
         _ = try await command(path, "move", 3, c, ["roomId": "L01"])
         _ = try await command(path, "summon-butler", 3, c)
-        select(app.buttons["continue-moment"], in: app)
+        waitForTimedMoment(in: app)
         _ = try await command(path, "move", 4, a, ["roomId": "SPECIAL01"])
         let wrong = try await command(path, "accuse", 4, a, [
             "cards": ["suspectId": "S01", "itemId": "I01", "locationId": "L01", "timeId": "T01"],
@@ -257,9 +260,10 @@ final class HostFlowTests: XCTestCase {
         XCTAssertEqual(surrender, 4)
         XCTAssertTrue(observation.waitForExistence(timeout: 8))
         XCTAssertTrue(observation.label.contains("incorrect"))
-        XCTAssertTrue(observation.label.contains("0 of 4 correct"))
+        XCTAssertTrue(app.staticTexts["0 / 4 CORRECT"].exists)
         screenshot("09-accusation-incorrect", app)
-        select(app.buttons["continue-moment"], in: app)
+        XCTAssertFalse(app.buttons["continue-moment"].exists)
+        XCTAssertTrue(observation.waitForNonExistence(timeout: 15))
 
         let cards = Array(try XCTUnwrap(wrong.me?.hand).prefix(surrender))
         let surrendered = try await command(path, "surrender", 4, a, ["cardIds": cards])
@@ -282,18 +286,24 @@ final class HostFlowTests: XCTestCase {
         expect(audioStatus, contains: "narration=speaking voice=server")
         remote.press(.playPause)
         expect(audioStatus, contains: "narration=paused voice=server")
-        select(app.buttons["continue-moment"], in: app)
-        // Generated cases can announce manor developments after a testimony.
-        while observation.waitForExistence(timeout: 1.5) {
-            select(app.buttons["continue-moment"], in: app)
-        }
+        XCTAssertFalse(app.buttons["continue-moment"].exists)
+        XCTAssertTrue(observation.waitForNonExistence(timeout: 30))
 
         for (number, seat, room) in [(6, c, "L09"), (7, a, "L08")] {
             _ = try await command(path, "move", number, seat, ["roomId": room])
-            _ = try await command(path, "summon-butler", number, seat)
-            select(app.buttons["continue-moment"], in: app)
-            while observation.waitForExistence(timeout: 1.5) {
-                select(app.buttons["continue-moment"], in: app)
+            let testimony = try await command(path, "summon-butler", number, seat)
+            if let directive = testimony.table.turnIn, directive.scope == "location" {
+                XCTAssertTrue(app.buttons["continue-moment"].waitForExistence(timeout: 30))
+                await continueMoment(in: app)
+                for invitee in seats {
+                    let player: Snapshot = try await request(path, token: invitee.playerToken)
+                    guard let invitation = player.me?.turnIn, let card = invitation.cardIds.first else { continue }
+                    let _: Snapshot = try await request(path + "/choose-turn-in", token: invitee.playerToken, body: [
+                        "turn": invitation.turn, "turnInId": invitation.id, "cardId": card,
+                    ])
+                }
+            } else {
+                waitForTimedMoment(in: app)
             }
         }
 
@@ -309,13 +319,10 @@ final class HostFlowTests: XCTestCase {
         // Five of ten testimonies unlock the first Inspector note.
         let fifthTestimony = try await command(path, "summon-butler", 8, b)
         XCTAssertTrue(fifthTestimony.table.inspectorNoteIds.contains("note1"))
-        select(app.buttons["continue-moment"], in: app)
         let noteNotice = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Note 1 is now available'")).firstMatch
-        XCTAssertTrue(noteNotice.waitForExistence(timeout: 8))
+        XCTAssertTrue(noteNotice.waitForExistence(timeout: 25))
         screenshot("08-inspector-note", app)
-        while observation.waitForExistence(timeout: 1.5) {
-            select(app.buttons["continue-moment"], in: app)
-        }
+        XCTAssertTrue(noteNotice.waitForNonExistence(timeout: 15))
 
         _ = try await command(path, "move", 9, c, ["roomId": "L01"])
         let note = try await command(path, "read-inspector-note", 9, c, ["noteId": "note1"])
@@ -376,6 +383,7 @@ final class HostFlowTests: XCTestCase {
 
         let app = XCUIApplication()
         app.launchArguments = ["-ClueServer", origin.absoluteString, "-ClueResumeCode", code]
+        app.launchEnvironment["CLUE_TEST_HOST_TOKEN"] = created.hostToken
         app.launch()
         select(app.buttons["resume-case"], in: app, directions: [.left])
         XCTAssertTrue(app.staticTexts["turn-status"].waitForExistence(timeout: 12))
@@ -391,6 +399,11 @@ final class HostFlowTests: XCTestCase {
             ],
         ])
         XCTAssertEqual(interrupted.table.turnIn?.message, verbatimMessage)
+
+        let momentDetail = app.staticTexts["moment-detail"]
+        XCTAssertTrue(momentDetail.waitForExistence(timeout: 8))
+        XCTAssertEqual(momentDetail.label, verbatimMessage)
+        await continueMoment(in: app)
 
         let bannerMessage = app.staticTexts["inspector-turn-in-message"]
         XCTAssertTrue(bannerMessage.waitForExistence(timeout: 8))
@@ -448,6 +461,7 @@ final class HostFlowTests: XCTestCase {
 
         let app = XCUIApplication()
         app.launchArguments = ["-ClueServer", origin.absoluteString, "-ClueResumeCode", code]
+        app.launchEnvironment["CLUE_TEST_HOST_TOKEN"] = created.hostToken
         app.launch()
         select(app.buttons["resume-case"], in: app, directions: [.left])
         XCTAssertTrue(app.buttons["prepare-case"].waitForExistence(timeout: 12))
@@ -492,9 +506,6 @@ final class HostFlowTests: XCTestCase {
             let seat = ordered[idx]
             _ = try await command(path, "move", turnNumber, seat, ["roomId": "SPECIAL01"])
             let wrong = try await command(path, "accuse", turnNumber, seat, ["cards": wrongCards])
-            if app.buttons["continue-moment"].waitForExistence(timeout: 6) {
-                select(app.buttons["continue-moment"], in: app)
-            }
             let count = try XCTUnwrap(wrong.me?.surrenderCount)
             let cards = Array(try XCTUnwrap(wrong.me?.hand).prefix(count))
             _ = try await command(path, "surrender", turnNumber, seat, ["cardIds": cards])
@@ -530,10 +541,6 @@ final class HostFlowTests: XCTestCase {
                 ])
             }
         }
-        // Dismiss any Inspector moment triggered by turn progression.
-        if app.buttons["continue-moment"].waitForExistence(timeout: 3) {
-            select(app.buttons["continue-moment"], in: app)
-        }
 
         // Now trigger Inspector Brown turn-in while table.suggestion is ALSO visible!
         let verbatim = "Inspector Brown interrupts Developer Test Case. The player with the most cards must turn in one card face up in the Evidence Room. If two or more players are tied for the most cards, each tied player must turn in one card. If you have no cards left, you are eliminated."
@@ -546,6 +553,8 @@ final class HostFlowTests: XCTestCase {
             ],
         ])
         XCTAssertGreaterThanOrEqual(interrupted.table.evidence.count, 14)
+        XCTAssertTrue(app.buttons["continue-moment"].waitForExistence(timeout: 90))
+        await continueMoment(in: app)
         XCTAssertTrue(app.staticTexts["inspector-turn-in-message"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["turn-room"].exists, "Current player's room must remain visible below long player names")
         let evidencePanel = app.otherElements["evidence-room-panel"]
@@ -581,6 +590,7 @@ final class HostFlowTests: XCTestCase {
 
         let app = XCUIApplication()
         app.launchArguments = ["-ClueServer", origin.absoluteString, "-ClueResumeCode", code]
+        app.launchEnvironment["CLUE_TEST_HOST_TOKEN"] = created.hostToken
         app.launch()
         select(app.buttons["resume-case"], in: app, directions: [.left])
         XCTAssertTrue(app.staticTexts["turn-status"].waitForExistence(timeout: 12))
@@ -594,8 +604,9 @@ final class HostFlowTests: XCTestCase {
         // While backgrounded, finish turn 1 on the server.
         let afterButler = try await command(path, "summon-butler", 1, a)
         XCTAssertEqual(afterButler.table.turn?.number, 2)
-        // Return to foreground and verify immediate reconciliation with no stuck cutscene.
+        // Return to foreground and let the restored testimony advance on its reading timer.
         app.activate()
+        waitForTimedMoment(in: app)
         let turnHeading = app.staticTexts["turn-heading"]
         XCTAssertTrue(turnHeading.waitForExistence(timeout: 12))
         let deadline = Date.now.addingTimeInterval(10)
@@ -649,6 +660,7 @@ final class HostFlowTests: XCTestCase {
         }
         app = XCUIApplication()
         app.launchArguments = ["-ClueServer", origin.absoluteString, "-ClueResumeCode", code]
+        app.launchEnvironment["CLUE_TEST_HOST_TOKEN"] = created.hostToken
         app.launch()
         select(app.buttons["resume-case"], in: app, directions: [.left])
         XCTAssertTrue(app.buttons["prepare-case"].waitForExistence(timeout: 12))
@@ -688,11 +700,13 @@ final class HostFlowTests: XCTestCase {
         _ = try await command(path, "move", 1, first, ["roomId": "L03"])
         try? await Task.sleep(for: .seconds(5))
         _ = try await command(path, "summon-butler", 1, first)
-        XCTAssertTrue(app.buttons["continue-moment"].waitForExistence(timeout: 10))
+        let testimonyDetail = app.staticTexts["moment-detail"]
+        XCTAssertTrue(testimonyDetail.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["continue-moment"].exists)
         expect(status, contains: "music=paused")
         remote.press(.playPause)
         expect(status, contains: "narration=speaking voice=system")
-        select(app.buttons["continue-moment"], in: app, directions: [.right])
+        XCTAssertTrue(testimonyDetail.waitForNonExistence(timeout: 15))
         expect(status, contains: "music=playing narration=idle")
 
         // Inspector Brown with all ten detectives asked: the banner and turn order stay on screen.
@@ -700,6 +714,8 @@ final class HostFlowTests: XCTestCase {
             "interruption": ["type": "turn_in_card", "interruptionCount": 1,
                              "message": InspectorText.mostCards],
         ])
+        XCTAssertTrue(app.staticTexts["moment-detail"].waitForExistence(timeout: 8))
+        await continueMoment(in: app)
         XCTAssertTrue(app.staticTexts["inspector-turn-in-message"].waitForExistence(timeout: 8))
         expect(status, contains: "music=paused")
         assertOnScreen(app.staticTexts["order-S10"], app)
@@ -717,6 +733,108 @@ final class HostFlowTests: XCTestCase {
         screenshot("25-settings-music-off", app)
         remote.press(.select)
         expect(status, contains: "music=playing")
+    }
+
+    func testPopupsServerQueueAndUnsolvedEnding() async throws {
+        continueAfterFailure = false
+        let created: Create = try await request("/api/table/sessions", body: [
+            "rules": [
+                "minPlayers": 2,
+                "maxPlayers": 2,
+                "wrongAccusation": "retire",
+                "turnMode": "flexible",
+                "startingSeat": "first",
+            ],
+        ])
+        let code = created.table.code
+        let path = "/api/table/sessions/\(code)"
+
+        let alice: Join = try await request(path + "/join", body: ["name": "Alice", "suspectId": "S01"])
+        let basil: Join = try await request(path + "/join", body: ["name": "Basil", "suspectId": "S02"])
+        let generated: ScenarioResponse = try await request("/api/scenarios/generate", body: ["themeId": "DEV01"])
+        let dealt: Snapshot = try await request(path + "/deal", token: created.hostToken, body: [
+            "solution": generated.scenario.solution,
+            "butlerClues": generated.scenario.clues.filter { $0.type == "butler" }.prefix(4).map(\.text),
+            "inspectorNotes": (generated.scenario.inspectorNotes ?? []).prefix(2).map(\.text),
+            "butlerOnTurn": 1,
+        ])
+        XCTAssertEqual(dealt.table.status, "active")
+
+        let app = XCUIApplication()
+        app.launchArguments = ["-ClueServer", origin.absoluteString, "-ClueResumeCode", code]
+        app.launchEnvironment["CLUE_TEST_HOST_TOKEN"] = created.hostToken
+        app.launch()
+        select(app.buttons["resume-case"], in: app, directions: [.left])
+        XCTAssertTrue(app.staticTexts["turn-status"].waitForExistence(timeout: 12))
+        if app.staticTexts["NOW FACE UP FOR EVERYONE"].waitForExistence(timeout: 3) {
+            remote.press(.menu)
+        }
+
+        // Item 81: Ashe advances automatically while the case clock keeps running.
+        let afterButler = try await command(path, "summon-butler", 1, alice)
+        XCTAssertEqual(afterButler.table.moments?.first?.kind, "butler")
+        XCTAssertEqual(afterButler.table.clockPaused, false)
+        let detail = app.staticTexts["moment-detail"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["continue-moment"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["clock-paused-indicator"].firstMatch.exists)
+        screenshot("26a-popup-timed", app)
+        XCTAssertTrue(detail.waitForNonExistence(timeout: 15))
+
+        // Item 75: Retiring every detective without solving shows Case Closed + all 4 solution cards on Apple TV.
+        _ = try await command(path, "end-turn", 1, alice)
+        let wrongCards = ["suspectId": "S01", "itemId": "I01", "locationId": "L01", "timeId": "T01"]
+        let basilWrong = try await command(path, "accuse", 2, basil, ["cards": wrongCards])
+        XCTAssertEqual(basilWrong.table.status, "active")
+        waitForTimedMoment(in: app)
+
+        let aliceWrong = try await command(path, "accuse", 3, alice, ["cards": wrongCards])
+        XCTAssertEqual(aliceWrong.table.status, "finished")
+        XCTAssertNil(aliceWrong.table.winnerPlayerId)
+        XCTAssertEqual(aliceWrong.table.revealedSolution, generated.scenario.solution)
+
+        XCTAssertTrue(app.staticTexts["CASE CLOSED"].waitForExistence(timeout: 8),
+                      "Unsolved ending must show Case Closed on Apple TV (Item 75)")
+        let unsolvedBanner = app.descendants(matching: .any)["unsolved-banner"].firstMatch
+        XCTAssertTrue(unsolvedBanner.waitForExistence(timeout: 6))
+        assertOnScreen(unsolvedBanner, app)
+
+        let fields = ["suspectId", "itemId", "locationId", "timeId"]
+        let revealButtons = fields.map { app.buttons["reveal-\($0)"] }
+        XCTAssertTrue(revealButtons[0].waitForExistence(timeout: 6))
+        XCTAssertTrue(revealButtons[0].hasFocus, "Default focus on unsolved Case Closed must land on WHO card")
+        select(revealButtons[0], in: app)
+        for index in 1..<revealButtons.count {
+            remote.press(.right)
+            XCTAssertTrue(revealButtons[index].hasFocus)
+            remote.press(.select)
+        }
+        for button in revealButtons { assertOnScreen(button, app) }
+        XCTAssertTrue(app.staticTexts["case-closing-text"].waitForExistence(timeout: 6))
+        screenshot("26b-unsolved-case-closed", app)
+    }
+
+    private func waitForTimedMoment(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let detail = app.staticTexts["moment-detail"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 12), file: file, line: line)
+        XCTAssertFalse(app.buttons["continue-moment"].exists, file: file, line: line)
+        XCTAssertTrue(detail.waitForNonExistence(timeout: 25), file: file, line: line)
+    }
+
+    private func continueMoment(in app: XCUIApplication, directions: [XCUIRemote.Button] = [],
+                                file: StaticString = #filePath, line: UInt = #line) async {
+        let button = app.buttons["continue-moment"]
+        XCTAssertTrue(button.waitForExistence(timeout: 8), "Expected Continue button on pop-up", file: file, line: line)
+        let detail = app.staticTexts["moment-detail"]
+        let previousText = detail.exists ? detail.label : nil
+        select(button, in: app, directions: directions)
+        let deadline = Date.now.addingTimeInterval(8)
+        while Date.now < deadline {
+            if !button.exists { return }
+            if let previousText, detail.exists, detail.label != previousText { return }
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+        XCTFail("Pop-up did not advance after pressing Continue", file: file, line: line)
     }
 
     private enum InspectorText {

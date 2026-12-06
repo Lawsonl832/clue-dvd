@@ -46,6 +46,13 @@ if [[ -d "$images/cards/bank" ]]; then
         cp "$pawn" "$output/${base%-384.webp}.webp"
     done
 fi
+# Item 151: the solved-case envelope layers.
+if [[ -d "$images/envelope" ]]; then
+    for layer in "$images/envelope"/*.webp; do
+        [[ -f "$layer" ]] || continue
+        cp "$layer" "$output/${layer##*/}"
+    done
+fi
 if [[ -f "$images/board/board.jpg" ]]; then
     /usr/bin/sips -s format jpeg -s formatOptions 88 -Z 2200 "$images/board/board.jpg" \
         --out "$output/board.jpg" >/dev/null
