@@ -29,7 +29,7 @@ describe("search the room", () => {
     }
   });
   it("picks two different rooms per game", () => {
-    const rooms = pickSearchRooms();
+    const rooms = pickSearchRooms(["L01", "L02", "L03", "L04"]);
     expect(rooms).toHaveLength(2);
     expect(new Set(rooms).size).toBe(2);
   });

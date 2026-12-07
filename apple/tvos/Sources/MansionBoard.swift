@@ -864,7 +864,7 @@ struct MansionBoard: View {
 
     @ViewBuilder
     private func roomLayer(roomId: String, spec: BoardLayoutConfig.RoomSpec, size: CGSize) -> some View {
-        let hasItem = table.itemRooms?.contains(roomId) == true
+        let hasItem = table.itemRooms?.contains(roomId) == true || table.searchRooms?.contains(roomId) == true
         let isLocked = table.lockedRooms?.contains(roomId) == true
         let width = spec.w / 100 * size.width
         let height = spec.h / 100 * size.height

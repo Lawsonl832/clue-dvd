@@ -91,13 +91,12 @@ export function SearchResultSheet({ code, playerId, result }: { code: string; pl
       <div className="ui-sheet-body sr-result">
         <span className="ui-kicker"><Icon name="lock" size={12} /> Only you · Search the room</span>
         <h3 className="ui-sheet-title">{right ? "Well spotted, detective" : "Not quite"}</h3>
-        <p className="sr-result-q">{result.question} <b>{result.choices[result.answer]}</b></p>
         {right && result.cardId ? <>
           <div className="sr-result-card"><Card id={result.cardId} size="fill" sizes="200px" label={cardNames[result.cardId]} /></div>
           <p>{cardNames[result.cardId]} is <b>not</b> part of the solution. It is not in your hand; whose it is, you will have to find out.
             It is marked on your Cluepad.</p>
         </> : right ? <p>Nothing more turned up this time.</p>
-          : <p>You answered “{result.choices[result.choice]}”. The room keeps its secrets this turn.</p>}
+          : <p>The room keeps its secrets this turn. You can search here again on another turn.</p>}
         <button type="button" className="phone-button" onClick={close}>Close</button>
       </div>
     </Sheet>
@@ -108,9 +107,7 @@ export function SearchResultSheet({ code, playerId, result }: { code: string; pl
  * Item 173: the proof. The whole room shows for a moment, then the view zooms in on the part that holds the answer.
  * box = [x, y, w, h] as fractions of the picture.
  */
-export function SearchProof({ sceneId, box, question, answer, correct }: {
-  sceneId: string; box: [number, number, number, number]; question: string; answer: string; correct: boolean;
-}) {
+export function SearchProof({ sceneId, box, correct }: { sceneId: string; box: [number, number, number, number]; correct: boolean }) {
   const [zoomed, setZoomed] = useState(false);
   useEffect(() => { const timer = window.setTimeout(() => setZoomed(true), 900); return () => window.clearTimeout(timer); }, []);
   const [x, y, w, h] = box;
@@ -124,7 +121,7 @@ export function SearchProof({ sceneId, box, question, answer, correct }: {
           transform: zoomed ? `scale(${scale}) translate(${(0.5 - cx) * 100}%, ${(0.5 - cy) * 100}%)` : "none",
         }} />
       </div>
-      <figcaption>{question} <b>{answer}</b></figcaption>
+      <figcaption>{correct ? "✓ Right" : "✗ Wrong"}</figcaption>
     </figure>
   );
 }

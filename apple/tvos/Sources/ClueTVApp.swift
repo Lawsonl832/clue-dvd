@@ -2231,9 +2231,10 @@ EmptyView()
             .clipShape(RoundedRectangle(cornerRadius: 20))
             .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(correct ? AnyShapeStyle(Manor.metal) : AnyShapeStyle(Manor.red), lineWidth: 2.4) }
             .shadow(color: .black.opacity(0.7), radius: 26, y: 10)
-            (Text(question + "  ").foregroundStyle(Manor.cream) + Text(answer).foregroundStyle(Manor.lightGold))
-                .font(Manor.quote(36))
-                .multilineTextAlignment(.center)
+            // Owner: the table learns only right or wrong; the question and answer stay private.
+            Text(correct ? "✓  RIGHT" : "✗  WRONG")
+                .font(Manor.display(40)).tracking(4)
+                .foregroundStyle(correct ? Manor.lightGold : Manor.red)
         }
         .task {
             try? await Task.sleep(nanoseconds: 900_000_000)

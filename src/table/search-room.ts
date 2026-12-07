@@ -29,14 +29,31 @@ function shuffle<T>(items: T[], random: () => number) {
   return list;
 }
 
-/** The two rooms this game uses. */
-export function pickSearchRooms(random: () => number = Math.random): string[] {
-  return shuffle(searchScenes.filter((scene) => searchBank[scene].length > 0), random).slice(0, SEARCH_ROOMS_PER_GAME);
+/**
+ * The two board rooms this game hides a search in (the DVD had two per game). The photo shown is picked per search;
+ * matching photo to room can come later, once there are enough questions per room to stay fresh.
+ */
+export function pickSearchRooms(roomIds: readonly string[], random: () => number = Math.random): string[] {
+  return shuffle([...roomIds], random).slice(0, SEARCH_ROOMS_PER_GAME);
+}
+
+/**
+ * Owner (Dec 6): the developer test case always uses the same photo and the same single question, so the owner can
+ * test the feature without seeing the real questions.
+ */
+export const DEV_SEARCH = { sceneId: "dining-room", questionId: "" };
+
+export function pickSearchScene(dev: boolean, random: () => number = Math.random): string {
+  if (dev && searchBank[DEV_SEARCH.sceneId]) return DEV_SEARCH.sceneId;
+  const scenes = searchScenes.filter((scene) => searchBank[scene].length > 0);
+  return scenes[Math.floor(random() * scenes.length)];
 }
 
 /** A question about the scene that has not been asked this game (any, once they have all been asked). */
-export function makeSearch(sceneId: string, asked: readonly string[], random: () => number = Math.random): SearchChallenge {
-  const pool = searchBank[sceneId];
+export function makeSearch(sceneId: string, asked: readonly string[], random: () => number = Math.random, dev = false): SearchChallenge {
+  const bank = searchBank[sceneId];
+  const fixed = dev ? bank.filter(({ id }) => id === DEV_SEARCH.questionId) : [];
+  const pool = fixed.length ? fixed : dev ? bank.slice(0, 1) : bank;
   const fresh = pool.filter(({ id }) => !asked.includes(id));
   const question: SearchQuestion = (fresh.length ? fresh : pool)[Math.floor(random() * (fresh.length || pool.length))];
   const numeric = question.choices.every((choice) => /^\d+$/.test(choice));

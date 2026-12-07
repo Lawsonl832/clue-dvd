@@ -281,6 +281,8 @@ struct PublicTable: Decodable {
     let clockPaused: Bool?
     let inspectorNoteIds: [String]
     let itemRooms: [String]?
+    /// Item 173: board rooms that hold a search this game.
+    let searchRooms: [String]?
     let turn: Turn?
     let suggestion: Suggestion?
     let disproofSteps: [DisproofStep]?

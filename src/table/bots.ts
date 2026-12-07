@@ -333,7 +333,9 @@ function pickBotAction(view: BotView, knowledge: BotKnowledge): Command {
     knowledge.candidates.locationId.length === 1 &&
     knowledge.candidates.timeId.length === 1;
 
-  if (knowledge.candidates.itemId.length > 1 && knowledge.uninspectedItemRooms.includes(currentRoom)) {
+  // Item 173: itemRooms also marks Search the Room rooms; bots only look where the server offers look-at-item.
+  const canLook = (view.table.turn as { actions?: string[] } | null)?.actions?.includes("look-at-item") ?? true;
+  if (canLook && knowledge.candidates.itemId.length > 1 && knowledge.uninspectedItemRooms.includes(currentRoom)) {
     const failures = me.observations.filter((o) => o.roomId === currentRoom && o.cardId === null).length;
     if (failures === 0 || nonItemsSolved || randomInt(2) === 0) {
       return { type: "look-at-item", turn };

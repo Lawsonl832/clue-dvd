@@ -66,7 +66,7 @@ export interface HostMoment {
   id: string;
   kind: "butler" | "inspector" | "announcement" | "accusation" | "turn-in" | "suggestion" | "passage" | "search";
   /** Item 173: the room, the proof box and the verdict for a Search the Room result. */
-  search?: { sceneId: string; box: [number, number, number, number]; correct: boolean; question: string; answer: string };
+  search?: { sceneId: string; box: [number, number, number, number]; correct: boolean };
   expiresAt?: number | null;
   durationMs?: number | null;
   roomId?: string;
@@ -397,9 +397,9 @@ export function toHostMoment(
       return {
         id: moment.id, kind: "search", ...timing, eyebrow: "Search the room",
         title: moment.correct ? `${name} got it right` : `${name} got it wrong`,
-        body: `${moment.question} ${moment.answer}.`, tone: moment.correct ? "gold" : "alert",
+        body: moment.correct ? "Here is what they spotted." : "Here is what they missed.", tone: moment.correct ? "gold" : "alert",
         suspectId: moment.suspectId, playerName: name,
-        search: { sceneId: moment.sceneId, box: moment.box, correct: moment.correct, question: moment.question, answer: moment.answer },
+        search: { sceneId: moment.sceneId, box: moment.box, correct: moment.correct },
       };
     }
     case "suggestion":

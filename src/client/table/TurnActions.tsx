@@ -254,7 +254,7 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
               go: () => { void command({ type: "summon-butler", turn: turn!.number }); } })} />}
           {/* Item 172 (owner): "Search the Room" replaces "Look at the Item". */}
           {can("search-room") && <ActionTile icon="observe" index={tile++} wide={wideIfLast()} disabled={disabled}
-            title="Search the Room" hint="Study a room, answer right, see a card"
+            title="Search the Room" hint="Watch the main screen, answer right, see a card"
             onClick={() => setConfirm({ title: "Search the room?", line: "A room in the manor slides past for a few moments. Then it is gone and Inspector Brown asks one question about it. Answer right and you see one card that is not in your hand.",
               go: () => { void command({ type: "search-room", turn: turn!.number }); } })} />}
           {can("read-inspector-note") && unread.map((id) => <ActionTile key={id} icon="note" index={tile++} wide={wideIfLast()} disabled={disabled}

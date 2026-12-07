@@ -787,7 +787,9 @@ describe("digital table HTTP and socket privacy", () => {
       const identifiers = [lobby.code, suggester.me.playerId, responder.me.playerId, witness.me.playerId, suggestionId];
       const publicHttp = await (await request(path)).json<PublicSnapshot>();
       const hostHttp = await (await request(path, "GET", undefined, hostToken)).json<PublicSnapshot>();
-      const record = JSON.stringify({ board: board.messages, third: third.messages, publicHttp, hostHttp });
+      const record = JSON.stringify({ board: board.messages, third: third.messages, publicHttp, hostHttp })
+        // Item 173: each game draws its own two Search the Room rooms; they are not part of what must match.
+        .replaceAll(/"searchRooms":\[[^\]]*\]/g, '"searchRooms":[]');
       recordings.push(identifiers.reduce((value, id, index) => value.replaceAll(id, `test-id-${index}`), record));
     }
     expect(new Set(recordings).size).toBe(1);

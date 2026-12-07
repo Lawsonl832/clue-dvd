@@ -4,7 +4,7 @@ import type { PhoneEliminations } from "../phone/types";
 import { emptyEliminations, generateHostToken, generateReconnectToken } from "../phone/utils";
 import { botNameForSuspect, pickFreeSuspect } from "./bots";
 import { newPassageSeed, passageOutcome, passageRandom, type PassageOutcome } from "./passage";
-import { makeSearch, pickSearchRooms, SEARCH_COUNT_IN_MS, SEARCH_LOOK_MS, type SearchChallenge } from "./search-room";
+import { makeSearch, pickSearchRooms, pickSearchScene, SEARCH_COUNT_IN_MS, SEARCH_LOOK_MS, type SearchChallenge } from "./search-room";
 import {
   destinations, EVIDENCE_ROOM, initialCardIds, itemIds,
   type CaseCards, type Command, type Destination, type Rules, type SuggestionCards,
@@ -73,7 +73,7 @@ export type PublicMoment = { id: string; turn: number; title: string; message: s
   | { kind: "turn-in"; turnInId: string; scope: TurnInAnnouncement["scope"]; roomId?: string; playerIds?: string[] }
   | { kind: "accusation"; playerId: string; suspectId: string; correctCount: number; surrenderCount?: number }
   | { kind: "passage"; outcome: PassageOutcome; playerId: string; targetPlayerId?: string }
-  | { kind: "search"; playerId: string; suspectId: string; sceneId: string; correct: boolean; question: string; answer: string;
+  | { kind: "search"; playerId: string; suspectId: string; sceneId: string; roomId: string; correct: boolean;
       box: [number, number, number, number] }
 );
 
@@ -162,7 +162,7 @@ export interface Table {
   inspectorNoteTurns?: number[];
   observations?: Observation[];
   search?: SearchChallenge & { playerId: string; turn: number; startedAt?: number };
-  /** Item 173: the two rooms this game uses, and every question asked so far. */
+  /** Item 173: the two board rooms with a search this game, and every question asked so far. */
   searchRooms?: string[];
   searchAsked?: string[];
   lockedPaths?: Deal["lockedPaths"];
@@ -323,7 +323,7 @@ function deal(table: Table, command: Deal) {
   table.locationTurnInAfterClue = command.locationTurnInAfterClue;
   table.inspectorNoteTurns = command.inspectorNoteTurns;
   table.observations = command.observations;
-  table.searchRooms = pickSearchRooms();
+  table.searchRooms = pickSearchRooms(searchableRooms());
   table.searchAsked = [];
   table.lockedPaths = command.lockedPaths;
   table.inspectorNotes = inspectorNotes.map((text, index) => ({ id: `note${index + 1}`, text }));
@@ -674,9 +674,11 @@ export function advanceCaseClock(table: Table, now: number): boolean {
 }
 
 /** Item 173: the game's two rooms that this player has not yet searched correctly. */
+const searchableRooms = () => LOCATIONS.map(({ id }) => id);
+const isDevCase = (table: Table) => table.caseProgress?.settings.theme.id === "DEV01";
+
 function searchRoomsFor(table: Table, player: Player): string[] {
-  // Games dealt before item 173 pick their two rooms at the first search.
-  if (!table.searchRooms) return ["unpicked"];
+  if (!table.searchRooms) return [];
   return table.searchRooms.filter((sceneId) => !(player.searchSolved ?? []).includes(sceneId));
 }
 
@@ -1107,14 +1109,15 @@ function apply(table: Table, audience: Audience, command: Command, now: number):
       const cardId = correct ? searchReward(table, player) : null;
       player.lastSearch = { turn: turn.number, sceneId: search.sceneId, question: search.question, choices: search.choices,
         choice: command.choice, answer: search.answer, cardId };
-      if (correct) (player.searchSolved ??= []).push(search.sceneId);
-      // Everyone learns whether the search worked; the main screen zooms in on the proof. The card stays private.
+      if (correct) (player.searchSolved ??= []).push(player.roomId);
+      // Owner: everyone learns only right or wrong, with the main screen zoomed in on the proof. The question, the
+      // answer and the card stay private so the questions stay fresh.
       enqueueMoment(table, {
         id: `search-${turn.number}-${player.id}`, turn: turn.number, kind: "search",
         title: correct ? "Well spotted" : "Missed it",
-        message: `${player.name} ${correct ? "got it right" : "got it wrong"}. ${search.question} ${search.choices[search.answer]}.`,
-        playerId: player.id, suspectId: player.suspectId, sceneId: search.sceneId, correct,
-        question: search.question, answer: search.choices[search.answer], box: search.box,
+        message: `${player.name} searched the room and ${correct ? "got it right" : "got it wrong"}.`,
+        playerId: player.id, suspectId: player.suspectId, sceneId: search.sceneId, roomId: player.roomId, correct,
+        box: search.box,
       });
       (player.observations ??= []).push({ turn: turn.number, roomId: player.roomId, cardId });
       table.search = undefined;
@@ -1191,11 +1194,11 @@ function apply(table: Table, audience: Audience, command: Command, now: number):
     case "search-room":
       if (player.roomId === EVIDENCE_ROOM) throw new TableError(409, "There is nothing to search in the Evidence Room");
       table.suggestion = null;
-      table.searchRooms ??= pickSearchRooms();
-      const open = searchRoomsFor(table, player);
-      if (!open.length) throw new TableError(409, "You have already solved both rooms");
-      const sceneId = open[Math.floor(Math.random() * open.length)];
-      table.search = { ...makeSearch(sceneId, table.searchAsked ?? []), playerId: player.id, turn: turn.number, startedAt: now };
+      table.searchRooms ??= pickSearchRooms(searchableRooms());
+      if (!searchRoomsFor(table, player).includes(player.roomId)) throw new TableError(409, "There is nothing to search in this room");
+      const dev = isDevCase(table);
+      table.search = { ...makeSearch(pickSearchScene(dev), table.searchAsked ?? [], Math.random, dev),
+        playerId: player.id, turn: turn.number, startedAt: now };
       (table.searchAsked ??= []).push(table.search.questionId);
       turn.phase = "observation";
       break;
@@ -1288,7 +1291,7 @@ function turnActions(table: Table, player: Player | undefined, moves: Destinatio
   if (player.roomId === EVIDENCE_ROOM) actions.push("accuse");
   if (butlerAvailable(table)) actions.push("summon-butler");
   if (itemInRoom(table, player.roomId)) actions.push("look-at-item");
-  if (player.roomId !== EVIDENCE_ROOM && searchRoomsFor(table, player).length) actions.push("search-room");
+  if (searchRoomsFor(table, player).includes(player.roomId)) actions.push("search-room");
   if (availableNotes(table).length) {
     actions.push("read-inspector-note");
   }
@@ -1346,6 +1349,8 @@ export function snapshot(table: Table, audience: Audience) {
       nextInterruptionAt: interruptionDeadline(table),
       inspectorNoteIds: availableNotes(table).map(({ id }) => id),
       itemRooms: (table.observations ?? []).flatMap(({ cardId, roomId }) => cardId ? [roomId] : []),
+      /** Item 173: the two board rooms that hold a search this game (marked on the boards). */
+      searchRooms: table.searchRooms ?? [],
       turn: table.turn ? { ...table.turn, legalDestinations, actions: turnActions(table, activePlayer, legalDestinations) } : null,
       suggestion: suggestion ? publicSuggestion(suggestion) : null,
       disproofSteps,
