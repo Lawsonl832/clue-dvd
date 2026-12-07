@@ -1942,13 +1942,21 @@ struct HostScreen: View {
                     Image(uiImage: image).resizable().scaledToFill()
                 }
             }
-            .frame(width: 1140, height: 640)
+            .frame(width: 960, height: 540)
             .clipShape(RoundedRectangle(cornerRadius: 20))
             .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Manor.metal, lineWidth: 2.4) }
             .shadow(color: .black.opacity(0.7), radius: 30, y: 12)
             (Text(Cards.name(culprit)).foregroundStyle(Manor.lightGold) + Text(" is taken into custody.").foregroundStyle(Manor.cream))
-                .font(Manor.quote(40))
-            control("Continue", .dismiss, primary: true) { continueEnvelope() }
+                .font(Manor.quote(38))
+            // Owner (Dec 7): the arrest and what really happened show together.
+            if let closing = model.closing, !closing.isEmpty {
+                Text(closing)
+                    .font(Manor.quote(30)).foregroundStyle(Manor.cream)
+                    .multilineTextAlignment(.center).lineSpacing(6)
+                    .frame(maxWidth: 1400)
+                    .minimumScaleFactor(0.6)
+            }
+            control("Finish Game", .dismiss, primary: true) { finishGame() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .transition(.opacity)

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyCommand, joinTable, newTable, type Table } from "./model";
 import { commandSchema, createSchema } from "./rules";
+import { SCENE_FOR_ROOM } from "./search-room";
 
 const solution = { suspectId: "S01", itemId: "I01", locationId: "L01", timeId: "T01" };
 const host = { role: "host" } as const;
@@ -71,5 +72,18 @@ describe("Search the Room rules (owner, Dec 6)", () => {
     }
     const clues = (table.players.find(({ id }) => id === searcher.id)!.observations ?? []).filter(({ cardId }) => cardId);
     expect(clues).toHaveLength(2);
+  });
+
+  it("shows each search room's own photo (owner, Dec 7)", () => {
+    for (let run = 0; run < 30; run++) {
+      const { table, searcher } = game();
+      for (const roomId of table.searchRooms!) {
+        table.players.find(({ id }) => id === searcher.id)!.roomId = roomId;
+        apply(table, { role: "player", playerId: searcher.id }, { type: "search-room", turn: table.turn!.number });
+        expect(table.search!.sceneId).toBe(SCENE_FOR_ROOM[roomId]);
+        apply(table, { role: "player", playerId: searcher.id }, { type: "answer-observation", turn: table.turn!.number, choice: (table.search!.answer + 1) % table.search!.choices.length });
+        backTo(table, searcher.id);
+      }
+    }
   });
 });

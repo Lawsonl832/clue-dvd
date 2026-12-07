@@ -43,8 +43,21 @@ export function pickSearchRooms(roomIds: readonly string[], random: () => number
  */
 export const DEV_SEARCH = { sceneId: "dining-room", questionId: "dining-candles-count" };
 
-export function pickSearchScene(dev: boolean, random: () => number = Math.random): string {
+/** Owner (Dec 7): each board room shows its own painted photo. */
+export const SCENE_FOR_ROOM: Record<string, string> = {
+  L01: "hall", L02: "lounge", L03: "dining-room", L04: "kitchen", L05: "ballroom", L06: "conservatory",
+  L07: "billiard-room", L08: "library", L09: "study", L10: "rose-garden", L11: "fountain",
+};
+
+/** Board rooms that have a photo and checked questions, so they can hold a search. */
+export function searchableRoomIds(): string[] {
+  return Object.entries(SCENE_FOR_ROOM).filter(([, scene]) => (searchBank[scene]?.length ?? 0) > 0).map(([roomId]) => roomId);
+}
+
+export function pickSearchScene(dev: boolean, roomId?: string, random: () => number = Math.random): string {
   if (dev && searchBank[DEV_SEARCH.sceneId]) return DEV_SEARCH.sceneId;
+  const own = roomId ? SCENE_FOR_ROOM[roomId] : undefined;
+  if (own && searchBank[own]?.length) return own;
   const scenes = searchScenes.filter((scene) => searchBank[scene].length > 0);
   return scenes[Math.floor(random() * scenes.length)];
 }

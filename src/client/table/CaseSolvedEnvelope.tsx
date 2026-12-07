@@ -92,7 +92,9 @@ export function CaseSolvedEnvelope({ table, onDone }: { table: PublicTable; onDo
             sizes="(min-width: 700px) 1100px, 100vw" alt="" onError={hideBroken} />
         </div>
         <p className="env-arrest-caption"><b>{cardNames[culprit]}</b> is taken into custody.</p>
-        <button type="button" className="phone-button" onClick={() => (table.closing ? setStory(true) : onDone())} autoFocus>Continue</button>
+        {/* Owner (Dec 7): the arrest and what really happened show together. */}
+        {table.closing && <p className="env-arrest-story"><span className="env-story-kicker">What really happened</span>{table.closing}</p>}
+        <button type="button" className="phone-button" onClick={onDone} autoFocus>Done</button>
       </div>}
       {story && <div className="env-story" role="document" aria-label="What really happened">
         <span className="env-story-kicker">❖ What really happened</span>

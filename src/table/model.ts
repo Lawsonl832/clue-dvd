@@ -4,7 +4,7 @@ import type { PhoneEliminations } from "../phone/types";
 import { emptyEliminations, generateHostToken, generateReconnectToken } from "../phone/utils";
 import { botNameForSuspect, pickFreeSuspect } from "./bots";
 import { newPassageSeed, passageOutcome, passageRandom, type PassageOutcome } from "./passage";
-import { makeSearch, pickSearchRooms, pickSearchScene, SEARCH_COUNT_IN_MS, SEARCH_LOOK_MS, type SearchChallenge } from "./search-room";
+import { makeSearch, pickSearchRooms, pickSearchScene, searchableRoomIds, SEARCH_COUNT_IN_MS, SEARCH_LOOK_MS, type SearchChallenge } from "./search-room";
 import {
   destinations, EVIDENCE_ROOM, initialCardIds, itemIds,
   type CaseCards, type Command, type Destination, type Rules, type SuggestionCards,
@@ -749,7 +749,7 @@ function openSearchRooms(table: Table): string[] {
 }
 
 /** Item 173: the game's two rooms that this player has not yet searched correctly. */
-const searchableRooms = () => LOCATIONS.map(({ id }) => id);
+const searchableRooms = () => searchableRoomIds();
 /** A repeatable random stream from a string: each case gets its own rooms, the same case always the same ones. */
 function seededRandom(seed: string) {
   let state = [...seed].reduce((hash, char) => Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0, 2166136261);
@@ -1278,7 +1278,7 @@ function apply(table: Table, audience: Audience, command: Command, now: number):
       table.searchRooms ??= pickSearchRooms(searchableRooms());
       if (!searchRoomsFor(table, player).includes(player.roomId)) throw new TableError(409, "There is nothing to search in this room");
       const dev = isDevCase(table);
-      table.search = { ...makeSearch(pickSearchScene(dev), table.searchAsked ?? [], Math.random, dev),
+      table.search = { ...makeSearch(pickSearchScene(dev, player.roomId), table.searchAsked ?? [], Math.random, dev),
         playerId: player.id, turn: turn.number, startedAt: now };
       (table.searchAsked ??= []).push(table.search.questionId);
       turn.phase = "observation";

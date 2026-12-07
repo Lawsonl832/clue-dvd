@@ -1183,3 +1183,8 @@ html:has(.ins-stage) .dock-bank, html:has(.sr-stage) .dock-bank, html:has(.sr-re
 .env-arrest-caption b { color: #ffdf84; }
 .env-stage:has(.env-arrest) > :not(.env-arrest):not(.env-backdrop) { filter: blur(5px) saturate(.8); opacity: .35; }
 @media (min-width: 700px) { .env-arrest-caption { font-size: 1.5rem; } }
+.env-arrest { overflow-y: auto; align-content: start; }
+.env-arrest-frame { margin-top: 8px; }
+.env-arrest-story { margin: 0; max-width: 42rem; display: grid; gap: 6px; font: italic 1.02rem/1.55 Georgia, serif; color: #f4ead9;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .8); }
+@media (min-width: 700px) { .env-arrest-story { font-size: 1.25rem; } }
