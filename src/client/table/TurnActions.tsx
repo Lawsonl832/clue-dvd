@@ -254,8 +254,8 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
               go: () => { void command({ type: "summon-butler", turn: turn!.number }); } })} />}
           {/* Item 172 (owner): "Search the Room" replaces "Look at the Item". */}
           {can("search-room") && <ActionTile icon="observe" index={tile++} wide={wideIfLast()} disabled={disabled}
-            title="Search the Room" hint="Watch the main screen, answer right, see a card"
-            onClick={() => setConfirm({ title: "Search the room?", line: "A room in the manor slides past for a few moments. Then it is gone and Inspector Brown asks one question about it. Answer right and you see one card that is not in your hand.",
+            title="Search the Room" hint="Test your eye for a valuable clue"
+            onClick={() => setConfirm({ title: "Search the room?", line: "Test your investigative skills for a chance at a valuable clue.",
               go: () => { void command({ type: "search-room", turn: turn!.number }); } })} />}
           {can("read-inspector-note") && unread.map((id) => <ActionTile key={id} icon="note" index={tile++} wide={wideIfLast()} disabled={disabled}
             title={`Inspector’s Note ${id.at(-1)}`} hint="Read it privately · only you see it"
@@ -272,7 +272,7 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
         {lastConfirm.current && <div className="ui-sheet-body turn-spend" role="alertdialog" aria-label={lastConfirm.current.title}>
           <span className="ui-kicker"><Icon name="end" size={14} /> This uses your turn</span>
           <h3 className="ui-sheet-title">{lastConfirm.current.title}</h3>
-          <p>{lastConfirm.current.line} You will not be able to make a suggestion or accusation afterward this turn.</p>
+          <p>{lastConfirm.current.line}</p>
           <div className="table-picker-actions">
             <button type="button" className="phone-button secondary" onClick={() => setConfirm(null)}>Not yet</button>
             <button type="button" className="phone-button" disabled={disabled} onClick={() => { const { go } = lastConfirm.current!; setConfirm(null); go(); }}>Yes, use my turn</button>

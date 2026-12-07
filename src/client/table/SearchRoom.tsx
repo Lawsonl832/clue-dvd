@@ -43,7 +43,7 @@ export function SearchChallenge({ search, question, choices, disabled, onAnswer 
       {stage !== "done" ? <>
         <h2 className="sr-title">Eyes on the main screen</h2>
         <p className="sr-count" aria-live="polite">{stage === "count" ? count : left}</p>
-        <p className="sr-hint">{stage === "count" ? "The room appears on the main screen in a moment." : "Remember everything you can. Then one question, here on your phone."}</p>
+        <p className="sr-hint">{stage === "count" ? "Watch closely." : "Remember everything."}</p>
       </> : <>
         <h2 className="sr-title sr-question">{question}</h2>
         <div className="sr-choices">
