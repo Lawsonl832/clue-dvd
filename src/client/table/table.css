@@ -840,3 +840,11 @@ html.phone-mode:has(.table-flight-received, .table-stage, .table-reveal) body { 
 /* Owner (Dec 7): searchable rooms carry a magnifying glass. */
 .table-room-item { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: rgba(20, 9, 26, .85);
   border: 1px solid rgba(242, 194, 48, .75); color: #f5d477; text-shadow: none; box-shadow: 0 0 8px rgba(242, 194, 48, .55); }
+/* Owner (Dec 7): tokens stand out on the photo board: a bright ring in the suspect's colour with a thin white edge,
+   and ~15% larger. (Applies to the web host and the phone map; the active token keeps its gold glow on top.) */
+.table-pawn { width: clamp(25px, 5.4cqi, 60px); }
+.table-pawn-solo { width: clamp(30px, 6.2cqi, 67px); }
+.table-pawn-medium { width: clamp(23px, 4.8cqi, 53px); }
+.table-pawn-crowd { width: clamp(21px, 4.1cqi, 46px); }
+.table-pawn-bank-wrap { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--pawn-color, #f2c230), 0 3px 8px 5px rgba(0, 0, 0, .45); }
+.table-pawn-active .table-pawn-bank-wrap { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--pawn-color, #f2c230), 0 0 0 7.5px #f3df94, 0 0 20px 8px var(--pawn-color, #f2c230); }

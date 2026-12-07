@@ -1122,6 +1122,11 @@ struct MansionBoard: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: diameter, height: diameter)
+                    // Owner (Dec 7): a bright ring in the suspect's colour with a thin white edge, so it pops off the board.
+                    .overlay { Circle().strokeBorder(Color.white, lineWidth: 2) }
+                    .padding(4)
+                    .background(accent, in: Circle())
+                    .shadow(color: .black.opacity(0.5), radius: 6, y: 3)
                     .accessibilityHidden(true)
             } else {
                 let bezelWidth = max(3.5, diameter * 0.115)
@@ -1147,11 +1152,12 @@ struct MansionBoard: View {
 
     private func pawnFace(_ player: PublicTable.Player, active: Bool, roomId: String, crowd: Int, size: CGSize) -> some View {
         let accent = Manor.accent(player.suspectId)
+        // Owner (Dec 7): ~15% larger so faces read from the couch.
         let diameter: CGFloat = {
-            if crowd >= 7 { return max(34, min(42, size.width * 0.036)) }
-            if crowd >= 4 { return max(38, min(48, size.width * 0.042)) }
-            if crowd <= 1 { return max(46, min(60, size.width * 0.054)) }
-            return max(42, min(54, size.width * 0.047))
+            if crowd >= 7 { return max(39, min(48, size.width * 0.041)) }
+            if crowd >= 4 { return max(44, min(55, size.width * 0.048)) }
+            if crowd <= 1 { return max(53, min(69, size.width * 0.062)) }
+            return max(48, min(62, size.width * 0.054))
         }()
         let shortName = player.name.split(separator: " ").first.map(String.init) ?? player.name
         return pawnMedallion(suspectId: player.suspectId, accent: accent, diameter: diameter, active: active)
