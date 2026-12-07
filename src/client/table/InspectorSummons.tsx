@@ -83,7 +83,7 @@ export function InspectorNote({ id, text, onCluepad, onClose }: { id: string; te
         <span className="memo-clip" aria-hidden="true" />
         <span className="memo-stamp" aria-hidden="true"><img src={pickArt(INSPECTOR_ART, `note-${id}`)} alt="" /></span>
         <h2 id="memo-title" className="memo-title">Inspector’s Note {number}</h2>
-        <p className="memo-text">{text}</p>
+        <p className="memo-text">{text.replace(/^\s*inspector[’']s note\s*\d*\s*[:.-]\s*/i, "")}</p>
         <p className="memo-sign">— Insp. Brown, Scotland Yard</p>
       </article>
       <p className="memo-foot">Filed in your Notes and the Case File.</p>
