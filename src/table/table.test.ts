@@ -208,14 +208,16 @@ describe("digital table rules", () => {
     second.hand = ["S03", "T03"];
     third.hand = ["S04"];
     apply(table, host, { type: "interruption", interruption: { type: "turn_in_card", message: "Turn in", interruptionCount: 1 } });
-    apply(table, player(second.id), {
-      type: "choose-turn-in", turn: 1, turnInId: table.lastTurnIn!.id, cardId: "S03",
-    });
+    // Owner (Dec 6): every detective is asked, from the first interruption on.
+    for (const [who, cardId] of [[second, "S03"], [third, "S04"]] as const) {
+      apply(table, player(who.id), { type: "choose-turn-in", turn: 1, turnInId: table.lastTurnIn!.id, cardId });
+    }
     apply(table, host, { type: "continue-moment", momentId: table.moments![0].id });
     apply(table, player(first.id), { type: "leave" });
     expect(table.turnIn).toBeNull();
-    expect(table.turn).toMatchObject({ number: 2, playerId: second.id });
-    expect(table.evidence).toEqual(expect.arrayContaining(["S02", "T02", "S03"]));
+    expect(table.turn).toMatchObject({ playerId: second.id });
+    expect(third.retired).toBe(true);
+    expect(table.evidence).toEqual(expect.arrayContaining(["S02", "T02", "S03", "S04"]));
   });
 
   it("deals each non-solution card exactly once and draws Pantry items privately", () => {
@@ -512,26 +514,25 @@ describe("digital table rules", () => {
     });
     interrupt(1);
     const announcement = snapshot(table, host).table.turnIn!;
-    expect(announcement.scope).toBe("most-cards");
+    expect(announcement.scope).toBe("everyone");
     expect(players[0].retired).toBe(true);
     expect(snapshot(table, player(players[0].id))).toMatchObject({ me: { turnIn: null } });
     const choose = (index: number, cardId: string, turnInId = announcement.id) => apply(table, player(players[index].id), {
       type: "choose-turn-in", turn: table.lastTurnIn!.turn, turnInId, cardId,
     });
+    // Owner (Dec 6): everyone still holding cards turns one in; turning in your last card puts you out.
+    choose(1, "S04");
     choose(2, "T05");
     apply(table, host, { type: "continue-moment", momentId: table.moments![0].id });
-    expect(table.players.map(({ retired }) => retired)).toEqual([true, false, false]);
+    expect(table.players.map(({ retired }) => retired)).toEqual([true, true, false]);
     interrupt(2);
     const second = snapshot(table, host).table.turnIn!;
-    choose(1, "S04", second.id);
     choose(2, "L03", second.id);
     apply(table, host, { type: "continue-moment", momentId: table.moments![0].id });
     expect(table.players.map(({ hand }) => hand)).toEqual([[], [], []]);
     expect(table.players.every(({ retired }) => retired)).toBe(true);
     expect(snapshot(table, host).table).toMatchObject({ status: "finished", revealedSolution: solution, turn: null, turnIn: null });
-    expect(snapshot(table, host).table.publicCardEvents.at(-1)?.cards).toEqual([
-      { cardId: "S04", playerId: players[1].id }, { cardId: "L03", playerId: players[2].id },
-    ]);
+    expect(snapshot(table, host).table.publicCardEvents.at(-1)?.cards).toEqual([{ cardId: "L03", playerId: players[2].id }]);
   });
 
   it("advances past a retired active player and preserves legacy public evidence", () => {
@@ -546,10 +547,11 @@ describe("digital table rules", () => {
     });
     const turnIn = snapshot(table, host).table.turnIn!;
     const choice = { type: "choose-turn-in", turn: 1, turnInId: turnIn.id, cardId: "S04" };
-    expect(snapshot(table, player(players[2].id))).toMatchObject({ me: { turnIn: null } });
-    expect(() => apply(table, player(players[2].id), { ...choice, cardId: "T05" })).toThrow("did not ask you");
+    expect(snapshot(table, player(players[0].id))).toMatchObject({ me: { turnIn: null } });
     apply(table, player(players[1].id), choice);
+    apply(table, player(players[2].id), { ...choice, cardId: "T05" });
     apply(table, host, { type: "continue-moment", momentId: table.moments![0].id });
+    expect(players[2].retired).toBe(true);
     expect(table.turn).toMatchObject({ number: 2, playerId: players[1].id, phase: "move" });
     expect(snapshot(table, host).table.publicCardEvents[0]).toMatchObject({
       type: "legacy-evidence", cards: oldEvidence.map((cardId) => ({ cardId, playerId: null })),
@@ -1006,7 +1008,7 @@ describe("digital table HTTP and socket privacy", () => {
     const inspector = await request(`${path}/interruption`, "POST", {
       interruption: { type: "turn_in_card", interruptionCount: 1, message: "The most cards." },
     }, hostToken);
-    expect((await inspector.json<PublicSnapshot>()).table.turnIn).toMatchObject({ scope: "most-cards", interruptionCount: 1 });
+    expect((await inspector.json<PublicSnapshot>()).table.turnIn).toMatchObject({ scope: "everyone", interruptionCount: 1 });
   });
 
   it("auto-advances a public reading queue after reconnect without pausing play", async () => {

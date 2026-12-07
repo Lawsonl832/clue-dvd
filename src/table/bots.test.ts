@@ -369,7 +369,7 @@ describe("practice bots", () => {
     expect(await h.fireAlarm(table.code)).toBe(true);
     const view = await (await h.request(path)).json<PublicSnapshot>();
     expect(view.table.startedAt).toBe(openedAt);
-    expect(view.table.turnIn).toMatchObject({ interruptionCount: 1, scope: "most-cards" });
+    expect(view.table.turnIn).toMatchObject({ interruptionCount: 1, scope: "everyone" });
     expect(view.table.nextInterruptionAt).toBeNull();
     expect(view.table.turn?.legalDestinations).toEqual([]);
     expect(h.alarmTime(table.code)).toBe(openedAt + TABLE_IDLE_MS);

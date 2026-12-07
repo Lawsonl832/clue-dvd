@@ -184,7 +184,7 @@ describe("original game parity", () => {
     advanceDisproof(table, resolvedAt);
     expect(advanceCaseClock(table, resolvedAt)).toBe(true);
     const announcement = table.lastTurnIn!;
-    expect(announcement).toMatchObject({ turn: 2, scope: "most-cards", interruptionCount: 1 });
+    expect(announcement).toMatchObject({ turn: 2, scope: "everyone", interruptionCount: 1 });
     const result = snapshot(table, host).table.moments[0];
     expect(result.kind).toBe("suggestion");
     expect(advanceCaseClock(table, result.expiresAt!)).toBe(true);

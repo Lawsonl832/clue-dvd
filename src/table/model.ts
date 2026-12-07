@@ -669,9 +669,8 @@ export function advanceCaseClock(table: Table, now: number): boolean {
   if (deadline !== null && now >= deadline && atTurnBoundary(table)) {
     const count = timedInterruptionCount(table) + 1;
     const intro = `Inspector Brown interrupts ${progress.settings.theme.name}.`;
-    const instruction = count === 1
-      ? "The player with the most cards must turn in one card face up in the Evidence Room. If two or more players are tied for the most cards, each tied player must turn in one card."
-      : "Each player must turn in one card face up in the Evidence Room.";
+    // Owner (Dec 6): every interruption, from the first at 60 minutes, makes every detective turn in a card.
+    const instruction = "Each player must turn in one card face up in the Evidence Room.";
     takeInterruption(table, {
       type: "interruption",
       interruption: { type: "turn_in_card", message: `${intro} ${instruction} If you have no cards left, you are eliminated.`, interruptionCount: count },
@@ -862,8 +861,8 @@ function takeInterruption(table: Table, { interruption }: Extract<Command, { typ
   }
   retireEmptyHands(table);
   const active = table.players.filter(({ retired }) => !retired);
-  const scope = interruptionCount === 1 ? "most-cards" : "everyone";
-  const minimum = scope === "most-cards" ? Math.max(1, ...active.map(({ hand }) => hand.length)) : 1;
+  const scope = "everyone";
+  const minimum = 1;
   const playerIds = active.filter(({ hand }) => hand.length >= minimum).map(({ id }) => id);
   const announcement = { id: crypto.randomUUID(), turn: turn.number, type, scope, message, interruptionCount } as const;
   if (!playerIds.length) {
