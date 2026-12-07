@@ -14,6 +14,12 @@ for folder in suspects items locations times ui; do
         /usr/bin/sips -s format jpeg -s formatOptions 85 -Z "$limit" "$source" --out "$output/${name%.png}.jpg" >/dev/null
     done
 done
+# Item 172: Search the Room scenes.
+for scene in "$images/search"/*-1600.webp; do
+    [[ -f "$scene" ]] || continue
+    base=${scene##*/}
+    cp "$scene" "$output/search-${base%-1600.webp}.webp"
+done
 /usr/bin/sips -s format jpeg -s formatOptions 85 -Z 800 "$images/Back of card design.png" \
     --out "$output/Back of card design.jpg" >/dev/null
 # Card Asset Bank (FEEDBACK #38 / docs/digital/CARD_BANK.md):

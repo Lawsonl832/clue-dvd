@@ -127,7 +127,7 @@ export function buildTimeline(table: PublicTable, me: PlayerView, memory: Timeli
   for (const observation of me.observations) {
     push({
       key: `obs-${observation.turn}-${observation.roomId}`, turn: observation.turn, order: order.observe, icon: "observe",
-      group: "clues", private: true, who: "You", title: `examined the item in the ${cardNames[observation.roomId] ?? "room"}`,
+      group: "clues", private: true, who: "You", title: `searched the ${cardNames[observation.roomId] ?? "room"}`,
       body: observation.cardId ? undefined : "The observation did not identify the card.",
       cards: observation.cardId ? [observation.cardId] : undefined,
     });

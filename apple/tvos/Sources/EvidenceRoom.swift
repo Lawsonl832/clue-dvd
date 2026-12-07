@@ -172,7 +172,7 @@ struct TurnInBanner: View {
             let matched = table.visibleDisproofStep?.canDisprove == true || table.activeSuggestion?.responderId != nil
             return ("text.bubble.fill", matched ? "Can Prove Wrong" : "Checking")
         case .observation:
-            return ("eye.fill", "Observation")
+            return ("eye.fill", "Searching")
         case .surrender:
             return ("hammer.fill", "Surrender")
         case .complete:

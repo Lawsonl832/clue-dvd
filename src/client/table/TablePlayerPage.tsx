@@ -11,6 +11,7 @@ import { cardNames, pawnColors, sortHand } from "./data";
 import { cardHaptic } from "./haptics";
 import { HandDock } from "./HandDock";
 import { InspectorSummons } from "./InspectorSummons";
+import { SearchResultSheet } from "./SearchRoom";
 import { AccusationReveal, useAccusationReveal } from "./AccusationReveal";
 import { Cluepad } from "./Cluepad";
 import { PrivateNotes, SolvedCase } from "./PlayerNotebook";
@@ -403,6 +404,7 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
           <span><small>Turn {banner}</small><strong>Your turn</strong></span>
         </div>}
         {notebook}
+        <SearchResultSheet code={code} playerId={me.playerId} result={(me as { lastSearch?: Parameters<typeof SearchResultSheet>[0]["result"] }).lastSearch} />
         {dock && <HandDock cards={sortHand(me.hand)} choices={dock.choices} prompt={dock.prompt} verb={dock.verb} note={dock.note}
           push={"push" in dock ? dock.push : undefined} stage={"stage" in dock ? dock.stage : undefined}
           away={away} returning={returning} onChoose={dock.choose} disabled={busy || !online} />}

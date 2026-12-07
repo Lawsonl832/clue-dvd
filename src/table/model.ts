@@ -4,6 +4,7 @@ import type { PhoneEliminations } from "../phone/types";
 import { emptyEliminations, generateHostToken, generateReconnectToken } from "../phone/utils";
 import { botNameForSuspect, pickFreeSuspect } from "./bots";
 import { newPassageSeed, passageOutcome, passageRandom, type PassageOutcome } from "./passage";
+import { makeSearch, SEARCH_COUNT_IN_MS, SEARCH_LOOK_MS, type SearchChallenge } from "./search-room";
 import {
   destinations, EVIDENCE_ROOM, initialCardIds, itemIds,
   type CaseCards, type Command, type Destination, type Rules, type SuggestionCards,
@@ -32,6 +33,8 @@ type CaseProgress = {
   dramaticEvents: GeneratedScenario["dramaticEvents"];
 };
 type ObservationResult = { turn: number; roomId: string; cardId: string | null };
+/** Item 172: the searcher's last "Search the Room" result, kept so the phone can show it after the turn moves on. */
+type SearchResult = { turn: number; sceneId: string; question: string; choices: string[]; choice: number; answer: number; cardId: string | null };
 type SentCard = { suggestionId: string; playerId: string; cardId: string };
 type ShownCard = { suggestionId: string; responderId: string; cardId: string; turn: number; source?: "passage-peek" };
 type ReturnedCard = SentCard & { turn: number; reason: "acknowledged" | "automatic" };
@@ -90,6 +93,7 @@ interface Player {
   sentCards?: SentCard[];
   returnedCards?: ReturnedCard[];
   observations?: ObservationResult[];
+  lastSearch?: SearchResult;
   surrenderCount?: number;
   lastButlerDraw?: { turn: number; cardId: string; source?: "passage" };
   privateVersion?: number;
@@ -153,6 +157,7 @@ export interface Table {
   locationTurnInAfterClue?: number;
   inspectorNoteTurns?: number[];
   observations?: Observation[];
+  search?: SearchChallenge & { playerId: string; turn: number; startedAt?: number };
   lockedPaths?: Deal["lockedPaths"];
   evidence: string[];
   publicCardEvents?: PublicCardEvent[];
@@ -659,6 +664,14 @@ export function advanceCaseClock(table: Table, now: number): boolean {
   return syncCasePause(table, progress, now) || changed;
 }
 
+/** Item 172: one random card that is not in the searcher's hand, not in the solution and not already public. */
+function searchReward(table: Table, player: Player): string | null {
+  const solution = new Set(Object.values(table.solution ?? {}));
+  const evidence = new Set(table.evidence);
+  const pool = [...initialCardIds, ...itemIds].filter((id) => !player.hand.includes(id) && !solution.has(id) && !evidence.has(id));
+  return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+}
+
 function itemInRoom(table: Table, roomId: string) {
   return table.observations?.find((item) => item.roomId === roomId && item.cardId);
 }
@@ -1072,6 +1085,17 @@ function apply(table: Table, audience: Audience, command: Command, now: number):
   }
   if (turn.phase === "observation") {
     if (command.type !== "answer-observation") throw new TableError(409, "Finish the observation challenge");
+    const search = table.search;
+    if (search && search.playerId === player.id && search.turn === turn.number) {
+      const correct = command.choice === search.answer;
+      const cardId = correct ? searchReward(table, player) : null;
+      player.lastSearch = { turn: turn.number, sceneId: search.sceneId, question: search.question, choices: search.choices,
+        choice: command.choice, answer: search.answer, cardId };
+      (player.observations ??= []).push({ turn: turn.number, roomId: player.roomId, cardId });
+      table.search = undefined;
+      completeAction(table, turn);
+      return null;
+    }
     const item = itemInRoom(table, player.roomId);
     if (!item) throw new TableError(409, "That observation is unavailable");
     (player.observations ??= []).push({
@@ -1139,6 +1163,12 @@ function apply(table: Table, audience: Audience, command: Command, now: number):
       completeAction(table, turn);
       break;
     }
+    case "search-room":
+      if (player.roomId === EVIDENCE_ROOM) throw new TableError(409, "There is nothing to search in the Evidence Room");
+      table.suggestion = null;
+      table.search = { ...makeSearch(), playerId: player.id, turn: turn.number, startedAt: now };
+      turn.phase = "observation";
+      break;
     case "look-at-item":
       if (!itemInRoom(table, player.roomId)) throw new TableError(409, "There is no item to inspect in this room");
       table.suggestion = null;
@@ -1167,7 +1197,8 @@ function privateSnapshot(table: Table, player: Player) {
     nextDisproofAlarm(table) === null
     ? matchingCards(player, suggestion.cards)
     : [];
-  const challenge = table.turn?.phase === "observation" && table.turn.playerId === player.id
+  const searching = table.turn?.phase === "observation" && table.search?.playerId === player.id ? table.search : undefined;
+  const challenge = table.turn?.phase === "observation" && table.turn.playerId === player.id && !searching
     ? itemInRoom(table, player.roomId) : undefined;
   const pending = table.pendingCardReturns ?? [];
   const turnIn = table.turnIn?.playerIds.includes(player.id) ? {
@@ -1190,7 +1221,9 @@ function privateSnapshot(table: Table, player: Player) {
     pendingSentCards: pending.filter(({ responderId }) => responderId === player.id)
       .map(({ suggestionId, playerId, cardId }) => ({ suggestionId, playerId, cardId })),
     returnedCards: player.returnedCards ?? [], turnIn, passageChoice,
-    observation: challenge ? { scene: challenge.scene, question: challenge.question, choices: challenge.choices } : null,
+    observation: searching ? { scene: "", sceneId: searching.sceneId, question: searching.question, choices: searching.choices }
+      : challenge ? { scene: challenge.scene, question: challenge.question, choices: challenge.choices } : null,
+    lastSearch: player.lastSearch ?? null,
     surrenderCount: player.surrenderCount ?? 0,
     surrenderOptions: table.turn?.phase === "surrender" && table.turn.playerId === player.id
       ? player.hand : [],
@@ -1225,6 +1258,7 @@ function turnActions(table: Table, player: Player | undefined, moves: Destinatio
   if (player.roomId === EVIDENCE_ROOM) actions.push("accuse");
   if (butlerAvailable(table)) actions.push("summon-butler");
   if (itemInRoom(table, player.roomId)) actions.push("look-at-item");
+  if (player.roomId !== EVIDENCE_ROOM) actions.push("search-room");
   if (availableNotes(table).length) {
     actions.push("read-inspector-note");
   }
@@ -1248,6 +1282,13 @@ export function snapshot(table: Table, audience: Audience) {
       leadPlayerId: leadDetective(table)?.id ?? null,
       startRequest: table.startRequest ?? null,
       positions: Object.fromEntries(table.players.map(({ suspectId, roomId }) => [suspectId, roomId])),
+      // Item 172: the main screen counts in, then shows the room; the searcher answers on their phone afterwards.
+      // Only the picture is public; the question and its answer stay private.
+      search: table.status === "active" && table.turn?.phase === "observation" && table.search ? {
+        playerId: table.search.playerId, sceneId: table.search.sceneId, countInMs: SEARCH_COUNT_IN_MS, lookMs: SEARCH_LOOK_MS,
+        // Negative once the room has been shown, so a reloaded phone goes straight to its question.
+        startsInMs: (table.search.startedAt ?? Date.now()) + SEARCH_COUNT_IN_MS - Date.now(),
+      } : null,
       evidence: table.evidence, pantryCount: table.pantry.length,
       publicCardEvents: publicCardEvents(table),
       turnIn: table.turnIn ? table.lastTurnIn! : null,

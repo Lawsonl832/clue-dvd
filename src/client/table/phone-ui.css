@@ -1194,3 +1194,4 @@ html:has(.ins-stage) .table-dock { visibility: hidden; }
 .dock-bank-card { animation-name: bank-rise; }
 @keyframes bank-rise { from { transform: translateY(38dvh) scale(.8); opacity: .2; } }
 @media (min-width: 700px) { .dock-bank-caption { font-size: 1rem; max-width: 36ch; } }
+

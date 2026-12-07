@@ -117,6 +117,13 @@ struct HostScreen: View {
             .disabled(modalIsOpen)
             .accessibilityHidden(modalIsOpen)
 
+            // Item 172 (owner): Search the Room plays on the TV for everyone; the searcher answers on their phone.
+            if stage == .active, let table = model.table, let search = table.search {
+                modalScrim.ignoresSafeArea().transition(.opacity)
+                TVSearchShowcase(search: search, name: table.playerName(search.playerId))
+                    .id("\(search.playerId)-\(search.sceneId)-\(table.turn?.number ?? 0)")
+                    .transition(.opacity)
+            }
             // Item 167 (owner): while the accuser's phone flips the winning accusation, the TV shows the same four cards
             // and lights the four seals in step, then the envelope follows. No blank board in between.
             if stage == .active, let table = model.table, table.status == .finished, let winner = table.winner,
@@ -1153,7 +1160,7 @@ struct HostScreen: View {
                 return "\(table.playerName(responderId)) can prove \(table.playerName(suggestion.playerId)) wrong."
             }
             return "Checking detectives around the table…"
-        case .observation: return "A detective is attempting an observation challenge."
+        case .observation: return "A detective is searching the room."
         case .surrender: return "Waiting for cards to be surrendered to the Evidence Room."
         case .complete: return isBot ? "Bot is finishing its turn…" : "Confirm the end of your turn on your phone."
         }
@@ -2134,5 +2141,56 @@ EmptyView()
                 try? await Task.sleep(nanoseconds: 380_000_000)
             }
         }
+    }
+}
+
+
+/// Item 172: count in, then the room slides past from left to right, then "answering on their phone".
+@MainActor struct TVSearchShowcase: View {
+    let search: PublicTable.Search
+    let name: String
+    @State private var start = Date()
+    @State private var panned = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.2)) { context in
+            let showAt = start.addingTimeInterval(search.startsInMs / 1000)
+            let doneAt = showAt.addingTimeInterval(search.lookMs / 1000)
+            let now = context.date
+            VStack(spacing: 30) {
+                Text("❖  \(name.uppercased()) SEARCHES THE ROOM")
+                    .font(Manor.display(26)).tracking(3.6).foregroundStyle(Manor.lightGold)
+                if now < showAt {
+                    Text("\(max(1, Int(ceil(showAt.timeIntervalSince(now)))))")
+                        .font(Manor.display(220)).foregroundStyle(Manor.lightGold)
+                        .shadow(color: Manor.gold.opacity(0.5), radius: 30)
+                    Text("Everyone watch closely.").font(Manor.quote(40)).foregroundStyle(Manor.cream)
+                } else if now < doneAt {
+                    scene
+                        .onAppear {
+                            withAnimation(reduceMotion ? nil : .linear(duration: search.lookMs / 1000)) { panned = true }
+                        }
+                } else {
+                    Text("\(name) is answering on their phone…").font(Manor.quote(48)).foregroundStyle(Manor.cream)
+                }
+            }
+        }
+    }
+
+    private var scene: some View {
+        let frameW: CGFloat = 1560, frameH: CGFloat = 760
+        let imageH: CGFloat = 1000, imageW: CGFloat = imageH * 16 / 9
+        return ZStack(alignment: .leading) {
+            if let image = Art.load(named: "search-\(search.sceneId)") {
+                Image(uiImage: image).resizable().frame(width: imageW, height: imageH)
+                    .offset(x: panned ? -(imageW - frameW) : 0)
+            }
+        }
+        .frame(width: frameW, height: frameH, alignment: .leading)
+        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Manor.metal, lineWidth: 2.4) }
+        .shadow(color: .black.opacity(0.7), radius: 30, y: 12)
     }
 }

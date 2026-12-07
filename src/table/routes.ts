@@ -53,7 +53,7 @@ table.patch(`${sessionPath}/pad`, async (c) => forward(c.env, c.req.param("code"
 }));
 table.post(`${sessionPath}/:action`, async (c) => {
   const action = c.req.param("action");
-  if (!["join", "leave", "rotate-code", "add-bot", "remove-bot", "request-start", "start", "deal", "move", "choose-passage-target", "suggest", "disprove", "ack-shown-card", "continue-moment", "interruption", "choose-turn-in", "summon-butler", "read-inspector-note", "look-at-item", "answer-observation", "accuse", "ack-accusation", "surrender", "end-turn", "close"].includes(action)) {
+  if (!["join", "leave", "rotate-code", "add-bot", "remove-bot", "request-start", "start", "deal", "move", "choose-passage-target", "suggest", "disprove", "ack-shown-card", "continue-moment", "interruption", "choose-turn-in", "summon-butler", "read-inspector-note", "look-at-item", "search-room", "answer-observation", "accuse", "ack-accusation", "surrender", "end-turn", "close"].includes(action)) {
     return c.json({ error: "Unknown table endpoint" }, 404);
   }
   return forward(c.env, c.req.param("code").toUpperCase(), action, {

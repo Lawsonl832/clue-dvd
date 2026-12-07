@@ -16,6 +16,7 @@ import { PlayingCardFrame, PublicReveal, usePublicReveals } from "./PublicCards"
 import { useInspectorSchedule } from "./useInspectorSchedule";
 import { cardImages, cardNames, categories, pawnColors, pickerOrder } from "./data";
 import { useTable } from "./useTable";
+import { SearchShowcase, type PublicSearch } from "./SearchRoom";
 import "./host.css";
 
 function HostDisproofSequence({
@@ -521,6 +522,13 @@ export default function TableHostPage({ code, onMusicPauseChange }: {
           }) : undefined}
         />
       </div>}
+      {table && !ended && (() => {
+        // Item 172: Search the Room plays here for the whole table; the searcher answers on their phone.
+        const search = (table as { search?: PublicSearch | null }).search;
+        if (!search) return null;
+        return <SearchShowcase key={`${search.playerId}-${search.sceneId}-${table.turn?.number}`} search={search}
+          name={table.players.find(({ id }) => id === search.playerId)?.name ?? "A detective"} />;
+      })()}
       {table && !ended && (
         <>
           <HostMomentStage

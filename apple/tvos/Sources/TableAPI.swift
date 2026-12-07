@@ -283,6 +283,15 @@ struct PublicTable: Decodable {
     let accusationHistory: [Accusation]?
     let winnerPlayerId: String?
     let revealedSolution: [String: String]?
+    /// Item 172: Search the Room plays on the main screen (count in, then the room slides past).
+    let search: Search?
+    struct Search: Decodable, Equatable {
+        let playerId: String
+        let sceneId: String
+        let countInMs: Double
+        let lookMs: Double
+        let startsInMs: Double
+    }
     let opening: String?
     let closing: String?
 

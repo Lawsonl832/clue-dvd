@@ -12,11 +12,15 @@ import { Icon, type IconName } from "./icons";
 import { Sheet } from "./Sheet";
 import { cluepadGuide } from "./cluepad-guide";
 import { Cluepad } from "./Cluepad";
+import { SearchChallenge, type PublicSearch } from "./SearchRoom";
 
-function Observation({ challenge, disabled, onAnswer }: {
-  challenge: NonNullable<PlayerView["observation"]>; disabled: boolean; onAnswer: (choice: number) => void;
+function Observation({ challenge, search, disabled, onAnswer }: {
+  challenge: NonNullable<PlayerView["observation"]>; search?: PublicSearch | null; disabled: boolean; onAnswer: (choice: number) => void;
 }) {
   const [ready, setReady] = useState(false);
+  const sceneId = (challenge as { sceneId?: string }).sceneId;
+  if (sceneId && search) return <SearchChallenge search={search} question={challenge.question} choices={challenge.choices}
+    disabled={disabled} onAnswer={onAnswer} />;
   return (
     <Sheet open label="Inspector’s observation challenge" tone="gold">
       <div className="ui-sheet-body turn-observe">
@@ -75,7 +79,7 @@ function activity(table: PublicTable, viewerId: string) {
     case "move": return "is choosing where to go";
     case "action": return `is in the ${room}, deciding what to do`;
     case "disprove": return "made a suggestion"; // no waiting or choosing text while a card is picked (owner item 98)
-    case "observation": return `is examining the item in the ${room}`;
+    case "observation": return `is searching the ${room}`;
     case "surrender": return "is surrendering cards after a wrong accusation";
     case "complete": return "is wrapping up the turn";
     default: return "is thinking";
@@ -177,7 +181,7 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
   const noteLocked = !table.inspectorNoteIds.includes("note2") && !me.inspectorNotes.some((note) => note.id === "note2");
   const unread = table.inspectorNoteIds.filter((id) => !me.inspectorNotes.some((note) => note.id === id));
   // Half-width tiles pair up; a lone last one stretches across so the grid never ends with a hole.
-  const halfTiles = (can("summon-butler") && table.butlerAvailable ? 1 : 0) + (can("look-at-item") && table.itemRooms.includes(room) ? 1 : 0)
+  const halfTiles = (can("summon-butler") && table.butlerAvailable ? 1 : 0) + (can("search-room") ? 1 : 0)
     + (can("read-inspector-note") ? unread.length + (noteLocked ? 1 : 0) : 0);
   let half = 0;
   const wideIfLast = () => ++half === halfTiles && halfTiles % 2 === 1;
@@ -248,9 +252,11 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
             title="Summon the Butler" hint="Ashe testifies to the whole table"
             onClick={() => setConfirm({ title: "Summon the Butler?", line: "Ashe will testify to the whole table.",
               go: () => { void command({ type: "summon-butler", turn: turn!.number }); } })} />}
-          {can("look-at-item") && table.itemRooms.includes(room) && <ActionTile icon="observe" index={tile++} wide={wideIfLast()} disabled={disabled}
-            title="Look at the Item" hint="Examine what was left in this room"
-            onClick={() => { void command({ type: "look-at-item", turn: turn!.number }); }} />}
+          {/* Item 172 (owner): "Search the Room" replaces "Look at the Item". */}
+          {can("search-room") && <ActionTile icon="observe" index={tile++} wide={wideIfLast()} disabled={disabled}
+            title="Search the Room" hint="Study a room, answer right, see a card"
+            onClick={() => setConfirm({ title: "Search the room?", line: "A room in the manor slides past for a few moments. Then it is gone and Inspector Brown asks one question about it. Answer right and you see one card that is not in your hand.",
+              go: () => { void command({ type: "search-room", turn: turn!.number }); } })} />}
           {can("read-inspector-note") && unread.map((id) => <ActionTile key={id} icon="note" index={tile++} wide={wideIfLast()} disabled={disabled}
             title={`Inspector’s Note ${id.at(-1)}`} hint="Read it privately · only you see it"
             onClick={() => setConfirm({ title: `Read Inspector’s Note ${id.at(-1)}?`, line: "Inspector Brown will show it to you alone.",
@@ -274,7 +280,7 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
         </div>}
       </Sheet>
       {turn && isMine && turn.phase === "observation" && me.observation && <Observation challenge={me.observation}
-        disabled={disabled} onAnswer={(choice) => { void command({ type: "answer-observation", turn: turn.number, choice }); }} />}
+        search={(table as { search?: PublicSearch | null }).search} disabled={disabled} onAnswer={(choice) => { void command({ type: "answer-observation", turn: turn.number, choice }); }} />}
       {/* Item 156: surrendering happens in the hand dock (slide a card up and out); no separate panel. */}
       {canEnd && !choosingAction && <div className="turn-tiles">
         <ActionTile icon="end" tone="gold" index={0} wide disabled={disabled} title="End Turn" hint="Pass to the next detective" onClick={endTurn} />

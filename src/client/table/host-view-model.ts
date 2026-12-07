@@ -153,7 +153,7 @@ export function formatLiveNarration(
   } else if (turn.phase === "observation") {
     icon = "observation";
     phaseLabel = "Observation";
-    narration = `${suspectName} examines a facedown item in the ${roomName}…`;
+    narration = `${suspectName} is searching the ${roomName}…`;
   } else if (turn.phase === "surrender") {
     icon = "accusation";
     phaseLabel = "Evidence Surrender";
