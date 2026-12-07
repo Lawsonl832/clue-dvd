@@ -32,6 +32,8 @@ struct HostScreen: View {
     @State private var audio = TableAudio()
     @State private var revealed: Set<String> = []
     @FocusState private var focus: Focus?
+    /// Item 170: Continue on the solved envelope lays "what really happened" over it, then Finish Game returns to the menu.
+    @State private var envelopeStory = false
 
     private var stage: Stage {
         guard model.session != nil else { return .home }
@@ -87,8 +89,21 @@ struct HostScreen: View {
                     case .active: if let table = model.table { active(table) }
                     case .envelope: if let table = model.table {
                         // Item 169: Continue is the screen's own Manor control, bound to the TV focus, so the remote lands on it.
-                        CaseEnvelopeReveal(table: table, onDone: { focus = .continueMoment }) {
-                            control("Continue", .continueMoment, primary: true) { model.finishEnvelope() }
+                        ZStack {
+                            CaseEnvelopeReveal(table: table, onDone: {
+                                focus = .continueMoment
+                                #if DEBUG && targetEnvironment(simulator)
+                                if ProcessInfo.processInfo.environment["CLUE_TEST_AUTOCONTINUE"] == "1" {
+                                    Task { try? await Task.sleep(nanoseconds: 3_000_000_000); continueEnvelope() }
+                                }
+                                #endif
+                            }) {
+                                control("Continue", .continueMoment, primary: true) { continueEnvelope() }
+                                .disabled(envelopeStory)
+                            }
+                            .blur(radius: envelopeStory ? 9 : 0)
+                            .opacity(envelopeStory ? 0.4 : 1)
+                            if envelopeStory { solvedStory }
                         }
                     }
                     case .ending: if let table = model.table { ending(table) }
@@ -1799,6 +1814,39 @@ struct HostScreen: View {
     private func dismissSheet() {
         sheet = nil
         model.error = nil
+    }
+
+    private func continueEnvelope() {
+        if model.closing?.isEmpty == false {
+            withAnimation(.easeInOut(duration: 0.8)) { envelopeStory = true }
+            Task { try? await Task.sleep(nanoseconds: 300_000_000); focus = .dismiss }
+        } else { finishGame() }
+    }
+
+    private func finishGame() {
+        envelopeStory = false
+        model.finishEnvelope()
+        model.leave()
+    }
+
+    private var solvedStory: some View {
+        VStack(spacing: 34) {
+            Text("❖  WHAT REALLY HAPPENED")
+                .font(Manor.display(26)).tracking(3.6).foregroundStyle(Manor.lightGold)
+            Text(model.closing ?? "")
+                .font(Manor.quote(40))
+                .foregroundStyle(Manor.cream)
+                .multilineTextAlignment(.center)
+                .lineSpacing(10)
+                .frame(maxWidth: 1400)
+                .shadow(color: .black.opacity(0.85), radius: 14, y: 3)
+                .minimumScaleFactor(0.6)
+            control("Finish Game", .dismiss, primary: true) { finishGame() }
+        }
+        .padding(.horizontal, 90)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RadialGradient(colors: [Manor.abyss.opacity(0.35), Manor.abyss.opacity(0.75)], center: .center, startRadius: 80, endRadius: 1100))
+        .transition(.opacity)
     }
 
     private func goBack() {

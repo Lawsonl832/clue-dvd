@@ -153,7 +153,12 @@ struct PublicMoment: Identifiable {
     private(set) var envelopeFinished = false
     func finishEnvelope() { envelopeFinished = true }
     private(set) var showingSetup = false
-    var closing: String? { table?.closing ?? session?.read("ending") }
+    var closing: String? {
+        #if DEBUG && targetEnvironment(simulator)
+        if let test = ProcessInfo.processInfo.environment["CLUE_TEST_CLOSING"], !test.isEmpty, table?.winnerPlayerId != nil { return test }
+        #endif
+        return table?.closing ?? session?.read("ending")
+    }
     private(set) var move: BoardMove?
     private(set) var lastMove: BoardMove?
     private var publicReveals: [PublicTable.PublicCardEvent] = []
