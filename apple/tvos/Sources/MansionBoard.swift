@@ -126,7 +126,9 @@ struct BoardLayoutConfig {
               let config = try? JSONDecoder().decode(BundleFile.self, from: data) else {
             return fallbackPlaceholder
         }
-        return config.scan.hasScanImage ? config.scan : config.placeholder
+        // Owner (Dec 7): the board photo is off until a better one replaces it; the drawn board shows instead.
+        let boardPhotoEnabled = false
+        return boardPhotoEnabled && config.scan.hasScanImage ? config.scan : config.placeholder
     }()
 
     private static let fallbackPlaceholder = LayoutSpec(
@@ -1056,19 +1058,40 @@ struct MansionBoard: View {
         .accessibilityHidden(true)
     }
 
+    /// Owner (Dec 7): the Butler's Pantry as a small fanned stack of face-down cards with the count on top.
     private var pantryBadge: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "rectangle.on.rectangle")
-                .font(.system(size: 19, weight: .semibold))
-            Text("Pantry · \(table.pantryCount)")
-                .font(Manor.display(22))
+        VStack(spacing: 6) {
+            ZStack(alignment: .topTrailing) {
+                ZStack {
+                    ForEach(0..<min(3, max(1, table.pantryCount)), id: \.self) { index in
+                        CardBackArt()
+                            .frame(width: 46, height: 68)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Manor.gold.opacity(0.6), lineWidth: 1) }
+                            .rotationEffect(.degrees(Double(index - 1) * 9))
+                            .offset(x: CGFloat(index - 1) * 9)
+                            .shadow(color: .black.opacity(0.55), radius: 4, y: 3)
+                    }
+                }
+                .opacity(table.pantryCount == 0 ? 0.35 : 1)
+                Text("\(table.pantryCount)")
+                    .font(Manor.display(22)).fontWeight(.bold)
+                    .foregroundStyle(Manor.abyss)
+                    .frame(minWidth: 34, minHeight: 34)
+                    .background(LinearGradient(colors: [Color(red: 1, green: 0.87, blue: 0.52), Manor.gold], startPoint: .top, endPoint: .bottom), in: Circle())
+                    .overlay { Circle().strokeBorder(Color.white.opacity(0.5), lineWidth: 1) }
+                    .shadow(color: Manor.gold.opacity(0.6), radius: 8)
+                    .offset(x: 16, y: -12)
+            }
+            Text("BUTLER’S PANTRY")
+                .font(Manor.display(13)).tracking(2.2)
+                .foregroundStyle(Manor.lightGold)
+                .shadow(color: .black.opacity(0.8), radius: 3)
         }
-        .foregroundStyle(Manor.lightGold)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 7)
-        .background(Manor.boxImperial.opacity(0.92), in: Capsule())
-        .overlay { Capsule().strokeBorder(Manor.gold.opacity(0.55), lineWidth: 1) }
-        .shadow(color: .black.opacity(0.6), radius: 6)
+        .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 8)
+        .background(Manor.boxImperial.opacity(0.82), in: RoundedRectangle(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Manor.gold.opacity(0.45), lineWidth: 1) }
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Butler’s Pantry, \(table.pantryCount) cards")
     }
 

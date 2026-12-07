@@ -53,8 +53,8 @@ function passageTable(seed: number, turnMode = "dvd") {
 
 describe("secret passage outcomes", () => {
   it.each([
-    [0, "peek"], [0.44999, "peek"], [0.45, "clear"], [0.74999, "clear"],
-    [0.75, "dropped-evidence"], [0.89999, "dropped-evidence"], [0.9, "lost"], [0.99999, "lost"],
+    [0, "clear"], [0.69999, "clear"], [0.7, "peek"], [0.79999, "peek"],
+    [0.8, "dropped-evidence"], [0.89999, "dropped-evidence"], [0.9, "lost"], [0.99999, "lost"],
   ] as const)("maps roll %s to %s", (roll, outcome) => {
     expect(passageOutcome(roll)).toBe(outcome);
   });
@@ -85,7 +85,7 @@ describe("secret passage outcomes", () => {
   });
 
   it("asks a bot to choose a valid target and skips peeking when the last target leaves", () => {
-    const { table, players: [mover, empty, target] } = passageTable(0);
+    const { table, players: [mover, empty, target] } = passageTable(2);
     empty.hand = [];
     apply(table, player(mover.id), passageMove);
     const view = snapshot(table, player(mover.id)) as BotView;
@@ -102,7 +102,7 @@ describe("secret passage outcomes", () => {
   });
 
   it("skips the peek choice if nobody else has cards", () => {
-    const { table, players: [mover, empty, retired] } = passageTable(0);
+    const { table, players: [mover, empty, retired] } = passageTable(2);
     empty.hand = [];
     retired.retired = true;
     apply(table, player(mover.id), passageMove);
@@ -111,7 +111,7 @@ describe("secret passage outcomes", () => {
   });
 
   it.each([false, true])("a bot drops a valid card and the last card retires the mover (last card: %s)", (lastCard) => {
-    const { table, players: [mover, next] } = passageTable(20);
+    const { table, players: [mover, next] } = passageTable(30);
     mover.hand = lastCard ? ["T02"] : ["T02", "T03"];
     apply(table, player(mover.id), passageMove);
     const choice = chooseBotCommand(snapshot(table, player(mover.id)) as BotView);
@@ -130,7 +130,7 @@ describe("secret passage outcomes", () => {
   });
 
   it("finishes the case when a passage drop retires the last detective", () => {
-    const { table, players: [mover, ...others] } = passageTable(20);
+    const { table, players: [mover, ...others] } = passageTable(30);
     mover.hand = ["T02"];
     for (const seat of others) seat.retired = true;
     apply(table, player(mover.id), passageMove);
@@ -793,7 +793,7 @@ describe("digital table HTTP and socket privacy", () => {
     expect(new Set(recordings).size).toBe(1);
   });
 
-  it.each([0, 20])("persists passage choices, publishes only intended cards and accepts retries (seed %s)", async (seed) => {
+  it.each([2, 30])("persists passage choices, publishes only intended cards and accepts retries (seed %s)", async (seed) => {
     const { request, subscribe, restart, editTable } = harness();
     const { table, hostToken } = await (await request("", "POST", {
       rules: { startingSeat: "first" },
@@ -824,7 +824,7 @@ describe("digital table HTTP and socket privacy", () => {
     const moved = await response.json<PlayerSnapshot>();
     expect(moved.table).toMatchObject({ clockPaused: false, turn: { number: 1, phase: "action", actions: [] } });
     const choice = moved.me.passageChoice!;
-    expect(choice.outcome).toBe(seed === 0 ? "peek" : "dropped-evidence");
+    expect(choice.outcome).toBe(seed === 2 ? "peek" : "dropped-evidence");
     expect((await request(`${path}/summon-butler`, "POST", { turn: 1 }, mover.playerToken)).status).toBe(409);
     expect((await request(`${path}/interruption`, "POST", {
       interruption: { type: "turn_in_card", interruptionCount: 1, message: "Turn in one card." },
@@ -836,7 +836,7 @@ describe("digital table HTTP and socket privacy", () => {
     expect(moverSocket.messages.at(-1)).toMatchObject({ me: { passageChoice: choice } });
 
     const resolve = async (body: Record<string, unknown>, token = mover.playerToken) =>
-      request(`${path}/${seed === 0 ? "choose-passage-target" : "choose-turn-in"}`, "POST", body, token);
+      request(`${path}/${seed === 2 ? "choose-passage-target" : "choose-turn-in"}`, "POST", body, token);
     let command: Record<string, unknown>;
     if (choice.outcome === "peek") {
       expect(choice.targetPlayerIds).toEqual([target.me.playerId]);

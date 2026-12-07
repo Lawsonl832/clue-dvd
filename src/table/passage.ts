@@ -1,11 +1,11 @@
 /**
- * Owner (Dec 6): the passage is mostly a chance to peek at another detective's card. No Pantry cards from the passage
+ * Owner (Dec 7): most trips (70%) pass quietly; peek, dropped evidence and lost each 10%. No Pantry cards from the passage
  * ("found-item" stays in the type for old saves but is never drawn).
  */
 export const PASSAGE_OUTCOME_PERCENTAGES = {
-  peek: 45,
-  clear: 30,
-  "dropped-evidence": 15,
+  clear: 70,
+  peek: 10,
+  "dropped-evidence": 10,
   lost: 10,
   "found-item": 0,
 } as const;

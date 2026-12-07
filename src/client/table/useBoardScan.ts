@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { sessionPath } from "./api";
 
+/** Owner (Dec 7): the board photo is off until a better one replaces it; the drawn board (the "bones") shows instead. */
+const BOARD_PHOTO_ENABLED = false;
+
 export function useBoardScan(code: string, token: string | undefined, active: boolean) {
+  active = active && BOARD_PHOTO_ENABLED;
   const [loaded, setLoaded] = useState<{ code: string; token: string; url: string }>();
   useEffect(() => {
     if (!active || !token) return;
