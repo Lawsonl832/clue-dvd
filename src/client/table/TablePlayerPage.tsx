@@ -399,9 +399,7 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
       {turnIn && table?.status === "active" && <section className="phone-card phone-stack table-inspector-call" aria-label="Inspector Brown">
         <h2 className="phone-section-title">Inspector Brown</h2>
         {turnIn.message && <p>{turnIn.message}</p>}
-        <p className="table-status" role="status">{turnIn.selectedCardId
-          ? `You chose ${cardNames[turnIn.selectedCardId]}. It goes face up on the main screen once everyone has chosen.`
-          : "Slide a card up out of your hand, then confirm it."}</p>
+        {/* Item 183: the tray carries the instructions; no second copy here. */}
       </section>}
       {table && me && table.status !== "lobby" && <>
         {pop.head && needsContinue(pop.head) && table.status === "active" && !privateMoment && (() => {

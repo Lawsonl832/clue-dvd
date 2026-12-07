@@ -13,7 +13,7 @@ const actor = (playerId: string) => ({ role: "player" as const, playerId });
 const start = 1_000_000;
 const minutes = 60_000;
 
-function setup({ flexible = false, lockedRooms = [] as string[], playerCount = 3 } = {}) {
+function setup({ flexible = false, lockedRooms = [] as string[], playerCount = 3, paced = false } = {}) {
   const { scenario } = generateScenarioWithPlan({ themeId: "DEV01" });
   const butlerClues = Array.from({ length: 10 }, (_, index) => `Testimony ${index + 1}`);
   const table = newTable("ABCD23", createSchema.parse({
@@ -25,6 +25,8 @@ function setup({ flexible = false, lockedRooms = [] as string[], playerCount = 3
     clues: butlerClues.map((text, index) => ({ ...scenario.clues[0], text, type: "butler", position: index + 1 })),
     dramaticEvents: [{ afterClue: 4, description: "A dramatic entrance.", affectedSuspects: ["S04"] }],
   }, start);
+  // These parity checks predate the pacing schedule (item 182); it has its own tests below.
+  if (!paced) delete table.caseProgress!.paced;
   const deal = commandSchema.parse({
     type: "deal", solution: scenario.solution, butlerClues,
     inspectorNotes: ["A private first note.", "A private second note."],
@@ -266,5 +268,42 @@ describe("original game parity", () => {
       { correct: false, correctCount: 2, playerId: players[0].id, turn: 1 },
       { correct: false, correctCount: 2, playerId: players[1].id, turn: 2 },
     ]);
+  });
+});
+
+describe("pacing schedule (item 182)", () => {
+  const minutes = 60_000;
+  const passTurns = (table: ReturnType<typeof setup>["table"], players: ReturnType<typeof setup>["players"], rounds: number, now: number) => {
+    for (let index = 0; index < rounds * players.length; index++) {
+      const turn = table.turn!;
+      applyCommand(table, actor(turn.playerId), commandSchema.parse({ type: "end-turn", turn: turn.number }), now);
+    }
+  };
+  it("opens the Butler, the two search rooms and the two notes by case minute and round, in order", () => {
+    const { table, players } = setup({ flexible: true, paced: true });
+    const view = () => snapshot(table, host).table;
+    expect(view()).toMatchObject({ butlerAvailable: false, inspectorNoteIds: [], searchRooms: [] });
+    // Time alone is not enough: the round floor holds the Butler back.
+    advanceCaseClock(table, start + 6 * minutes);
+    expect(view().butlerAvailable).toBe(false);
+    passTurns(table, players, 1, start + 6 * minutes);
+    advanceCaseClock(table, start + 6 * minutes);
+    expect(view().butlerAvailable).toBe(true);
+    expect(view().searchRooms).toEqual([]);
+    passTurns(table, players, 2, start + 13 * minutes);
+    advanceCaseClock(table, start + 13 * minutes);
+    expect(view().searchRooms).toHaveLength(1);
+    passTurns(table, players, 3, start + 31 * minutes);
+    advanceCaseClock(table, start + 31 * minutes);
+    expect(view().inspectorNoteIds).toEqual(["note1"]);
+    passTurns(table, players, 2, start + 39 * minutes);
+    advanceCaseClock(table, start + 39 * minutes);
+    expect(view().searchRooms).toHaveLength(2);
+    passTurns(table, players, 1, start + 46 * minutes);
+    advanceCaseClock(table, start + 46 * minutes);
+    expect(view().inspectorNoteIds).toEqual(["note1", "note2"]);
+    expect(view().pacingLocked).toEqual([]);
+    const titles = (table.announcements ?? []).map(({ type }) => type);
+    expect(titles).toEqual(expect.arrayContaining(["butler_ready", "search_room", "inspector_note_available"]));
   });
 });

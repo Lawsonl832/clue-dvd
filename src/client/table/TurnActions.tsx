@@ -178,11 +178,16 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
 
   let tile = 0;
   // Inspector's Note 2 shows in the grid, greyed out, until it unlocks (owner item 101).
-  const noteLocked = !table.inspectorNoteIds.includes("note2") && !me.inspectorNotes.some((note) => note.id === "note2");
+  // Item 182: the pacing schedule lists what is still to come; those tiles show greyed out with "Not available yet".
+  const pacingLocked = (table as { pacingLocked?: string[] }).pacingLocked ?? [];
+  const lockedNotes = pacingLocked.length
+    ? (["note1", "note2"] as const).filter((id) => pacingLocked.includes(id))
+    : (!table.inspectorNoteIds.includes("note2") && !me.inspectorNotes.some((note) => note.id === "note2") && can("read-inspector-note") ? ["note2" as const] : []);
+  const butlerLocked = pacingLocked.includes("butler");
   const unread = table.inspectorNoteIds.filter((id) => !me.inspectorNotes.some((note) => note.id === id));
   // Half-width tiles pair up; a lone last one stretches across so the grid never ends with a hole.
-  const halfTiles = (can("summon-butler") && table.butlerAvailable ? 1 : 0) + (can("search-room") ? 1 : 0)
-    + (can("read-inspector-note") ? unread.length + (noteLocked ? 1 : 0) : 0);
+  const halfTiles = (can("summon-butler") && table.butlerAvailable ? 1 : 0) + (butlerLocked ? 1 : 0) + (can("search-room") ? 1 : 0)
+    + (can("read-inspector-note") ? unread.length : 0) + lockedNotes.length;
   let half = 0;
   const wideIfLast = () => ++half === halfTiles && halfTiles % 2 === 1;
 
@@ -261,8 +266,10 @@ export function TurnActions({ me, table, disabled, command, suggesterName, scanU
             title={`Inspector’s Note ${id.at(-1)}`} hint="Read it privately · only you see it"
             onClick={() => setConfirm({ title: `Read Inspector’s Note ${id.at(-1)}?`, line: "Inspector Brown will show it to you alone.",
               go: () => { void command({ type: "read-inspector-note", turn: turn!.number, noteId: id as "note1" | "note2" }); } })} />)}
-          {can("read-inspector-note") && noteLocked && <ActionTile icon="note" index={tile++} locked disabled onClick={() => {}}
-            title="Inspector’s Note 2" hint="Not available yet" />}
+          {butlerLocked && <ActionTile icon="butler" index={tile++} wide={wideIfLast()} locked disabled onClick={() => {}}
+            title="Summon the Butler" hint="Not available yet" />}
+          {lockedNotes.map((id) => <ActionTile key={`locked-${id}`} icon="note" index={tile++} wide={wideIfLast()} locked disabled onClick={() => {}}
+            title={`Inspector’s Note ${id.at(-1)}`} hint="Not available yet" />)}
           {can("accuse") && <ActionTile icon="accuse" tone="red" index={tile++} wide title="Make an Accusation"
             hint="Name all four. A wrong guess costs you cards" onClick={() => setPicking("accuse")} />}
           {canEnd && <ActionTile icon="end" tone="quiet" index={tile++} wide disabled={disabled} title="End Turn" hint="Pass to the next detective" onClick={endTurn} />}

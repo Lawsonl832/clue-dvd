@@ -21,6 +21,8 @@ type ButlerTestimony = { turn: number; text: string };
 type Announcement = { id: string; turn: number; message: string } & (
   | { type: "unlock_rooms"; roomIds: string[] }
   | { type: "inspector_note_available"; noteId: string }
+  | { type: "butler_ready" }
+  | { type: "search_room"; roomId: string }
   | { type: "dramatic_event"; affectedSuspects: string[] }
 );
 type CaseProgress = {
@@ -31,7 +33,18 @@ type CaseProgress = {
   totalClues: number;
   lockedRooms: string[];
   dramaticEvents: GeneratedScenario["dramaticEvents"];
+  /** Item 182: features opened by the pacing schedule so far (absent on games started before it: everything open). */
+  paced?: PaceKey[];
 };
+
+/**
+ * Item 182 (owner, Dec 6): a 60-90 minute game opens up in steps, like the DVD's cycles. Each step opens at its case
+ * minute (the case clock pauses while Inspector Brown collects cards) but only once every detective has had at least
+ * that many turns, so a fast table cannot race ahead and a slow one still moves along. Rooms and grounds open at 22
+ * minutes and Inspector Brown interrupts from 60 minutes (unchanged).
+ */
+const PACE = { butler: [5, 2], search1: [12, 3], note1: [30, 6], search2: [38, 8], note2: [45, 9] } as const;
+type PaceKey = keyof typeof PACE;
 type ObservationResult = { turn: number; roomId: string; cardId: string | null };
 /** Item 172: the searcher's last "Search the Room" result, kept so the phone can show it after the turn moves on. */
 type SearchResult = { turn: number; sceneId: string; question: string; choices: string[]; choice: number; answer: number; cardId: string | null;
@@ -544,6 +557,9 @@ function availableDestinations(table: Table, room: string, turn: number) {
 }
 
 function availableNotes(table: Table) {
+  if (table.caseProgress?.paced) {
+    return table.inspectorNotes.filter((_, index) => paceOpen(table, index === 0 ? "note1" : "note2"));
+  }
   if (table.caseProgress) {
     const { totalClues } = table.caseProgress;
     const revealed = totalClues - table.butlerClues.length;
@@ -554,7 +570,7 @@ function availableNotes(table: Table) {
 }
 
 function butlerAvailable(table: Table) {
-  if (!table.turn || table.turn.number < (table.butlerOnTurn ?? 1)) return false;
+  if (!table.turn || table.turn.number < (table.butlerOnTurn ?? 1) || !paceOpen(table, "butler")) return false;
   if (table.butlerClues.length > 0) return true;
   // Custom deals also allow a card-only summon when they run out of testimony.
   return !table.caseProgress && table.pantry.length > 0;
@@ -567,7 +583,19 @@ export function configureGeneratedCase(table: Table, scenario: GeneratedScenario
     totalClues: scenario.clues.filter(({ type }) => type === "butler").slice(0, 10).length,
     lockedRooms: [...new Set(scenario.lockedRooms ?? [])].filter((id) => LOCATIONS.some((room) => room.id === id)),
     dramaticEvents: scenario.dramaticEvents ?? [],
+    paced: [],
   };
+}
+
+/** Item 182: whether a paced feature is open (always, for custom deals and games started before pacing). */
+function paceOpen(table: Table, key: PaceKey): boolean {
+  const paced = table.caseProgress?.paced;
+  return !paced || paced.includes(key);
+}
+
+function caseRound(table: Table): number {
+  const active = Math.max(1, table.players.filter(({ retired }) => !retired).length);
+  return Math.floor(((table.turn?.number ?? 1) - 1) / active) + 1;
 }
 
 const MINUTE = 60_000;
@@ -607,7 +635,11 @@ export function nextCaseAlarm(table: Table, now: number): number | null {
   if (!progress || table.status !== "active" || caseClockPaused(table)) return null;
   const unlockAt = progress.startedAt + progress.pausedMs + 22 * MINUTE;
   const turnInAt = interruptionDeadline(table);
+  const base = progress.startedAt + progress.pausedMs;
+  const paceTimes = progress.paced ? (Object.entries(PACE) as [PaceKey, readonly [number, number]][])
+    .filter(([key]) => !progress.paced!.includes(key)).map(([, [minutes]]) => base + minutes * MINUTE).filter((at) => at > now) : [];
   const due = [
+    ...paceTimes,
     ...(progress.lockedRooms.length ? [unlockAt] : []),
     ...(turnInAt !== null && (turnInAt > now || atTurnBoundary(table)) ? [turnInAt] : []),
   ];
@@ -628,13 +660,34 @@ export function advanceCaseClock(table: Table, now: number): boolean {
     if (table.announcements?.some(({ id }) => id === announcement.id)) return;
     (table.announcements ??= []).push(announcement);
     const title = announcement.type === "unlock_rooms" ? "Rooms Unlocked"
-      : announcement.type === "dramatic_event" ? "Manor Development" : "Inspector Brown";
+      : announcement.type === "dramatic_event" ? "Manor Development"
+      : announcement.type === "butler_ready" ? "Ashe the Butler"
+      : announcement.type === "search_room" ? "A Room to Search" : "Inspector Brown";
     enqueueMoment(table, {
       id: `ann-${announcement.id}`, turn: announcement.turn, kind: "announcement",
       title, message: announcement.message, announcementType: announcement.type,
     });
     changed = true;
   };
+
+  if (progress.paced) {
+    const minutes = (now - progress.startedAt - progress.pausedMs) / MINUTE;
+    const round = caseRound(table);
+    for (const [key, [atMinutes, atRound]] of Object.entries(PACE) as [PaceKey, readonly [number, number]][]) {
+      if (progress.paced.includes(key) || minutes < atMinutes || round < atRound) continue;
+      progress.paced.push(key);
+      changed = true;
+      if (key === "butler" && table.butlerClues.length) {
+        announce({ id: "pace-butler", turn: turn.number, type: "butler_ready",
+          message: "Ashe the butler is ready to answer questions. Summon him from your phone." });
+      } else if (key === "search1" || key === "search2") {
+        const roomId = table.searchRooms?.[key === "search1" ? 0 : 1];
+        const name = LOCATIONS.find(({ id }) => id === roomId)?.name;
+        if (roomId && name) announce({ id: `pace-${key}`, turn: turn.number, type: "search_room", roomId,
+          message: `Inspector Brown has found something worth a closer look in the ${name}. Search the room to test your eye.` });
+      }
+    }
+  }
 
   const revealed = progress.totalClues - table.butlerClues.length;
   if (progress.lockedRooms.length && (
@@ -681,6 +734,11 @@ export function advanceCaseClock(table: Table, now: number): boolean {
   return syncCasePause(table, progress, now) || changed;
 }
 
+/** Item 182: search rooms open one at a time on the pacing schedule. */
+function openSearchRooms(table: Table): string[] {
+  return (table.searchRooms ?? []).filter((_, index) => paceOpen(table, index === 0 ? "search1" : "search2"));
+}
+
 /** Item 173: the game's two rooms that this player has not yet searched correctly. */
 const searchableRooms = () => LOCATIONS.map(({ id }) => id);
 /** A repeatable random stream from a string: each case gets its own rooms, the same case always the same ones. */
@@ -691,8 +749,7 @@ function seededRandom(seed: string) {
 const isDevCase = (table: Table) => table.caseProgress?.settings.theme.id === "DEV01";
 
 function searchRoomsFor(table: Table, player: Player): string[] {
-  if (!table.searchRooms) return [];
-  return table.searchRooms.filter((sceneId) => !(player.searchSolved ?? []).includes(sceneId));
+  return openSearchRooms(table).filter((sceneId) => !(player.searchSolved ?? []).includes(sceneId));
 }
 
 /** Item 172: one random card that is not in the searcher's hand, not in the solution and not already public. */
@@ -842,7 +899,7 @@ function scheduleLocationTurnIn(table: Table, turn: Turn): boolean {
   startTurnIn(table, {
     id: crypto.randomUUID(), turn: turn.number, type: "turn_in_card", scope: "location",
     roomId: room.id, playerIds,
-    message: `Inspector Brown calls on the detectives in the ${room.name}. ${names} must each turn in one card face up in the Evidence Room.`,
+    message: `Inspector Brown calls on the detectives in the ${room.name}. ${names} must ${players.length === 1 ? "" : "each "}turn in one card face up in the Evidence Room.`,
   }, playerIds);
   return true;
 }
@@ -1366,7 +1423,9 @@ export function snapshot(table: Table, audience: Audience) {
       inspectorNoteIds: availableNotes(table).map(({ id }) => id),
       itemRooms: (table.observations ?? []).flatMap(({ cardId, roomId }) => cardId ? [roomId] : []),
       /** Item 173: the two board rooms that hold a search this game (marked on the boards). */
-      searchRooms: table.searchRooms ?? [],
+      searchRooms: openSearchRooms(table),
+      /** Item 182: features still waiting on the pacing schedule (phones show them greyed out). */
+      pacingLocked: table.caseProgress?.paced ? (Object.keys(PACE) as PaceKey[]).filter((key) => !paceOpen(table, key)) : [],
       passageWalk: table.status === "active" ? table.passageWalk ?? null : null,
       turn: table.turn ? { ...table.turn, legalDestinations, actions: turnActions(table, activePlayer, legalDestinations) } : null,
       suggestion: suggestion ? publicSuggestion(suggestion) : null,

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { Card } from "./Card";
 import { cardNames } from "./data";
 import { reduce, rest } from "./hand-gesture";
@@ -323,7 +324,8 @@ export function HandDock({ cards, choices = [], prompt = "Choose which card to s
       </div>}
       {note && !choosing && !push && <p className={`table-dock-note${push ? " table-dock-note-push" : ""}`} role="status">{note}
         {noteAction && <button type="button" className="table-link table-dock-note-action" onClick={noteAction.onClick}>{noteAction.label}</button>}</p>}
-      {push && <PushTray bank={push} cardW={cardW} disabled={disabled} caption={note} />}
+      {/* Item 183: the tray lives on top of the page (it floats mid-screen), never under the notebook's cards. */}
+      {push && createPortal(<PushTray bank={push} cardW={cardW} disabled={disabled} caption={note} />, document.body)}
       <div className="table-dock-fan" ref={fanRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
         onPointerUp={onPointerUp} onPointerCancel={(event) => { setDrag(0); dispatch({ type: "cancel", id: event.pointerId }); }}
         onLostPointerCapture={(event) => { setDrag(0); dispatch({ type: "cancel", id: event.pointerId }); }}>
