@@ -1477,8 +1477,11 @@ struct HostScreen: View {
             Ornament().frame(width: 360)
 
             if let search = moment.search {
-                TVSearchProof(sceneId: search.sceneId, box: search.box, correct: search.correct,
-                              question: search.question, answer: search.answer)
+                // Item 175 (owner): the table sees only right or wrong; the close-up is on the searcher's phone.
+                Text(search.correct ? "✓  RIGHT" : "✗  WRONG")
+                    .font(Manor.display(64)).tracking(6)
+                    .foregroundStyle(search.correct ? Manor.lightGold : Manor.red)
+                    .padding(.vertical, 30)
             } else if let art = moment.art {
                 // Double-beveled brass frame with Art Deco corner ticks per THEME.md §7.5
                 ZStack {

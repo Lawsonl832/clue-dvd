@@ -34,7 +34,8 @@ type CaseProgress = {
 };
 type ObservationResult = { turn: number; roomId: string; cardId: string | null };
 /** Item 172: the searcher's last "Search the Room" result, kept so the phone can show it after the turn moves on. */
-type SearchResult = { turn: number; sceneId: string; question: string; choices: string[]; choice: number; answer: number; cardId: string | null };
+type SearchResult = { turn: number; sceneId: string; question: string; choices: string[]; choice: number; answer: number; cardId: string | null;
+  box?: [number, number, number, number] };
 type SentCard = { suggestionId: string; playerId: string; cardId: string };
 type ShownCard = { suggestionId: string; responderId: string; cardId: string; turn: number; source?: "passage-peek" };
 type ReturnedCard = SentCard & { turn: number; reason: "acknowledged" | "automatic" };
@@ -1108,7 +1109,7 @@ function apply(table: Table, audience: Audience, command: Command, now: number):
       const correct = command.choice === search.answer;
       const cardId = correct ? searchReward(table, player) : null;
       player.lastSearch = { turn: turn.number, sceneId: search.sceneId, question: search.question, choices: search.choices,
-        choice: command.choice, answer: search.answer, cardId };
+        choice: command.choice, answer: search.answer, cardId, box: search.box };
       if (correct) (player.searchSolved ??= []).push(player.roomId);
       // Owner: everyone learns only right or wrong, with the main screen zoomed in on the proof. The question, the
       // answer and the card stay private so the questions stay fresh.

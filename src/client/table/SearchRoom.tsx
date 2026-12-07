@@ -72,7 +72,8 @@ export function SearchShowcase({ search, name }: { search: PublicSearch; name: s
   );
 }
 
-type SearchResult = { turn: number; sceneId: string; question: string; choices: string[]; choice: number; answer: number; cardId: string | null };
+type SearchResult = { turn: number; sceneId: string; question: string; choices: string[]; choice: number; answer: number; cardId: string | null;
+  box?: [number, number, number, number] };
 
 /** The result, shown once per search: the card you earned, or the answer you missed. */
 export function SearchResultSheet({ code, playerId, result }: { code: string; playerId: string; result: SearchResult | null | undefined }) {
@@ -91,6 +92,7 @@ export function SearchResultSheet({ code, playerId, result }: { code: string; pl
       <div className="ui-sheet-body sr-result">
         <span className="ui-kicker"><Icon name="lock" size={12} /> Only you · Search the room</span>
         <h3 className="ui-sheet-title">{right ? "Well spotted, detective" : "Not quite"}</h3>
+        {result.box && <SearchProof sceneId={result.sceneId} box={result.box} correct={right} />}
         {right && result.cardId ? <>
           <div className="sr-result-card"><Card id={result.cardId} size="fill" sizes="200px" label={cardNames[result.cardId]} /></div>
           <p>{cardNames[result.cardId]} is <b>not</b> part of the solution. It is not in your hand; whose it is, you will have to find out.
@@ -104,24 +106,21 @@ export function SearchResultSheet({ code, playerId, result }: { code: string; pl
 }
 
 /**
- * Item 173: the proof. The whole room shows for a moment, then the view zooms in on the part that holds the answer.
- * box = [x, y, w, h] as fractions of the picture.
+ * Item 175 (owner): the proof, on the searcher's phone only. A tight crop of just the part of the room that holds the
+ * answer (box = [x, y, w, h] as fractions of the picture), so little else of the room is seen again.
  */
 export function SearchProof({ sceneId, box, correct }: { sceneId: string; box: [number, number, number, number]; correct: boolean }) {
-  const [zoomed, setZoomed] = useState(false);
-  useEffect(() => { const timer = window.setTimeout(() => setZoomed(true), 900); return () => window.clearTimeout(timer); }, []);
   const [x, y, w, h] = box;
-  const scale = Math.min(3.2, Math.max(1, Math.min(1 / w, 1 / h) * 0.85));
-  const clamp = (centre: number) => Math.min(1 - 0.5 / scale, Math.max(0.5 / scale, centre));
-  const cx = clamp(x + w / 2), cy = clamp(y + h / 2);
+  const pos = (start: number, size: number) => (size >= 1 ? 0 : (start / (1 - size)) * 100);
   return (
     <figure className={`sr-proof${correct ? " sr-proof-right" : " sr-proof-wrong"}`}>
-      <div className="sr-proof-frame">
-        <img src={sceneSrc(sceneId, 1600)} alt="" style={{
-          transform: zoomed ? `scale(${scale}) translate(${(0.5 - cx) * 100}%, ${(0.5 - cy) * 100}%)` : "none",
-        }} />
-      </div>
-      <figcaption>{correct ? "✓ Right" : "✗ Wrong"}</figcaption>
+      <div className="sr-proof-frame" style={{
+        aspectRatio: `${(w * 16) / (h * 9)}`,
+        width: `min(100%, 340px, calc(46dvh * ${(w * 16) / (h * 9)}))`,
+        backgroundImage: `url(${sceneSrc(sceneId, 1600)})`,
+        backgroundSize: `${100 / w}% ${100 / h}%`,
+        backgroundPosition: `${pos(x, w)}% ${pos(y, h)}%`,
+      }} />
     </figure>
   );
 }

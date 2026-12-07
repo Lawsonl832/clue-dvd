@@ -39,13 +39,8 @@ html:has(.sr-stage) .table-dock { visibility: hidden; }
 .sr-host .sr-kicker { font-size: 1rem; }
 @keyframes sr-in { from { opacity: 0; } }
 @keyframes sr-card-in { from { transform: translateY(40px) scale(1.2); opacity: 0; } }
-/* 173: the proof zoom after a search. */
-.sr-proof { margin: 6px auto 0; display: grid; gap: 10px; justify-items: center; width: min(92vw, 900px); }
-.sr-proof-frame { width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 16px; border: 2px solid rgba(242, 194, 48, .6);
-  box-shadow: 0 16px 36px rgba(0, 0, 0, .6); }
+/* 175: the proof crop on the searcher's phone. */
+.sr-proof { margin: 4px auto 0; width: 100%; display: grid; justify-items: center; }
+.sr-proof-frame { background-repeat: no-repeat; border-radius: 12px;
+  border: 2px solid rgba(242, 194, 48, .6); box-shadow: 0 12px 28px rgba(0, 0, 0, .55); animation: sr-card-in .5s ease-out both; }
 .sr-proof-wrong .sr-proof-frame { border-color: rgba(214, 74, 46, .7); }
-.sr-proof-frame img { width: 100%; height: 100%; object-fit: cover; display: block; transform-origin: 50% 50%;
-  transition: transform 1.6s cubic-bezier(.4, 0, .2, 1); }
-.sr-proof figcaption { font: 1.15rem Georgia, serif; color: #f4ead9; }
-.sr-proof figcaption b { color: #ffdf84; }
-@media (prefers-reduced-motion: reduce) { .sr-proof-frame img { transition: none; } }

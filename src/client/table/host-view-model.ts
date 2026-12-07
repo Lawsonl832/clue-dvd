@@ -397,7 +397,7 @@ export function toHostMoment(
       return {
         id: moment.id, kind: "search", ...timing, eyebrow: "Search the room",
         title: moment.correct ? `${name} got it right` : `${name} got it wrong`,
-        body: moment.correct ? "Here is what they spotted." : "Here is what they missed.", tone: moment.correct ? "gold" : "alert",
+        body: moment.correct ? "Well spotted. Only they know what they saw." : "The room keeps its secrets.", tone: moment.correct ? "gold" : "alert",
         suspectId: moment.suspectId, playerName: name,
         search: { sceneId: moment.sceneId, box: moment.box, correct: moment.correct },
       };
