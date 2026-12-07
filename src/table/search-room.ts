@@ -41,7 +41,7 @@ export function pickSearchRooms(roomIds: readonly string[], random: () => number
  * Owner (Dec 6): the developer test case always uses the same photo and the same single question, so the owner can
  * test the feature without seeing the real questions.
  */
-export const DEV_SEARCH = { sceneId: "dining-room", questionId: "" };
+export const DEV_SEARCH = { sceneId: "dining-room", questionId: "dining-candles-count" };
 
 export function pickSearchScene(dev: boolean, random: () => number = Math.random): string {
   if (dev && searchBank[DEV_SEARCH.sceneId]) return DEV_SEARCH.sceneId;
