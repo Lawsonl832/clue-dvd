@@ -99,6 +99,8 @@ interface Player {
   lastSearch?: SearchResult;
   /** Item 173: rooms this player has searched correctly (closed to them for the rest of the game). */
   searchSolved?: string[];
+  /** Item 176: cards of this player that someone peeked at through a secret passage (they slide out and back). */
+  peekedCards?: { passageId: string; peekerId: string; cardId: string; turn: number }[];
   surrenderCount?: number;
   lastButlerDraw?: { turn: number; cardId: string; source?: "passage" };
   privateVersion?: number;
@@ -166,6 +168,8 @@ export interface Table {
   /** Item 173: the two board rooms with a search this game, and every question asked so far. */
   searchRooms?: string[];
   searchAsked?: string[];
+  /** Item 176: the latest trip into a secret passage; the main screens play the walk-in once per id. */
+  passageWalk?: { id: string; playerId: string; turn: number };
   lockedPaths?: Deal["lockedPaths"];
   evidence: string[];
   publicCardEvents?: PublicCardEvent[];
@@ -324,7 +328,7 @@ function deal(table: Table, command: Deal) {
   table.locationTurnInAfterClue = command.locationTurnInAfterClue;
   table.inspectorNoteTurns = command.inspectorNoteTurns;
   table.observations = command.observations;
-  table.searchRooms = pickSearchRooms(searchableRooms());
+  table.searchRooms = pickSearchRooms(searchableRooms(), seededRandom(Object.values(solution).join("|")));
   table.searchAsked = [];
   table.lockedPaths = command.lockedPaths;
   table.inspectorNotes = inspectorNotes.map((text, index) => ({ id: `note${index + 1}`, text }));
@@ -432,6 +436,7 @@ function drawPantryCard(table: Table, player: Player, turn: number, source?: "pa
 }
 
 function takePassage(table: Table, player: Player, turn: Turn) {
+  table.passageWalk = { id: crypto.randomUUID(), playerId: player.id, turn: turn.number };
   const drawn = passageOutcome(drawPassageRandom(table));
   if ((drawn === "peek" && passageTargets(table, player.id).length > 0) ||
     (drawn === "dropped-evidence" && player.hand.length > 0)) {
@@ -456,6 +461,7 @@ function choosePassageTarget(table: Table, player: Player, command: Extract<Comm
   if (!target) throw new TableError(409, "Choose another active detective who holds cards");
   const cardId = target.hand[Math.floor(drawPassageRandom(table) * target.hand.length)];
   player.shownCards.push({ suggestionId: passageId, responderId: target.id, cardId, turn, source: "passage-peek" });
+  (target.peekedCards ??= []).push({ passageId, peekerId: player.id, cardId, turn });
   delete table.passageChoice;
   announcePassage(table, player, turn, "peek", target);
 }
@@ -490,6 +496,8 @@ function readingTime(moment: PublicMoment): number {
   const words = moment.message.trim().split(/\s+/).length;
   const reading = Math.max(8_000, Math.min(12_000, words * 300));
   // Item 140: screens hold the verdict sealed for the phone reveal (4600 ms + 380 ms per correct card) before it can be read.
+  // Item 176: the main screen first walks down the secret passage (6.5 s) before the outcome can be read.
+  if (moment.kind === "passage") return reading + 6_500;
   return moment.kind === "accusation" ? reading + 4_600 + 380 * moment.correctCount : reading;
 }
 
@@ -676,6 +684,11 @@ export function advanceCaseClock(table: Table, now: number): boolean {
 
 /** Item 173: the game's two rooms that this player has not yet searched correctly. */
 const searchableRooms = () => LOCATIONS.map(({ id }) => id);
+/** A repeatable random stream from a string: each case gets its own rooms, the same case always the same ones. */
+function seededRandom(seed: string) {
+  let state = [...seed].reduce((hash, char) => Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0, 2166136261);
+  return () => { const next = passageRandom(state); state = next.state; return next.value; };
+}
 const isDevCase = (table: Table) => table.caseProgress?.settings.theme.id === "DEV01";
 
 function searchRoomsFor(table: Table, player: Player): string[] {
@@ -1258,6 +1271,7 @@ function privateSnapshot(table: Table, player: Player) {
     observation: searching ? { scene: "", sceneId: searching.sceneId, question: searching.question, choices: searching.choices }
       : challenge ? { scene: challenge.scene, question: challenge.question, choices: challenge.choices } : null,
     lastSearch: player.lastSearch ?? null,
+    peekedCards: player.peekedCards ?? [],
     surrenderCount: player.surrenderCount ?? 0,
     surrenderOptions: table.turn?.phase === "surrender" && table.turn.playerId === player.id
       ? player.hand : [],
@@ -1352,6 +1366,7 @@ export function snapshot(table: Table, audience: Audience) {
       itemRooms: (table.observations ?? []).flatMap(({ cardId, roomId }) => cardId ? [roomId] : []),
       /** Item 173: the two board rooms that hold a search this game (marked on the boards). */
       searchRooms: table.searchRooms ?? [],
+      passageWalk: table.status === "active" ? table.passageWalk ?? null : null,
       turn: table.turn ? { ...table.turn, legalDestinations, actions: turnActions(table, activePlayer, legalDestinations) } : null,
       suggestion: suggestion ? publicSuggestion(suggestion) : null,
       disproofSteps,

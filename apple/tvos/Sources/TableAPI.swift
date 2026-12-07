@@ -283,6 +283,9 @@ struct PublicTable: Decodable {
     let itemRooms: [String]?
     /// Item 173: board rooms that hold a search this game.
     let searchRooms: [String]?
+    /// Item 176: the latest trip into a secret passage (the walk-in plays once per id).
+    let passageWalk: PassageWalk?
+    struct PassageWalk: Decodable, Equatable { let id: String; let playerId: String; let turn: Int }
     let turn: Turn?
     let suggestion: Suggestion?
     let disproofSteps: [DisproofStep]?

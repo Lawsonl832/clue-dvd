@@ -6,7 +6,7 @@ import { cardHaptic } from "./haptics";
 export type Transfer = {
   id: string; cardId: string; direction: "sent" | "received"; name: string; suspectId: string; turn?: number;
   /** A secret-passage peek: the card is shown privately, nobody proves anything wrong, and no acknowledgement is sent. */
-  kind?: "peek";
+  kind?: "peek" | "peeked";
 };
 
 // Long enough to read "You can prove … wrong" before the card leaves (owner item 48); the responder always taps to send, even with one matching card (item 98).
@@ -89,8 +89,13 @@ export function CardTransfer({ transfer, onDone, onAcknowledge, acknowledgementD
         role="status" aria-label={`${cardNames[transfer.cardId]} shown privately to ${transfer.name}`} data-testid="card-flight-sent">
         <Card id={transfer.cardId} />
         <p className="table-flight-caption table-flight-caption-sent">
-          <span>You can prove</span>
-          <strong>{cardNames[transfer.suspectId] ?? transfer.name} wrong</strong>
+          {transfer.kind === "peeked" ? <>
+            <span>Secret passage</span>
+            <strong>{transfer.name} peeks at one of your cards</strong>
+          </> : <>
+            <span>You can prove</span>
+            <strong>{cardNames[transfer.suspectId] ?? transfer.name} wrong</strong>
+          </>}
           <small>Showing {cardNames[transfer.cardId]} privately to {transfer.name}</small>
         </p>
       </div>
@@ -114,7 +119,7 @@ export function CardTransfer({ transfer, onDone, onAcknowledge, acknowledgementD
       <p className="table-flight-caption">
         {transfer.kind === "peek" ? <>
           <span>Secret passage</span>
-          <strong>You peeked at {transfer.name}\u2019s hand</strong>
+          <strong>You peeked at {transfer.name}’s hand</strong>
         </> : <>
           <span>{transfer.name}</span>
           <strong className="table-flight-prove">{/* Owner item 119: the name in its suspect colour, the rest glowing gold. */}

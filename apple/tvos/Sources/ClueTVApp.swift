@@ -34,6 +34,8 @@ struct HostScreen: View {
     @FocusState private var focus: Focus?
     /// Item 170: Continue on the solved envelope lays "what really happened" over it, then Finish Game returns to the menu.
     @State private var envelopeStory = false
+    /// Item 176: passage walk-ins already played on this TV.
+    @State private var playedWalks: Set<String> = []
 
     private var stage: Stage {
         guard model.session != nil else { return .home }
@@ -117,6 +119,12 @@ struct HostScreen: View {
             .disabled(modalIsOpen)
             .accessibilityHidden(modalIsOpen)
 
+            // Item 176 (owner): before a passage outcome, the TV walks down the secret passage, bears right and stops.
+            if let table = model.table, table.status == .active, let walk = table.passageWalk,
+               walk.turn == table.turn?.number, !playedWalks.contains(walk.id) {
+                TVPassageWalk(name: table.playerName(walk.playerId)) { playedWalks.insert(walk.id) }
+                    .id("walk-\(walk.id)").ignoresSafeArea()
+            }
             // Item 172 (owner): Search the Room plays on the TV for everyone; the searcher answers on their phone.
             if stage == .active, let table = model.table, let search = table.search {
                 modalScrim.ignoresSafeArea().transition(.opacity)
@@ -2242,6 +2250,48 @@ EmptyView()
         .task {
             try? await Task.sleep(nanoseconds: 900_000_000)
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 1.6)) { zoomed = true }
+        }
+    }
+}
+
+
+/// Item 176: push in toward the tunnel, bear right, darken, then get out of the way for the outcome.
+@MainActor struct TVPassageWalk: View {
+    let name: String?
+    let onDone: () -> Void
+    @State private var phase = 0
+    @State private var gone = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if !gone {
+            ZStack(alignment: .bottom) {
+                Color.black
+                if let image = Art.load(named: "passage-walk") {
+                    Image(uiImage: image).resizable().scaledToFill()
+                        .scaleEffect(phase == 0 ? 1 : phase == 1 ? 3.1 : 3.6, anchor: UnitPoint(x: 0.7, y: 0.42))
+                        .offset(x: phase >= 2 ? -160 : 0)
+                        .rotationEffect(.degrees(phase >= 2 ? 5 : 0))
+                        .brightness(phase >= 2 ? -0.6 : 0)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipped()
+                }
+                Text(name.map { "\($0) takes the secret passage…" } ?? "Into the secret passage…")
+                    .font(Manor.quote(44)).foregroundStyle(Manor.cream)
+                    .shadow(color: .black.opacity(0.9), radius: 14)
+                    .padding(.bottom, 80)
+                    .opacity(phase == 1 ? 1 : 0)
+            }
+            .transition(.opacity)
+            .task {
+                if reduceMotion { try? await Task.sleep(nanoseconds: 1_200_000_000); gone = true; onDone(); return }
+                withAnimation(.easeInOut(duration: 4.0)) { phase = 1 }
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                withAnimation(.easeInOut(duration: 2.0)) { phase = 2 }
+                try? await Task.sleep(nanoseconds: 2_100_000_000)
+                withAnimation(.easeOut(duration: 0.4)) { gone = true }
+                onDone()
+            }
         }
     }
 }

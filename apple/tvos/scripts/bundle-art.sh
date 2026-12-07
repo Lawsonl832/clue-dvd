@@ -14,6 +14,8 @@ for folder in suspects items locations times ui; do
         /usr/bin/sips -s format jpeg -s formatOptions 85 -Z "$limit" "$source" --out "$output/${name%.png}.jpg" >/dev/null
     done
 done
+# Item 176: the secret passage walk-in.
+[[ -f "$images/passage/secret-passage-1600.webp" ]] && cp "$images/passage/secret-passage-1600.webp" "$output/passage-walk.webp"
 # Item 172: Search the Room scenes.
 for scene in "$images/search"/*-1600.webp; do
     [[ -f "$scene" ]] || continue

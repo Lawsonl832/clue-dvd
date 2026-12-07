@@ -44,6 +44,9 @@ function receiptsFor(me: PlayerView, table: PublicTable) {
     peeks: me.shownCards.filter(isPeekReceipt).map((receipt) =>
       ({ ...flight("received", receipt.suggestionId, receipt.cardId, receipt.responderId, receipt.turn), kind: "peek" as const })),
     returned: me.returnedCards ?? [],
+    // Item 176 (owner): a card peeked at through a secret passage slides out of the hand and back, like a suggestion.
+    peeked: ((me as { peekedCards?: { passageId: string; peekerId: string; cardId: string; turn: number }[] }).peekedCards ?? [])
+      .map(({ passageId, peekerId, cardId, turn }) => ({ ...flight("sent", `peeked-${passageId}`, cardId, peekerId, turn), kind: "peeked" as const })),
   };
 }
 
@@ -57,7 +60,7 @@ function useCardFlights(view: TableSnapshot | null) {
     if (!view?.me) return;
     const first = seen.current === null;
     const known = seen.current ??= new Set();
-    const { sent, received, peeks, returned } = receiptsFor(view.me, view.table);
+    const { sent, received, peeks, returned, peeked } = receiptsFor(view.me, view.table);
     const fresh: Flight[] = [];
     for (const item of sent) {
       if (known.has(`sent:${item.id}`)) continue;
@@ -74,6 +77,11 @@ function useCardFlights(view: TableSnapshot | null) {
       if (known.has(`peek:${item.id}`)) continue;
       known.add(`peek:${item.id}`);
       if (!first) fresh.push(item); // a reload never replays an old peek; it stays in the Cluepad and shown history
+    }
+    for (const item of peeked) {
+      if (known.has(`peeked:${item.id}`)) continue;
+      known.add(`peeked:${item.id}`);
+      if (!first) fresh.push(item);
     }
     for (const { suggestionId, cardId } of returned) {
       if (known.has(`returned:${suggestionId}`)) continue;
@@ -92,7 +100,12 @@ function useCardFlights(view: TableSnapshot | null) {
     return () => window.clearTimeout(timer);
   }, [returning]);
 
-  return { flight: queue[0] ?? null, next: () => setQueue((current) => current.slice(1)), returning };
+  const next = () => setQueue((current) => {
+    // A peeked card was only looked at: once its flight ends it comes straight back into the hand.
+    if (current[0]?.kind === "peeked") { setReturning(current[0].cardId); cardHaptic("cardReceived"); }
+    return current.slice(1);
+  });
+  return { flight: queue[0] ?? null, next, returning };
 }
 
 type TabName = "Turn" | "Case File" | "Cluepad" | "Notes";

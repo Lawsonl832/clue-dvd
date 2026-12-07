@@ -17,6 +17,7 @@ import { useInspectorSchedule } from "./useInspectorSchedule";
 import { cardImages, cardNames, categories, pawnColors, pickerOrder } from "./data";
 import { useTable } from "./useTable";
 import { SearchShowcase, type PublicSearch } from "./SearchRoom";
+import { PassageWalk } from "./PassageWalk";
 import "./host.css";
 
 function HostDisproofSequence({
@@ -522,6 +523,12 @@ export default function TableHostPage({ code, onMusicPauseChange }: {
           }) : undefined}
         />
       </div>}
+      {table && !ended && (() => {
+        // Item 176: someone stepped into a secret passage; walk down it before the outcome shows.
+        const walk = (table as { passageWalk?: { id: string; playerId: string; turn: number } | null }).passageWalk;
+        if (!walk || walk.turn !== table.turn?.number) return null;
+        return <PassageWalk key={walk.id} id={walk.id} name={table.players.find(({ id }) => id === walk.playerId)?.name} />;
+      })()}
       {table && !ended && (() => {
         // Item 172: Search the Room plays here for the whole table; the searcher answers on their phone.
         const search = (table as { search?: PublicSearch | null }).search;
