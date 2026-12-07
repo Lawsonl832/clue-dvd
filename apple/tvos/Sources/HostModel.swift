@@ -216,6 +216,10 @@ struct PublicMoment: Identifiable {
         }
         startNetworkMonitor()
         startLifecycleObservers()
+        #if DEBUG && targetEnvironment(simulator)
+        // Test hook: open the resume case straight away (screenshots of end screens without a remote).
+        if ProcessInfo.processInfo.environment["CLUE_TEST_AUTORESUME"] == "1", saved != nil { resume() }
+        #endif
     }
 
     private func startLifecycleObservers() {

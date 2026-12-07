@@ -85,7 +85,12 @@ struct HostScreen: View {
                     case .lobby: if let table = model.table { lobby(table) }
                     case .setup: if let table = model.table { setup(table) }
                     case .active: if let table = model.table { active(table) }
-                    case .envelope: if let table = model.table { CaseEnvelopeReveal(table: table) { model.finishEnvelope() } }
+                    case .envelope: if let table = model.table {
+                        // Item 169: Continue is the screen's own Manor control, bound to the TV focus, so the remote lands on it.
+                        CaseEnvelopeReveal(table: table, onDone: { focus = .continueMoment }) {
+                            control("Continue", .continueMoment, primary: true) { model.finishEnvelope() }
+                        }
+                    }
                     case .ending: if let table = model.table { ending(table) }
                     }
                 }
@@ -96,6 +101,15 @@ struct HostScreen: View {
             .ignoresSafeArea(.container, edges: .horizontal)
             .disabled(modalIsOpen)
             .accessibilityHidden(modalIsOpen)
+
+            // Item 167 (owner): while the accuser's phone flips the winning accusation, the TV shows the same four cards
+            // and lights the four seals in step, then the envelope follows. No blank board in between.
+            if stage == .active, let table = model.table, table.status == .finished, let winner = table.winner,
+               let solution = table.revealedSolution {
+                modalScrim.ignoresSafeArea().transition(.opacity)
+                SolvedAccusationReveal(winner: winner, solution: solution, turn: table.lastAccusation?.turn)
+                    .transition(.opacity)
+            }
 
             if modalIsOpen {
                 modalScrim
@@ -1880,9 +1894,10 @@ private struct ExitHandler: ViewModifier {
 
 /// Item 151: the solved-case envelope on the main screen. It lands, opens, the four answer cards slide out and flip,
 /// and it then waits for Continue (it never clears on its own).
-@MainActor struct CaseEnvelopeReveal: View {
+@MainActor struct CaseEnvelopeReveal<Continue: View>: View {
     let table: PublicTable
-    let onContinue: () -> Void
+    let onDone: () -> Void
+    @ViewBuilder let continueControl: () -> Continue
     @State private var landed = false
     @State private var turned = false
     @State private var flapOpen = false
@@ -1890,19 +1905,18 @@ private struct ExitHandler: ViewModifier {
     @State private var cardsFlipped = 0
     @State private var done = false
     @State private var stamped = false
-    @FocusState private var continueFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let order: [(key: String, label: String)] = [("suspectId", "WHO"), ("locationId", "WHERE"), ("timeId", "WHEN"), ("itemId", "WHAT")]
 
     var body: some View {
         let solution = table.revealedSolution ?? [:]
-        VStack(spacing: 34) {
+        VStack(spacing: 20) {
             Text("❖  SCOTLAND YARD · THE CASE FILE")
                 .font(Manor.display(24)).tracking(3.4).foregroundStyle(Manor.lightGold)
             ZStack {
                 envelope
-                    .frame(width: 560, height: 350)
+                    .frame(width: 480, height: 300)
                     .rotationEffect(.degrees(landed ? -2 : -14))
                     .offset(y: landed ? (stamped ? -20 : 0) : -900)
                     .scaleEffect(stamped ? 0.86 : 1)
@@ -1920,7 +1934,7 @@ private struct ExitHandler: ViewModifier {
                     .scaleEffect(stamped ? 1 : 2.3)
                     .opacity(stamped ? 1 : 0)
             }
-            .frame(height: 360)
+            .frame(height: 300)
             HStack(spacing: 40) {
                 ForEach(Array(order.enumerated()), id: \.offset) { index, entry in
                     VStack(spacing: 12) {
@@ -1933,7 +1947,7 @@ private struct ExitHandler: ViewModifier {
                                     .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Manor.borderBrassStrong, lineWidth: 1.4) }
                             }
                         }
-                        .frame(width: 196, height: 288)
+                        .frame(width: 170, height: 250)
                         .rotation3DEffect(.degrees(cardsFlipped > index ? 0 : 0), axis: (x: 0, y: 1, z: 0))
                         .shadow(color: .black.opacity(0.6), radius: 16, y: 10)
                         Text(entry.label).font(Manor.display(22)).tracking(2.4).foregroundStyle(Manor.lightGold)
@@ -1953,12 +1967,9 @@ EmptyView()
                         Text(winner.name).font(Manor.display(56)).foregroundStyle(Manor.lightGold).shadow(color: Manor.gold.opacity(0.45), radius: 18)
                     }
                 }
-                Button(action: onContinue) {
-                    Text("Continue").font(Manor.display(26)).tracking(2).padding(.horizontal, 44).padding(.vertical, 14)
-                }
-                .disabled(!done)
-                .focused($continueFocused)
-                .accessibilityIdentifier("envelope-continue")
+                continueControl()
+                    .disabled(!done)
+                    .accessibilityIdentifier("envelope-continue")
             }
             .opacity(done ? 1 : 0)
         }
@@ -2013,6 +2024,67 @@ EmptyView()
         await step(0.9, { stamped = true }, animation: .spring(response: 0.42, dampingFraction: 0.55))
         await step(0.9, { done = true }, animation: .easeOut(duration: 0.5))
         try? await Task.sleep(nanoseconds: 150_000_000)
-        continueFocused = true
+        onDone()
+    }
+}
+
+
+/// Item 167: the TV's half of the winning accusation, timed like the phone's reveal (seals at 4.6 s + 0.38 s each).
+@MainActor struct SolvedAccusationReveal: View {
+    let winner: PublicTable.Player
+    let solution: [String: String]
+    let turn: Int?
+    @State private var lit = 0
+    @State private var cardsIn = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let order: [(key: String, label: String)] = [("suspectId", "WHO"), ("itemId", "WHAT"), ("locationId", "WHERE"), ("timeId", "WHEN")]
+
+    var body: some View {
+        VStack(spacing: 30) {
+            Text(turn.map { "❖  TURN \($0) · THE ACCUSATION" } ?? "❖  THE ACCUSATION")
+                .font(Manor.display(24)).tracking(3.4).foregroundStyle(Manor.lightGold)
+            HStack(spacing: 18) {
+                DetectiveMedallion(suspectId: winner.suspectId, diameter: 96, active: true)
+                Text("\(winner.name) accuses").font(Manor.display(54)).foregroundStyle(Manor.cream)
+            }
+            HStack(spacing: 40) {
+                ForEach(Array(order.enumerated()), id: \.offset) { index, entry in
+                    VStack(spacing: 12) {
+                        // Owner: on a correct accusation the TV keeps the cards face down; the envelope reveals them.
+                        CardBackArt()
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Manor.borderBrassStrong, lineWidth: 1.4) }
+                            .frame(width: 220, height: 324)
+                        .shadow(color: .black.opacity(0.6), radius: 16, y: 10)
+                        Text(entry.label).font(Manor.display(22)).tracking(2.4).foregroundStyle(Manor.lightGold)
+                    }
+                    .offset(y: cardsIn ? 0 : 60)
+                    .opacity(cardsIn ? 1 : 0)
+                    .animation(.spring(response: 0.6, dampingFraction: 0.8).delay(Double(index) * 0.12), value: cardsIn)
+                }
+            }
+            Text(lit < 4 ? "Inspector Brown opens the case file…" : "\(lit) of 4 correct")
+                .font(Manor.quote(38)).foregroundStyle(Manor.cream)
+            HStack(spacing: 26) {
+                ForEach(0..<4, id: \.self) { index in
+                    Circle()
+                        .fill(lit > index ? Manor.lightGold : Color.clear)
+                        .overlay { Circle().strokeBorder(Manor.lightGold.opacity(0.7), lineWidth: 2) }
+                        .frame(width: 34, height: 34)
+                        .shadow(color: lit > index ? Manor.gold.opacity(0.8) : .clear, radius: 14)
+                        .scaleEffect(lit > index ? 1.12 : 1)
+                }
+            }
+        }
+        .padding(.horizontal, 64)
+        .task {
+            withAnimation { cardsIn = true }
+            try? await Task.sleep(nanoseconds: 4_600_000_000)
+            for index in 0..<4 {
+                guard !Task.isCancelled else { return }
+                withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.6)) { lit = index + 1 }
+                try? await Task.sleep(nanoseconds: 380_000_000)
+            }
+        }
     }
 }

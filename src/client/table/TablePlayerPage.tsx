@@ -346,10 +346,7 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
   if (table && ended) {
     return (
       <PhoneFrame title="Case Closed" suspectId={player?.suspectId} still="end">
-        <section className="phone-card phone-stack">
-          <p role="status">This investigation has ended</p>
-          <button type="button" className="phone-button" onClick={returnToPhoneJoin}>Join a new game</button>
-        </section>
+        {/* Item 168 (owner): no "investigation has ended / Join a new game" box; Return to phone lobby sits at the bottom. */}
         {table.status === "finished" && <SolvedCase table={table} />}
         {table.status === "finished" && solvedStage !== "envelope" && revealOverlay}
         {solvedStage === "envelope" && <CaseSolvedEnvelope table={table} onDone={finishSolved} />}
