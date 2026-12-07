@@ -78,31 +78,51 @@ type SearchResult = { turn: number; sceneId: string; question: string; choices: 
 /** The result, shown once per search: the card you earned, or the answer you missed. */
 export function SearchResultSheet({ code, playerId, result }: { code: string; playerId: string; result: SearchResult | null | undefined }) {
   const key = result ? `clue-search-seen:${code}:${playerId}:${result.turn}` : "";
-  const [open, setOpen] = useState(false);
+  // Item 179 (owner): proof first; the earned card follows as its own moment once the proof is dismissed.
+  const [stage, setStage] = useState<"none" | "proof" | "card">("none");
   useEffect(() => {
     if (!result || sessionStorage.getItem(key)) return;
-    setOpen(true);
-    cardHaptic(result.cardId ? "cardReceived" : "light");
+    setStage("proof");
+    cardHaptic("light");
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!result) return null;
-  const close = () => { sessionStorage.setItem(key, "1"); setOpen(false); };
   const right = result.choice === result.answer;
-  return (
-    <Sheet open={open} onClose={close} label="Search result" tone={right ? "gold" : "private"}>
+  const finish = () => { sessionStorage.setItem(key, "1"); setStage("none"); };
+  const afterProof = () => { if (right && result.cardId) setStage("card"); else finish(); };
+  return <>
+    <Sheet open={stage === "proof"} onClose={afterProof} label="Search result" tone={right ? "gold" : "private"}>
       <div className="ui-sheet-body sr-result">
         <span className="ui-kicker"><Icon name="lock" size={12} /> Only you · Search the room</span>
         <h3 className="ui-sheet-title">{right ? "Well spotted, detective" : "Not quite"}</h3>
         {result.box && <SearchProof sceneId={result.sceneId} box={result.box} correct={right} />}
-        {right && result.cardId ? <>
-          <div className="sr-result-card"><Card id={result.cardId} size="fill" sizes="200px" label={cardNames[result.cardId]} /></div>
-          <p>{cardNames[result.cardId]} is <b>not</b> part of the solution. It is not in your hand; whose it is, you will have to find out.
-            It is marked on your Cluepad.</p>
-        </> : right ? <p>Nothing more turned up this time.</p>
-          : <p>The room keeps its secrets this turn. You can search here again on another turn.</p>}
-        <button type="button" className="phone-button" onClick={close}>Close</button>
+        {!right && <p>The room keeps its secrets this turn.</p>}
+        <button type="button" className="phone-button" onClick={afterProof}>{right && result.cardId ? "Reveal the clue" : "Close"}</button>
       </div>
     </Sheet>
-  );
+    {stage === "card" && result.cardId && <SearchCardReveal cardId={result.cardId} onDone={finish} />}
+  </>;
+}
+
+/** Item 179: the earned card drifts in face down, turns over, and on dismissal rises back up into the ether. */
+function SearchCardReveal({ cardId, onDone }: { cardId: string; onDone: () => void }) {
+  const [phase, setPhase] = useState<"in" | "face" | "out">("in");
+  useEffect(() => {
+    const timer = window.setTimeout(() => { setPhase("face"); cardHaptic("cardReceived"); }, 1100);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const leave = () => { setPhase("out"); window.setTimeout(onDone, 750); };
+  return createPortal(
+    <div className={`sr-reveal sr-reveal-${phase}`} role="dialog" aria-modal="true" aria-label={`Clue: ${cardNames[cardId]}`}>
+      <p className="sr-kicker"><Icon name="observe" size={14} /> A valuable clue</p>
+      <div className="sr-reveal-card">
+        <span className="sr-reveal-flip">
+          <span className="sr-reveal-back"><Card id={cardId} state="back" size="fill" label="" /></span>
+          <span className="sr-reveal-front"><Card id={cardId} size="fill" sizes="260px" label={cardNames[cardId]} /></span>
+        </span>
+      </div>
+      <p className="sr-reveal-text">{phase === "in" ? "\u00a0" : <><b>{cardNames[cardId]}</b> is not part of the solution. Marked on your Cluepad.</>}</p>
+      <button type="button" className="phone-button" onClick={leave} disabled={phase !== "face"}>Done</button>
+    </div>, document.body);
 }
 
 /**

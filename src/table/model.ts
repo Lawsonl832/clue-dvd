@@ -700,7 +700,9 @@ function searchRoomsFor(table: Table, player: Player): string[] {
 function searchReward(table: Table, player: Player): string | null {
   const solution = new Set(Object.values(table.solution ?? {}));
   const evidence = new Set(table.evidence);
-  const pool = [...initialCardIds, ...itemIds].filter((id) => !player.hand.includes(id) && !solution.has(id) && !evidence.has(id));
+  // Owner (Dec 6): never your own card, never a card a search already gave you.
+  const earned = new Set((player.observations ?? []).flatMap(({ cardId }) => cardId ? [cardId] : []));
+  const pool = [...initialCardIds, ...itemIds].filter((id) => !player.hand.includes(id) && !solution.has(id) && !evidence.has(id) && !earned.has(id));
   return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
 }
 
