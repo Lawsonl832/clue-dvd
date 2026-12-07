@@ -403,7 +403,7 @@ export function toHostMoment(
         eyebrow: moment.turn > 0 ? `Turn ${moment.turn} · Testimony` : "Ashe’s Testimony",
         title: moment.title,
         body: moment.message,
-        art: "/images/ui/Butler Image.png",
+        art: "/images/ui/Butler Clue.png",
         tone: "gold",
       };
     case "announcement":
@@ -436,7 +436,7 @@ export function toHostMoment(
         eyebrow: "Scotland Yard · Interruption",
         title: moment.title,
         body: moment.message,
-        art: "/images/ui/Inspector Brown.png",
+        art: "/images/ui/Inspector Calling.png",
         tone: "gold",
         roomId: moment.roomId,
         scopeLabel: moment.roomId ? (cardNames[moment.roomId] ?? moment.roomId) : moment.scope === "most-cards" ? "Most Cards" : "All Detectives",

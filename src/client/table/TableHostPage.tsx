@@ -513,7 +513,7 @@ export default function TableHostPage({ code, onMusicPauseChange }: {
             eyebrow: "Scotland Yard · Interruption",
             title: "Inspector Brown",
             body: table.turnIn!.message,
-            art: "/images/ui/Inspector Brown.png",
+            art: "/images/ui/Inspector Calling.png",
             tone: "gold",
             roomId: table.turnIn!.roomId,
             scopeLabel: table.turnIn!.roomId ? cardNames[table.turnIn!.roomId] : table.turnIn!.scope === "most-cards" ? "Most Cards" : "All Detectives",

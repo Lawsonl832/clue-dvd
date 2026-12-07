@@ -125,8 +125,8 @@ struct PublicMoment: Identifiable {
     /// Whose server voice reads this announcement.
     var voice: TableAudio.Role? {
         switch art {
-        case "Butler Image": .butler
-        case "Inspector screen", "Inspector Brown": .inspector
+        case "Butler Image", "Butler Clue": .butler
+        case "Inspector screen", "Inspector Brown", "Inspector Calling": .inspector
         default: nil
         }
     }
@@ -728,7 +728,7 @@ struct PublicMoment: Identifiable {
             }
             if let clue = next.lastButlerClue, clue.turn != old.lastButlerClue?.turn {
                 record(PublicMoment(id: "ashe-\(clue.turn)", title: "Ashe’s Testimony", detail: clue.text,
-                                    icon: "bell.fill", art: "Butler Image", turn: clue.turn, kind: .butler))
+                                    icon: "bell.fill", art: "Butler Clue", turn: clue.turn, kind: .butler))
             }
             let newNotes = next.inspectorNoteIds.filter { !old.inspectorNoteIds.contains($0) }
             let newRooms = (next.itemRooms ?? []).filter { !(old.itemRooms ?? []).contains($0) }
@@ -967,7 +967,7 @@ struct PublicMoment: Identifiable {
                 title: moment.title,
                 detail: moment.message,
                 icon: "bell.fill",
-                art: "Butler Image",
+                art: "Butler Clue",
                 tone: .gold,
                 turn: moment.turn,
                 kind: .butler
@@ -1007,7 +1007,7 @@ struct PublicMoment: Identifiable {
                 title: moment.title,
                 detail: moment.message,
                 icon: "magnifyingglass",
-                art: "Inspector Brown",
+                art: "Inspector Calling",
                 tone: .gold,
                 turn: moment.turn,
                 kind: .turnIn,

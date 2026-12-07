@@ -1026,7 +1026,7 @@ struct HostScreen: View {
 
                 if let testimony = table.lastButlerClue, table.turnIn == nil, currentSuggestion == nil, table.totalPublicCardCount == 0 {
                     HStack(alignment: .top, spacing: 14) {
-                        Art(name: "Butler Image")
+                        Art(name: "Butler Clue")
                             .scaledToFill()
                             .frame(width: 62, height: 62, alignment: .top)
                             .clipShape(Circle())

@@ -141,7 +141,7 @@ describe("activeHostMoment", () => {
     expect(first.queuedCount).toBe(2);
     expect(first.moment?.id).toBe("butler-2");
     expect(first.moment?.kind).toBe("butler");
-    expect(first.moment?.art).toBe("/images/ui/Butler Image.png");
+    expect(first.moment?.art).toBe("/images/ui/Butler Clue.png");
     expect(first.moment?.tone).toBe("gold");
 
     const second = activeHostMoment(makeTable({
@@ -170,7 +170,7 @@ describe("activeHostMoment", () => {
       scope: "most-cards",
     }, table);
     expect(turnIn.scopeLabel).toBe("Most Cards");
-    expect(turnIn.art).toBe("/images/ui/Inspector Brown.png");
+    expect(turnIn.art).toBe("/images/ui/Inspector Calling.png");
     expect(turnIn.footerNote).toContain("phones");
 
     const accusation = toHostMoment({
