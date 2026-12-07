@@ -247,11 +247,7 @@ export class DigitalTableHub {
           solution: scenario.solution,
           butlerClues: scenario.clues.filter(({ type }) => type === "butler").slice(0, 10).map(({ text }) => text),
           inspectorNotes: scenario.inspectorNotes?.slice(0, 2).map(({ text }) => text),
-          observations: [{
-            roomId: "L03", onTurn: 2,
-            scene: "An ivory place card leans against a blue vase. Three candles burn beside a folded napkin.",
-            question: "What color was the vase?", choices: ["Green", "Blue", "Red"], answer: 1,
-          }],
+          // Owner (Dec 7): "Look at the Item" is retired (Search the Room replaces it), so no item is placed.
         });
         configureGeneratedCase(table, scenario, this.now());
         table.narrative = scenario.narrative;

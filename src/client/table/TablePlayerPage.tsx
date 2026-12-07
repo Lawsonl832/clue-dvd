@@ -181,7 +181,8 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
     clearTableSeat("player", code, token);
     (window as Window & { ClueNative?: { clearSeat?: (code: string) => void } }).ClueNative?.clearSeat?.(code);
   }, [code, token]);
-  const returnToJoin = unavailable || (ended && !wasLive);
+  // Owner (Dec 7): when the host ends the game, every phone goes straight back to the join screen.
+  const returnToJoin = unavailable || (ended && !wasLive) || table?.status === "closed";
   useEffect(() => {
     if (unavailable || ended) clearSeat();
     if (returnToJoin) returnToPhoneJoin();

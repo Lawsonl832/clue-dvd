@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { Lock } from "lucide-react";
+import { Lock, Search } from "lucide-react";
 import type { MoveEvent } from "../../table/model";
 import type { Destination } from "../../table/rules";
 import type { PublicTable } from "./api";
@@ -102,7 +102,7 @@ export function Board({
             {cardImages[id] && <img src={cardImages[id]} alt="" />}
             {isLocked && <span className="table-room-lock" title={`${cardNames[id]} is locked`} aria-label={`${cardNames[id]} is locked`}><Lock size={13} /> Locked</span>}
             <span>{cardNames[id]}</span>
-            {(table.itemRooms.includes(id) || ((table as { searchRooms?: string[] }).searchRooms ?? []).includes(id)) && <b className="table-room-item" title="A room to search" aria-label="A room to search">◆</b>}
+            {(table.itemRooms.includes(id) || ((table as { searchRooms?: string[] }).searchRooms ?? []).includes(id)) && <b className="table-room-item" title="A room to search" aria-label="A room to search"><Search size={13} strokeWidth={2.6} /></b>}
           </>;
           if (legal.length && onPick) return (
             <button key={id} type="button" className={`${appearance} table-room-legal${legal[0].via === "secret-passage" ? " table-room-legal-passage" : ""}`}

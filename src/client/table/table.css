@@ -837,3 +837,6 @@ html.phone-mode:has(.table-flight-received, .table-stage, .table-reveal) body { 
 }
 @media (prefers-reduced-motion: reduce) { .table-stage, .table-stage-card { animation: none; } }
 .table-dock::before { display: none; }
+/* Owner (Dec 7): searchable rooms carry a magnifying glass. */
+.table-room-item { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: rgba(20, 9, 26, .85);
+  border: 1px solid rgba(242, 194, 48, .75); color: #f5d477; text-shadow: none; box-shadow: 0 0 8px rgba(242, 194, 48, .55); }

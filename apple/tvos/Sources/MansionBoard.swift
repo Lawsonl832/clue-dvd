@@ -562,7 +562,7 @@ struct MansionBoard: View {
             // Un-zoomed HUD elements over the board frame.
             if flight == nil {
                 pantryBadge
-                    .position(x: max(118, size.width * 0.115), y: size.height - 34)
+                    .position(x: max(74, size.width * 0.075), y: size.height - 72)
                     .zIndex(7)
             }
 
@@ -904,7 +904,7 @@ struct MansionBoard: View {
                     VStack {
                         HStack {
                             Spacer()
-                            Image(systemName: "suit.diamond.fill")
+                            Image(systemName: "magnifyingglass")
                                 .font(.system(size: 22))
                                 .foregroundStyle(Manor.lightGold)
                                 .padding(7)
@@ -1013,7 +1013,7 @@ struct MansionBoard: View {
                 }
             }
             if hasItem {
-                Image(systemName: "suit.diamond.fill")
+                Image(systemName: "magnifyingglass")
                     .foregroundStyle(Manor.lightGold)
                     .font(.system(size: 20))
                     .padding(8)
