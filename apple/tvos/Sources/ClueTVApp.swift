@@ -1437,6 +1437,7 @@ struct HostScreen: View {
                 return "❖  SCOTLAND YARD · INTERRUPTION"
             }
             if moment.kind == .suggestion { return "❖  SUGGESTION RESULT" }
+            if moment.kind == .search { return "❖  SEARCH THE ROOM" }
             if moment.kind == .passage {
                 if let turn = moment.turn, turn > 0 {
                     return "❖  TURN \(turn) · SECRET PASSAGE"
@@ -1475,7 +1476,10 @@ struct HostScreen: View {
             Heading(title: moment.title, size: 46)
             Ornament().frame(width: 360)
 
-            if let art = moment.art {
+            if let search = moment.search {
+                TVSearchProof(sceneId: search.sceneId, box: search.box, correct: search.correct,
+                              question: search.question, answer: search.answer)
+            } else if let art = moment.art {
                 // Double-beveled brass frame with Art Deco corner ticks per THEME.md §7.5
                 ZStack {
                     Art(name: art)
@@ -2179,8 +2183,9 @@ EmptyView()
     }
 
     private var scene: some View {
-        let frameW: CGFloat = 1560, frameH: CGFloat = 760
-        let imageH: CGFloat = 1000, imageW: CGFloat = imageH * 16 / 9
+        // Item 173 (owner): a straight left-to-right slide, the full height of the room, no zoom.
+        let frameH: CGFloat = 780, frameW: CGFloat = 900
+        let imageH: CGFloat = frameH, imageW: CGFloat = imageH * 16 / 9
         return ZStack(alignment: .leading) {
             if let image = Art.load(named: "search-\(search.sceneId)") {
                 Image(uiImage: image).resizable().frame(width: imageW, height: imageH)
@@ -2192,5 +2197,47 @@ EmptyView()
         .clipShape(RoundedRectangle(cornerRadius: 22))
         .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Manor.metal, lineWidth: 2.4) }
         .shadow(color: .black.opacity(0.7), radius: 30, y: 12)
+    }
+}
+
+
+/// Item 173: the whole room for a moment, then a zoom onto the part that proves the answer.
+@MainActor struct TVSearchProof: View {
+    let sceneId: String
+    let box: [Double]
+    let correct: Bool
+    let question: String
+    let answer: String
+    @State private var zoomed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let frameW: CGFloat = 1040, frameH: CGFloat = 585
+        let x = box.count == 4 ? box[0] : 0, y = box.count == 4 ? box[1] : 0
+        let w = box.count == 4 ? box[2] : 1, h = box.count == 4 ? box[3] : 1
+        let scale = min(3.2, max(1, min(1 / w, 1 / h) * 0.85))
+        let clamp = { (centre: Double) in min(1 - 0.5 / scale, max(0.5 / scale, centre)) }
+        let cx = clamp(x + w / 2), cy = clamp(y + h / 2)
+        VStack(spacing: 18) {
+            ZStack {
+                if let image = Art.load(named: "search-\(sceneId)") {
+                    Image(uiImage: image).resizable().frame(width: frameW, height: frameH)
+                        .scaleEffect(zoomed ? scale : 1)
+                        .offset(x: zoomed ? (0.5 - cx) * frameW * scale : 0, y: zoomed ? (0.5 - cy) * frameH * scale : 0)
+                }
+            }
+            .frame(width: frameW, height: frameH)
+            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(correct ? AnyShapeStyle(Manor.metal) : AnyShapeStyle(Manor.red), lineWidth: 2.4) }
+            .shadow(color: .black.opacity(0.7), radius: 26, y: 10)
+            (Text(question + "  ").foregroundStyle(Manor.cream) + Text(answer).foregroundStyle(Manor.lightGold))
+                .font(Manor.quote(36))
+                .multilineTextAlignment(.center)
+        }
+        .task {
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 1.6)) { zoomed = true }
+        }
     }
 }

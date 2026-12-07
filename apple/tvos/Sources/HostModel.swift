@@ -95,7 +95,9 @@ struct HostSession: Codable, Equatable {
 
 struct PublicMoment: Identifiable {
     enum Tone { case gold, alert, violet }
-    enum Kind { case move, suggestion, butler, inspector, accusation, evidence, opening, turnIn, passage }
+    enum Kind { case move, suggestion, butler, inspector, accusation, evidence, opening, turnIn, passage, search }
+    /// Item 173: room, proof box [x, y, w, h], verdict, question and answer of a Search the Room result.
+    var search: (sceneId: String, box: [Double], correct: Bool, question: String, answer: String)? = nil
 
     let id: String
     let title: String
@@ -1107,6 +1109,22 @@ struct PublicMoment: Identifiable {
                 scopeLabel: scopeLabel,
                 footerNote: footerNote
             )
+        case .search:
+            let name = table.playerName(moment.playerId)
+            var mapped = PublicMoment(
+                id: moment.id,
+                title: (moment.correct ?? false) ? "\(name) got it right" : "\(name) got it wrong",
+                detail: "",
+                icon: (moment.correct ?? false) ? "checkmark.seal.fill" : "xmark.seal.fill",
+                tone: (moment.correct ?? false) ? .gold : .alert,
+                turn: moment.turn,
+                kind: .search,
+                suspectId: moment.suspectId
+            )
+            if let sceneId = moment.sceneId {
+                mapped.search = (sceneId, moment.box ?? [0, 0, 1, 1], moment.correct ?? false, moment.question ?? "", moment.answer ?? "")
+            }
+            return mapped
         case .unknown:
             return PublicMoment(
                 id: moment.id,

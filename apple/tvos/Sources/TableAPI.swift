@@ -189,6 +189,7 @@ struct PublicTable: Decodable {
             case butler, announcement, inspector, suggestion, passage
             case turnIn = "turn-in"
             case accusation
+            case search
             case unknown
 
             init(from decoder: Decoder) throws {
@@ -228,6 +229,12 @@ struct PublicTable: Decodable {
         let roomId: String?
         let expiresAt: Double?
         let durationMs: Double?
+        // Item 173: Search the Room result.
+        let sceneId: String?
+        let correct: Bool?
+        let question: String?
+        let answer: String?
+        let box: [Double]?
     }
 
     struct CaseSettings: Decodable, Equatable {

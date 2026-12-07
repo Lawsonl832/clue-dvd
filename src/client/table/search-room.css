@@ -10,7 +10,8 @@
   border: 2px solid rgba(242, 194, 48, .6); box-shadow: 0 18px 40px rgba(0, 0, 0, .6), 0 0 30px rgba(242, 194, 48, .15); }
 .sr-view img { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-select: none;
   animation: sr-pan var(--look, 9s) linear both; }
-@keyframes sr-pan { from { object-position: 0% 50%; transform: scale(1.04); } to { object-position: 100% 50%; transform: scale(1.1); } }
+/* 173 (owner): a straight left-to-right slide, no zoom. */
+@keyframes sr-pan { from { object-position: 0% 50%; } to { object-position: 100% 50%; } }
 .sr-clock { width: min(100%, 520px); height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .1); overflow: hidden; }
 .sr-clock span { display: block; height: 100%; background: linear-gradient(90deg, #ffdf84, #c4a049); transform-origin: left;
   animation: sr-clock var(--look, 9s) linear both; }
@@ -34,7 +35,17 @@ html:has(.sr-stage) .table-dock { visibility: hidden; }
 .sr-count-big { font-size: clamp(6rem, 22vw, 14rem); }
 @keyframes sr-tick { from { transform: scale(1.4); opacity: 0; } }
 .sr-host { z-index: 80; }
-.sr-host .sr-view { width: min(92vw, 1400px); height: min(72vh, calc(min(92vw, 1400px) * .5625)); }
+.sr-host .sr-view { height: min(74vh, 760px); width: min(92vw, calc(min(74vh, 760px) * 1.15)); }
 .sr-host .sr-kicker { font-size: 1rem; }
 @keyframes sr-in { from { opacity: 0; } }
 @keyframes sr-card-in { from { transform: translateY(40px) scale(1.2); opacity: 0; } }
+/* 173: the proof zoom after a search. */
+.sr-proof { margin: 6px auto 0; display: grid; gap: 10px; justify-items: center; width: min(92vw, 900px); }
+.sr-proof-frame { width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 16px; border: 2px solid rgba(242, 194, 48, .6);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, .6); }
+.sr-proof-wrong .sr-proof-frame { border-color: rgba(214, 74, 46, .7); }
+.sr-proof-frame img { width: 100%; height: 100%; object-fit: cover; display: block; transform-origin: 50% 50%;
+  transition: transform 1.6s cubic-bezier(.4, 0, .2, 1); }
+.sr-proof figcaption { font: 1.15rem Georgia, serif; color: #f4ead9; }
+.sr-proof figcaption b { color: #ffdf84; }
+@media (prefers-reduced-motion: reduce) { .sr-proof-frame img { transition: none; } }

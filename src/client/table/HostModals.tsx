@@ -22,6 +22,7 @@ import type { PublicTable } from "./api";
 import { Card, Medallion } from "./Card";
 import { pawnColors } from "./data";
 import { PlayingCardFrame } from "./PublicCards";
+import { SearchProof } from "./SearchRoom";
 import {
   buildHostTimeline,
   type HostMoment,
@@ -209,6 +210,8 @@ export function HostMomentStage({
         <span className="host-stage-eyebrow">{moment.eyebrow}</span>
         <h2 className="host-stage-title">{moment.title}</h2>
         <div className="host-stage-divider" aria-hidden="true"><i /><b /><i /></div>
+
+        {moment.search && <SearchProof {...moment.search} />}
 
         {moment.art && !moment.roomId && (
           <div className="host-stage-portrait-wrap">

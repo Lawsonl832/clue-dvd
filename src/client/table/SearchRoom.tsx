@@ -103,3 +103,28 @@ export function SearchResultSheet({ code, playerId, result }: { code: string; pl
     </Sheet>
   );
 }
+
+/**
+ * Item 173: the proof. The whole room shows for a moment, then the view zooms in on the part that holds the answer.
+ * box = [x, y, w, h] as fractions of the picture.
+ */
+export function SearchProof({ sceneId, box, question, answer, correct }: {
+  sceneId: string; box: [number, number, number, number]; question: string; answer: string; correct: boolean;
+}) {
+  const [zoomed, setZoomed] = useState(false);
+  useEffect(() => { const timer = window.setTimeout(() => setZoomed(true), 900); return () => window.clearTimeout(timer); }, []);
+  const [x, y, w, h] = box;
+  const scale = Math.min(3.2, Math.max(1, Math.min(1 / w, 1 / h) * 0.85));
+  const clamp = (centre: number) => Math.min(1 - 0.5 / scale, Math.max(0.5 / scale, centre));
+  const cx = clamp(x + w / 2), cy = clamp(y + h / 2);
+  return (
+    <figure className={`sr-proof${correct ? " sr-proof-right" : " sr-proof-wrong"}`}>
+      <div className="sr-proof-frame">
+        <img src={sceneSrc(sceneId, 1600)} alt="" style={{
+          transform: zoomed ? `scale(${scale}) translate(${(0.5 - cx) * 100}%, ${(0.5 - cy) * 100}%)` : "none",
+        }} />
+      </div>
+      <figcaption>{question} <b>{answer}</b></figcaption>
+    </figure>
+  );
+}

@@ -64,7 +64,9 @@ export interface TimelineGroup {
 
 export interface HostMoment {
   id: string;
-  kind: "butler" | "inspector" | "announcement" | "accusation" | "turn-in" | "suggestion" | "passage";
+  kind: "butler" | "inspector" | "announcement" | "accusation" | "turn-in" | "suggestion" | "passage" | "search";
+  /** Item 173: the room, the proof box and the verdict for a Search the Room result. */
+  search?: { sceneId: string; box: [number, number, number, number]; correct: boolean; question: string; answer: string };
   expiresAt?: number | null;
   durationMs?: number | null;
   roomId?: string;
@@ -390,6 +392,16 @@ export function toHostMoment(
 ): HostMoment {
   const timing = { expiresAt: moment.expiresAt, durationMs: moment.durationMs };
   switch (moment.kind) {
+    case "search": {
+      const name = table.players.find(({ id }) => id === moment.playerId)?.name ?? "A detective";
+      return {
+        id: moment.id, kind: "search", ...timing, eyebrow: "Search the room",
+        title: moment.correct ? `${name} got it right` : `${name} got it wrong`,
+        body: `${moment.question} ${moment.answer}.`, tone: moment.correct ? "gold" : "alert",
+        suspectId: moment.suspectId, playerName: name,
+        search: { sceneId: moment.sceneId, box: moment.box, correct: moment.correct, question: moment.question, answer: moment.answer },
+      };
+    }
     case "suggestion":
       return {
         ...timing, id: moment.id, kind: "suggestion", eyebrow: `Turn ${moment.turn}`,
