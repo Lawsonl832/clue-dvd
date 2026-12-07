@@ -3,6 +3,8 @@ import type { PhoneEliminations } from "../../phone/types";
 import type { PlayerView, PublicTable } from "./api";
 import { cardNames, categories } from "./data";
 import { Icon } from "./icons";
+import { Medallion } from "./Card";
+import "./cluepad.css";
 import {
   dotsOf, holdRow, initials, migrateOldPencil, nextCellValue, rowKey, setEliminated, setFinal, setMark, tapRow, tools,
   type Finals, type Group, type Marks, type PadEdit, type Quadrant, type Tool,
@@ -24,6 +26,14 @@ const sections: { group: Group; title: string; groups: { label: string; ids: str
 ];
 const groupOf = (cardId: string) => sections.find(({ groups }) => groups.some(({ ids }) => ids.includes(cardId)))?.group;
 const autoReasons: Record<string, string> = { held: "in your hand", shown: "shown to you", inspected: "inspected", public: "public evidence" };
+// Item 161: the rubber stamp a known row wears on the paper.
+const stamps: Record<string, string> = { held: "In hand", inspected: "Inspected", public: "Evidence" };
+
+/** The little picture beside each name: the suspect's medallion, or a snip of the card's art. */
+function Thumb({ id }: { id: string }) {
+  if (id.startsWith("S")) return <Medallion id={id} size={26} className="pad-thumb-medallion" />;
+  return <span className="pad-thumb" aria-hidden="true" style={{ backgroundImage: `url(/images/cards/bank/${id}-160.webp)` }} />;
+}
 
 function readJson<T>(key: string): T | null {
   try { return JSON.parse(localStorage.getItem(key) ?? "null") as T | null; }
@@ -176,16 +186,22 @@ export function Cluepad({ me, table, onSave }: {
         style={{ "--deduction-cols": Math.max(seats.length, 1) } as CSSProperties}>
         <div className="phone-deduction-left">
           {sections.map(({ group, title, groups }, index) => <section className="phone-deduction-section" key={group} aria-label={title}>
-            {index === 0 ? <div className="phone-deduction-title-row">
+            <div className="phone-deduction-title-row pad-title-row">
               <h3>{title}</h3>
-              <span className="phone-deduction-hint">Tap - strike through; hold - circle</span>
-            </div> : <h3>{title}</h3>}
+              <span className="pad-open">{(() => {
+                const ids = groups.flatMap((entry) => entry.ids);
+                const open = ids.filter((id) => !automatic.has(id) && !eliminations[group].includes(id)).length;
+                return `${open} of ${ids.length} open`;
+              })()}</span>
+            </div>
+            {index === 0 && <p className="phone-deduction-hint pad-hint">Tap a name to cross it off · hold it to circle your suspect</p>}
             <div className="phone-deduction-table">
               <div className="phone-deduction-header">
                 <span className="phone-deduction-row-label" />
                 <span className="phone-deduction-cells">
                   {seats.map(({ id, suspectId, name }) => <span key={id} className="phone-deduction-header-cell" title={name}>
-                    {initials(cardNames[suspectId] || name)}
+                    <Medallion id={suspectId} size={seats.length > 6 ? 17 : 22} className="pad-seat" />
+                    <small>{initials(cardNames[suspectId] || name)}</small>
                   </span>)}
                 </span>
               </div>
@@ -232,7 +248,10 @@ export function Cluepad({ me, table, onSave }: {
                         const edit = tapRow(key, eliminated, final);
                         record(edit);
                         applyRow(edit);
-                      }}>{cardNames[id]}{shownBy && <span className="table-row-shown-mark" title={`Shown to you by ${shownBy}`}>
+                      }}><Thumb id={id} /><span className="pad-name">{cardNames[id]}</span>{auto && !shownBy && (() => {
+                        const stamp = auto.map((source) => stamps[source]).find(Boolean);
+                        return stamp ? <span className="pad-stamp" aria-hidden="true">{stamp}</span> : null;
+                      })()}{shownBy && <span className="table-row-shown-mark" title={`Shown to you by ${shownBy}`}>
                         <Icon name="observe" size={11} /><small>{shownBy}</small></span>}</button>
                     <span className="phone-deduction-cells">
                       {seats.map(({ id: seatId, name }) => <Cell key={seatId} value={marks[key]?.[seatId] ?? ""} tool={tool}

@@ -1,0 +1,180 @@
+/*
+ * Item 161 (owner, Dec 6): the clue pad redesigned to belong in the mansion. Same marks, taps and holds as before;
+ * it now reads as a detective's case-notes page: warm paper on a plum leather cover, ink names with a snip of each
+ * card's art, the other detectives' faces over their columns, hand-drawn strikes, and rubber stamps on known cards.
+ */
+.table-cluepad-sheet {
+  --pad-ink: #2a2233;
+  --pad-ink-soft: #5f5368;
+  --pad-rule: rgba(58, 74, 128, .17);
+  --pad-sepia: #8b3a2b;
+  --pad-paper: #f1e5c8;
+}
+
+/* The leather cover and the page. */
+.table-phone .table-cluepad.phone-deduction-paper {
+  padding: 8px;
+  border-radius: 14px;
+  border: 1px solid rgba(242, 194, 48, .38);
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, .06), transparent 60%),
+    linear-gradient(160deg, #3b1a4a, #231030 60%, #1a0b24);
+  box-shadow: 0 18px 34px rgba(0, 0, 0, .55), inset 0 0 0 3px rgba(26, 11, 36, .9), inset 0 0 0 4px rgba(242, 194, 48, .22);
+}
+.table-phone .table-cluepad.phone-deduction-paper::before { display: none; }
+.table-phone .table-cluepad .phone-deduction-left {
+  gap: 0;
+  padding: 18px 14px 20px;
+  border-radius: 6px;
+  color: var(--pad-ink);
+  background:
+    radial-gradient(140% 90% at 50% 40%, transparent 55%, rgba(120, 82, 34, .22)),
+    radial-gradient(60% 40% at 85% 12%, rgba(255, 255, 255, .35), transparent 70%),
+    linear-gradient(180deg, #f4e9cf, var(--pad-paper) 40%, #eadbb8);
+  box-shadow: inset 0 0 0 1px rgba(120, 90, 40, .25), 0 2px 0 #d8c59c, 0 4px 0 #cbb68a, 0 8px 14px rgba(0, 0, 0, .35);
+}
+
+/* Section headings: a printed form's title with a double rule and a count of what is still open. */
+.table-cluepad .phone-deduction-section { gap: 4px; }
+.table-cluepad .phone-deduction-section + .phone-deduction-section { margin-top: 22px; }
+.table-cluepad .pad-title-row { align-items: flex-end; padding-bottom: 5px; border-bottom: 3px double rgba(42, 34, 51, .55); }
+.table-cluepad .phone-deduction-section h3 {
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: .2em;
+  color: var(--pad-ink);
+}
+.table-cluepad .pad-open { font: italic .72rem Georgia, "Times New Roman", serif; color: var(--pad-sepia); white-space: nowrap; }
+.table-cluepad .pad-hint {
+  margin: 4px 0 0;
+  white-space: normal;
+  text-transform: none;
+  letter-spacing: 0;
+  font: italic .72rem Georgia, "Times New Roman", serif;
+  color: var(--pad-ink-soft);
+}
+
+/* Column heads: each detective's face, initials under it. */
+.table-cluepad .phone-deduction-header { border-bottom: 0; padding: 6px 0 2px; }
+.table-cluepad .phone-deduction-header-cell { display: grid; justify-items: center; gap: 1px; color: var(--pad-ink-soft); }
+.table-cluepad .phone-deduction-header-cell small { font: 600 .5rem var(--font-display, Georgia, serif); letter-spacing: .06em; }
+.table-cluepad .pad-seat { box-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
+
+.table-cluepad .phone-deduction-group-label {
+  margin: 8px 0 0;
+  font: 600 .62rem var(--font-display, Georgia, serif);
+  letter-spacing: .22em;
+  color: var(--pad-sepia);
+}
+.table-cluepad .phone-deduction-divider { display: none; }
+.table-cluepad .phone-deduction-table { gap: 0; }
+
+/* Rows: ink on ruled paper. */
+.table-phone .table-cluepad .phone-deduction-row {
+  min-height: 38px;
+  padding: 3px 0;
+  font-size: .92rem;
+  color: var(--pad-ink);
+  border-bottom: 1px solid var(--pad-rule);
+}
+.table-cluepad .phone-deduction-row-label-btn { gap: 9px; padding: 3px 2px; color: inherit; }
+.table-cluepad .pad-name { line-height: 1.15; }
+.table-cluepad .pad-thumb, .table-cluepad .pad-thumb-medallion { flex: none; }
+.table-cluepad .pad-thumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  background: #ddd no-repeat 50% 52% / 175% auto;
+  box-shadow: 0 0 0 1.5px #fff8e8, 0 0 0 2.5px rgba(42, 34, 51, .35), 0 2px 3px rgba(0, 0, 0, .25);
+  transform: rotate(-2deg);
+}
+.table-cluepad .phone-deduction-row:nth-child(even) .pad-thumb { transform: rotate(1.6deg); }
+
+/* A struck row: a hand-drawn ink line across the name and the boxes, sketched in left to right. */
+.table-phone .table-cluepad .phone-deduction-row.eliminated::after {
+  left: 30px;
+  right: -4px;
+  top: calc(50% - 5px);
+  height: 10px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 10' preserveAspectRatio='none'%3E%3Cpath d='M2 6 C60 3 110 7 160 5 S250 3 298 5' fill='none' stroke='%232a2233' stroke-width='1.7' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") no-repeat center / 100% 100%;
+  opacity: .82;
+  animation: pad-strike .35s cubic-bezier(.4, 0, .2, 1) both;
+}
+.table-phone .table-cluepad .phone-deduction-row.table-row-shown::after {
+  height: 10px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 10' preserveAspectRatio='none'%3E%3Cpath d='M2 6 C60 3 110 7 160 5 S250 3 298 5' fill='none' stroke='%23b2402c' stroke-width='1.9' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  background-color: transparent;
+  opacity: .9;
+}
+@keyframes pad-strike { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.table-phone .table-cluepad .phone-deduction-row.marked .phone-deduction-row-label-btn { color: rgba(42, 34, 51, .55); }
+.table-cluepad .phone-deduction-row.marked .pad-thumb, .table-cluepad .phone-deduction-row.marked .pad-thumb-medallion { filter: grayscale(.85); opacity: .6; }
+.table-phone .table-cluepad .table-row-shown .phone-deduction-row-label-btn { color: rgba(140, 50, 34, .75); }
+
+/* Known cards wear a small rubber stamp. */
+.table-cluepad .pad-stamp {
+  display: inline-block;
+  margin-inline-start: 4px;
+  padding: 1px 5px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  color: #2f5a9e;
+  font: 700 .5rem var(--font-display, Georgia, serif);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  transform: rotate(-6deg);
+  background: #f3e8cd;
+  box-shadow: 0 0 0 2px #f3e8cd;
+  position: relative;
+  z-index: 2;
+}
+.table-cluepad .table-row-shown-mark {
+  background: #f3e8cd;
+  box-shadow: 0 0 0 2px #f3e8cd;
+  border: 1.5px solid #b2402c;
+  border-radius: 3px;
+  color: #a1361f;
+  transform: rotate(-5deg);
+}
+
+/* The boxes: inked squares, marks in ink. */
+.table-phone .table-cluepad .phone-deduction-cell,
+.table-phone .table-cluepad .phone-deduction-row.marked .phone-deduction-cell {
+  border: 1.3px solid rgba(42, 34, 51, .5);
+  border-radius: 2px;
+  background: rgba(255, 252, 240, .45);
+  color: var(--pad-ink);
+  font: 700 .9rem Georgia, "Times New Roman", serif;
+}
+.table-phone .table-cluepad .phone-deduction-cell-button.marked { background: rgba(255, 252, 240, .7); }
+.table-cluepad .phone-deduction-dot { background: var(--pad-ink); width: 4.5px; height: 4.5px; }
+.table-cluepad .table-cell-hit:focus-visible { outline-color: rgba(42, 34, 51, .6); }
+
+/* The pen tray above the page. */
+.table-phone .table-cluepad-toolbar.phone-deduction-toolbar {
+  background: linear-gradient(180deg, rgba(50, 22, 62, .96), rgba(28, 12, 38, .96));
+  border: 1px solid rgba(242, 194, 48, .4);
+  border-radius: 14px;
+}
+.table-phone .table-cluepad-toolbar .phone-deduction-tool {
+  border-color: rgba(242, 194, 48, .2);
+  background: rgba(255, 255, 255, .04);
+  color: #e8dcc0;
+  font-size: .9rem;
+}
+.table-phone .table-cluepad-toolbar .phone-deduction-tool:first-child,
+.table-phone .table-cluepad-toolbar .phone-deduction-tool:last-child { font-size: .58rem; letter-spacing: .12em; }
+.table-phone .table-cluepad-toolbar .phone-deduction-tool.active {
+  background: linear-gradient(180deg, #f6ecd2, #e6d4ac);
+  border-color: #f2c230;
+  color: var(--pad-ink);
+  font-weight: 700;
+  box-shadow: 0 0 0 1px rgba(242, 194, 48, .5), 0 4px 10px rgba(0, 0, 0, .4);
+}
+
+@media (prefers-reduced-motion: reduce) { .table-cluepad .phone-deduction-row.eliminated::after { animation: none; } }
+@media (max-width: 374px) {
+  .table-phone .table-cluepad .phone-deduction-left { padding-inline: 10px; }
+  .table-cluepad .pad-thumb { width: 22px; height: 22px; }
+}
