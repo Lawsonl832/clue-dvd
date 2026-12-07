@@ -89,16 +89,18 @@ export type PushBank = {
 };
 
 /** The tray the pushed cards wait in. Drag a card down out of it, or tap it, to put it back in the hand. */
-function PushTray({ bank, cardW, disabled }: { bank: PushBank; cardW: number; disabled?: boolean }) {
+function PushTray({ bank, cardW, disabled, caption }: { bank: PushBank; cardW: number; disabled?: boolean; caption?: string }) {
   const [pull, setPull] = useState<{ id: string; y: number; dy: number } | null>(null);
-  const w = Math.round(cardW * .78);
+  // Item 165 (owner): the tray sits mid-screen, well above the hand, so the cards visibly travel up into it.
+  const w = Math.round(Math.max(cardW * 1.05, Math.min(window.innerWidth * .2, 120)));
   const full = bank.pushed.length >= bank.need;
   return (
     <div className={`dock-bank${full ? " dock-bank-full" : ""}${bank.sent ? " dock-bank-sent" : ""}`} style={{ "--bank-w": `${w}px` } as CSSProperties}>
+      {caption && <p className="dock-bank-caption" role="status">{caption}</p>}
       <div className="dock-bank-slots">
         {Array.from({ length: bank.need }, (_, index) => {
           const id = bank.pushed[index];
-          if (!id) return <span key={`empty-${index}`} className="dock-bank-slot" aria-hidden="true"><span>↑</span></span>;
+          if (!id) return <span key={`empty-${index}`} className="dock-bank-slot" aria-hidden="true"><span className="dock-bank-arrow">↑</span></span>;
           const dy = pull?.id === id ? pull.dy : 0;
           return (
             <button key={id} type="button" className="dock-bank-slot dock-bank-card" data-card={id}
@@ -319,9 +321,9 @@ export function HandDock({ cards, choices = [], prompt = "Choose which card to s
           <span className="table-dock-fallback">{fallback}</span>
         </details>}
       </div>}
-      {note && !choosing && <p className={`table-dock-note${push ? " table-dock-note-push" : ""}`} role="status">{note}
+      {note && !choosing && !push && <p className={`table-dock-note${push ? " table-dock-note-push" : ""}`} role="status">{note}
         {noteAction && <button type="button" className="table-link table-dock-note-action" onClick={noteAction.onClick}>{noteAction.label}</button>}</p>}
-      {push && <PushTray bank={push} cardW={cardW} disabled={disabled} />}
+      {push && <PushTray bank={push} cardW={cardW} disabled={disabled} caption={note} />}
       <div className="table-dock-fan" ref={fanRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
         onPointerUp={onPointerUp} onPointerCancel={(event) => { setDrag(0); dispatch({ type: "cancel", id: event.pointerId }); }}
         onLostPointerCapture={(event) => { setDrag(0); dispatch({ type: "cancel", id: event.pointerId }); }}>

@@ -1173,7 +1173,7 @@ html:has(.ins-stage) .table-dock { visibility: hidden; }
 .dock-bank-slot { width: var(--bank-w, 60px); aspect-ratio: 640 / 942; border-radius: calc(var(--bank-w, 60px) * .07);
   border: 1.5px dashed rgba(243, 211, 130, .35); display: grid; place-items: center; color: rgba(243, 211, 130, .45);
   font-size: 1.1rem; background: rgba(255, 255, 255, .03); }
-.dock-bank-slot > span { animation: bank-hint 1.6s ease-in-out infinite; }
+.dock-bank-arrow { animation: bank-hint 1.6s ease-in-out infinite; }
 @keyframes bank-hint { 50% { transform: translateY(-5px); opacity: .5; } }
 .dock-bank-card { position: relative; padding: 0; overflow: hidden; border: 1px solid #f2c230; cursor: grab; touch-action: none;
   background: #0d0b09; box-shadow: 0 6px 14px rgba(0, 0, 0, .55), 0 0 12px rgba(242, 194, 48, .35);
@@ -1185,4 +1185,12 @@ html:has(.ins-stage) .table-dock { visibility: hidden; }
 .dock-bank-done { font: 600 .8rem var(--font-display); letter-spacing: .14em; text-transform: uppercase; color: #9fe0a8; }
 .dock-bank-sent .dock-bank-card { box-shadow: 0 6px 14px rgba(0, 0, 0, .55), 0 0 0 2px rgba(120, 200, 130, .7); }
 .table-dock .table-dock-card-muted { filter: brightness(.45) saturate(.6); }
-@media (prefers-reduced-motion: reduce) { .dock-bank-card, .dock-bank-slot > span { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .dock-bank-card, .dock-bank-arrow { animation: none; } }
+/* Item 165 (owner, Dec 6): the tray floats mid-screen (slightly above centre) on every client, its instructions inside. */
+.dock-bank { position: fixed; left: 50%; top: 42dvh; translate: -50% -50%; margin: 0; flex-direction: column; gap: 10px;
+  width: max-content; max-width: min(calc(100vw - 32px), 560px); padding: 14px 18px 16px; border-radius: 18px; }
+.dock-bank-caption { margin: 0; max-width: 30ch; text-align: center; font: 600 .86rem/1.35 var(--font-body, Georgia, serif); color: #ffd2c4; }
+.dock-bank-slots { gap: 12px; }
+.dock-bank-card { animation-name: bank-rise; }
+@keyframes bank-rise { from { transform: translateY(38dvh) scale(.8); opacity: .2; } }
+@media (min-width: 700px) { .dock-bank-caption { font-size: 1rem; max-width: 36ch; } }

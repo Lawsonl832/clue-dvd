@@ -1360,7 +1360,7 @@ struct HostScreen: View {
     @ViewBuilder
     private func momentCard(_ moment: PublicMoment) -> some View {
         if moment.kind == .accusation {
-            VerdictGate(delay: 4.6 + 0.38 * Double(moment.correctCount ?? 0),
+            VerdictGate(momentId: moment.id, delay: 4.6 + 0.38 * Double(moment.correctCount ?? 0),
                         suspense: { verdictSuspense(moment) },
                         verdict: { momentCardBody(moment) })
                 .id(moment.id)
@@ -1813,11 +1813,30 @@ private struct ExitHandler: ViewModifier {
 
 /// Holds a sealed "suspense" face for `delay` seconds, then reveals the verdict (item 140).
 @MainActor struct VerdictGate<Suspense: View, Verdict: View>: View {
+    /// Item 166: a verdict already revealed on this TV shows straight away if the pop-up is drawn again
+    /// (app relaunched by an update, reconnect), instead of replaying the suspense and verdict a second time.
+    static var seenKey: String { "clue-verdicts-revealed" }
+    static func wasRevealed(_ id: String) -> Bool { (UserDefaults.standard.stringArray(forKey: seenKey) ?? []).contains(id) }
+    static func markRevealed(_ id: String) {
+        var seen = UserDefaults.standard.stringArray(forKey: seenKey) ?? []
+        guard !seen.contains(id) else { return }
+        seen.append(id)
+        UserDefaults.standard.set(Array(seen.suffix(40)), forKey: seenKey)
+    }
+    let momentId: String
     let delay: Double
     @ViewBuilder let suspense: () -> Suspense
     @ViewBuilder let verdict: () -> Verdict
-    @State private var revealed = false
+    @State private var revealed: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(momentId: String, delay: Double, @ViewBuilder suspense: @escaping () -> Suspense, @ViewBuilder verdict: @escaping () -> Verdict) {
+        self.momentId = momentId
+        self.delay = delay
+        self.suspense = suspense
+        self.verdict = verdict
+        _revealed = State(initialValue: Self.wasRevealed(momentId))
+    }
 
     var body: some View {
         ZStack {
@@ -1828,7 +1847,10 @@ private struct ExitHandler: ViewModifier {
             }
         }
         .task {
+            guard !revealed else { return }
             try? await Task.sleep(nanoseconds: UInt64(max(0, delay) * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            Self.markRevealed(momentId)
             withAnimation(reduceMotion ? nil : .spring(response: 0.55, dampingFraction: 0.82)) { revealed = true }
         }
     }
