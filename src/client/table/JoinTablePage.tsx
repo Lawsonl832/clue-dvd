@@ -67,7 +67,8 @@ export default function JoinTablePage({ code, onNavigate }: { code: string; onNa
       <div className="lux-frame phone-fans" aria-hidden="true"><span className="lux-fan tl" /><span className="lux-fan tr" /><span className="lux-fan bl" /><span className="lux-fan br" /></div>
       <div className="phone-top-flare" aria-hidden="true" />
       <header className="phone-join-hero">
-        <div className="phone-join-crest"><span>Clue</span><span>Manor</span></div>
+        {/* Item 177 (owner): the TV's white CLUE / gold DVD wordmark heads the join screens. */}
+        <div className="clue-wordmark" role="img" aria-label="Clue DVD"><span className="cw-clue">CLUE</span><span className="cw-dvd">DVD</span></div>
         <div className="phone-join-title">Join the Investigation</div>
         {lobby ? <p className="phone-join-lede table-join-where">
           <span>Table <b>{code}</b> · {table.players.length} {table.players.length === 1 ? "detective" : "detectives"} assembled</span>

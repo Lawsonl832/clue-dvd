@@ -408,3 +408,13 @@ html.phone-mode:has(.table-lobby) body { padding-bottom: 0 !important; }
 /* Item 107 fix: no size containment (Safari collapsed the rows); card width comes from --cardw set by the page. */
 .table-phone .table-lobby .table-lobby-lineup { container-type: normal; overflow: hidden; }
 .table-phone .table-lobby .table-lobby-lineup .table-join-cardframe { width: var(--cardw, 84px); }
+
+/* Item 177 (owner, Dec 6): the TV's wordmark on the phone and iPad join screens: heavy white CLUE, gold italic DVD. */
+.clue-wordmark { display: flex; align-items: flex-end; justify-content: center; gap: .14em; margin: 2px auto 6px; line-height: .86;
+  font-size: clamp(3.1rem, 17vw, 4.6rem); }
+.clue-wordmark .cw-clue { font-family: "Avenir Next", "AvenirNext-Heavy", "Arial Black", system-ui, sans-serif; font-weight: 900;
+  letter-spacing: -.025em; color: #fff; text-shadow: 0 0 .3em rgba(124, 77, 255, .5), 0 .06em .12em rgba(0, 0, 0, .7); }
+.clue-wordmark .cw-dvd { font-family: "Avenir Next", "AvenirNext-HeavyItalic", "Arial Black", system-ui, sans-serif; font-weight: 900;
+  font-style: italic; font-size: .41em; padding-bottom: .16em; color: #f5c84c; text-shadow: 0 0 .5em rgba(242, 194, 48, .38); }
+@media (min-width: 700px) { .clue-wordmark { font-size: 5.2rem; } }
+.phone-join-fit .clue-wordmark { font-size: clamp(2.2rem, 11vw, 3rem); margin-bottom: 2px; }
