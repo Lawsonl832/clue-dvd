@@ -433,7 +433,7 @@ export function toHostMoment(
         ...timing,
         id: moment.id,
         kind: "turn-in",
-        eyebrow: "Evidence Room Directive",
+        eyebrow: "Scotland Yard · Interruption",
         title: moment.title,
         body: moment.message,
         art: "/images/ui/Inspector Brown.png",

@@ -510,7 +510,7 @@ export default function TableHostPage({ code, onMusicPauseChange }: {
           onOpenTurnIn={table.turnIn && !queuedMoment ? () => setManualMoment({
             id: `manual-turnin-${table.turnIn!.id}`,
             kind: "turn-in",
-            eyebrow: "Evidence Room Directive",
+            eyebrow: "Scotland Yard · Interruption",
             title: "Inspector Brown",
             body: table.turnIn!.message,
             art: "/images/ui/Inspector Brown.png",

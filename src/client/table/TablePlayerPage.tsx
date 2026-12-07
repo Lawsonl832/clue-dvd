@@ -10,6 +10,7 @@ import { PhoneFrame, returnToPhoneJoin } from "./common";
 import { cardNames, pawnColors, sortHand } from "./data";
 import { cardHaptic } from "./haptics";
 import { HandDock } from "./HandDock";
+import { InspectorSummons } from "./InspectorSummons";
 import { AccusationReveal, useAccusationReveal } from "./AccusationReveal";
 import { Cluepad } from "./Cluepad";
 import { PrivateNotes, SolvedCase } from "./PlayerNotebook";
@@ -397,6 +398,11 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
           : "Tap a card in your hand, then confirm it below."}</p>
       </section>}
       {table && me && table.status !== "lobby" && <>
+        {pop.head && needsContinue(pop.head) && table.status === "active" && !privateMoment && (() => {
+          const head = table.moments?.[0] as { message?: string; roomId?: string } | undefined;
+          return <InspectorSummons key={pop.head.id} momentId={pop.head.id} message={head?.message} roomId={head?.roomId}
+            mine={!!turnIn} chosen={!!turnIn?.selectedCardId} />;
+        })()}
         {pop.head && needsContinue(pop.head) && table.status === "active" && !privateMoment && <MomentBanner moment={pop.head} waiting={pop.waiting} note={locationNote(pop.head, me.playerId, !!turnIn)}
           disabled={busy || !online} />}
         {banner && player && <div className="ui-turn-banner" role="status" key={banner}

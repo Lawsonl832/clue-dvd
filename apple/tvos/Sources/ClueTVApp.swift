@@ -1398,7 +1398,7 @@ struct HostScreen: View {
         let artHeight: CGFloat = moment.scopeLabel != nil ? 268 : 326
         let eyebrow: String = {
             if moment.kind == .turnIn {
-                return "❖  EVIDENCE ROOM DIRECTIVE"
+                return "❖  SCOTLAND YARD · INTERRUPTION"
             }
             if moment.kind == .suggestion { return "❖  SUGGESTION RESULT" }
             if moment.kind == .passage {
@@ -1434,7 +1434,7 @@ struct HostScreen: View {
             Text(eyebrow)
                 .font(Manor.display(20))
                 .tracking(3.2)
-                .foregroundStyle(isAlert ? Manor.red : Manor.secondary)
+                .foregroundStyle(isAlert || moment.kind == .turnIn ? Manor.red : Manor.secondary)
 
             Heading(title: moment.title, size: 46)
             Ornament().frame(width: 360)
