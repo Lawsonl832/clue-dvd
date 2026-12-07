@@ -62,14 +62,20 @@ export function DarkCandle({ momentKey, onDone }: { momentKey: string; onDone: (
  * Starts from the card's place in the dock; the server reveals it on the main screen.
  */
 export function flyToEvidenceRoom(cardId: string) {
-  const source = document.querySelector<HTMLElement>(`.table-dock-card[data-card="${cardId}"]`);
+  // Item 164: a card confirmed from the tray flies from the tray; otherwise from the hand.
+  const source = document.querySelector<HTMLElement>(`.dock-bank-card[data-card="${cardId}"]`)
+    ?? document.querySelector<HTMLElement>(`.table-dock-card[data-card="${cardId}"]`);
   if (!source || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
   const from = source.getBoundingClientRect();
   const clone = source.cloneNode(true) as HTMLElement;
   Object.assign(clone.style, {
     position: "fixed", left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px`,
     margin: "0", transform: "none", zIndex: "90", pointerEvents: "none", transition: "none",
+    // Item 164 (owner): keep the card's rounded corners; its radius came from the dock's size variable, lost outside it.
+    borderRadius: getComputedStyle(source).borderRadius || "7px", overflow: "hidden",
   });
+  clone.style.setProperty("--dock-card-w", `${from.width}px`);
+  clone.style.setProperty("--dock-card-h", `${from.height}px`);
   const label = document.createElement("div");
   label.className = "pp-evidence-label";
   label.textContent = "To the Evidence Room";

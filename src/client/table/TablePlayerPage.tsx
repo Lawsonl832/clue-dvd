@@ -190,22 +190,28 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
   const passageChoice = passageChoiceOf(me);
   const passageDrop = passageChoice?.outcome === "dropped-evidence" ? passageChoice : null;
   const passagePeek = passageChoice?.outcome === "peek" ? passageChoice : null;
-  const [dropPick, setDropPick] = useState<string | null>(null);
-  useEffect(() => { setDropPick(null); }, [passageChoice?.id]);
   const lostId = lostInDark(table, me?.playerId);
   const [candleSeen, setCandleSeen] = useState<string | null>(null);
-  // Item 156: surrender by sliding cards up out of the hand. Pushed cards wait a beat (with "Put back") before sending.
+  // Items 156/164 (owner): every card given up (surrender, secret-passage drop, Inspector turn-in) slides up out of the
+  // hand into a small tray, waits there until confirmed, and can be pulled back down until then.
   const surrenderTurn = table?.turn?.phase === "surrender" && table.turn.playerId === me?.playerId && me?.surrenderCount ? table.turn.number : null;
-  const [pushed, setPushed] = useState<string[]>([]);
-  useEffect(() => { setPushed([]); }, [surrenderTurn]);
-  useEffect(() => {
-    if (surrenderTurn === null || !me || pushed.length < me.surrenderCount) return;
-    const timer = window.setTimeout(() => { void command({ type: "surrender", turn: surrenderTurn, cardIds: pushed }); }, 2200);
-    return () => window.clearTimeout(timer);
-  }, [pushed, surrenderTurn]); // eslint-disable-line react-hooks/exhaustive-deps
   const turnIn = me?.turnIn ?? null;
-  const [turnInPick, setTurnInPick] = useState<string | null>(null);
-  useEffect(() => { setTurnInPick(null); }, [turnIn?.id]);
+  const bankKey = passageDrop ? `drop:${passageDrop.id}` : surrenderTurn !== null ? `surrender:${surrenderTurn}` : turnIn ? `turnin:${turnIn.id}` : "";
+  const [pushed, setPushed] = useState<string[]>([]);
+  const [bankSending, setBankSending] = useState(false);
+  useEffect(() => { setPushed(turnIn?.selectedCardId && bankKey.startsWith("turnin") ? [turnIn.selectedCardId] : []); setBankSending(false); }, [bankKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pushCard = (need: number) => (cardId: string) => {
+    if (pushed.includes(cardId) || pushed.length >= need) return;
+    cardHaptic("selection");
+    setPushed((list) => [...list, cardId]);
+  };
+  const returnCard = (cardId: string) => { cardHaptic("light"); setPushed((list) => list.filter((id) => id !== cardId)); };
+  const sendBank = (send: () => Promise<unknown>) => {
+    pushed.forEach((cardId, index) => window.setTimeout(() => flyToEvidenceRoom(cardId), index * 160));
+    cardHaptic("cardSent");
+    setBankSending(true);
+    void send().finally(() => setBankSending(false));
+  };
   const pendingAccusation = me?.pendingAccusation;
   const { reveal, guess, close } = useAccusationReveal(code, me?.playerId, me?.lastAccusation, pendingAccusation);
   // The verdict was seen here; the server keeps it pending until acknowledged. A failed acknowledgment is retried
@@ -260,47 +266,36 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
         .then((ok) => { if (!ok) element.classList.remove("table-art-card-lifting"); });
     },
   } : passageDrop && table.status === "active" ? {
-    // Dropped evidence: select, then confirm; the card flies to the Evidence Room.
-    choices: passageDrop.cardIds,
-    prompt: dropPick ? `Drop ${cardNames[dropPick]} in the Evidence Room?` : "Secret passage: tap a card to drop as evidence",
-    verb: "Select", note: undefined,
-    selected: dropPick,
-    confirm: dropPick ? {
-      label: `Confirm \u00b7 ${cardNames[dropPick]}`,
-      onConfirm: () => {
-        const cardId = dropPick;
-        flyToEvidenceRoom(cardId);
-        void command({ type: "choose-turn-in", turn: passageDrop.turn, turnInId: passageDrop.id, cardId });
-      },
-    } : undefined,
-    choose: (cardId: string) => { setDropPick(cardId); cardHaptic("selection"); },
+    choices: [], prompt: undefined, verb: undefined, choose: undefined,
+    note: pushed.length ? `Drop ${cardNames[pushed[0]]} in the Evidence Room?` : "Secret passage · slide a card up out of your hand to drop it as evidence",
+    push: {
+      pushed, need: 1, allowed: passageDrop.cardIds, onPush: pushCard(1), onReturn: returnCard,
+      confirm: { label: `Drop ${pushed[0] ? cardNames[pushed[0]] : "it"}`, onConfirm: () => sendBank(() =>
+        command({ type: "choose-turn-in", turn: passageDrop.turn, turnInId: passageDrop.id, cardId: pushed[0] })) },
+      sent: bankSending,
+    },
   } : surrenderTurn !== null ? {
     choices: [], prompt: undefined, verb: undefined, choose: undefined,
     note: pushed.length >= me.surrenderCount
-      ? `Surrendering ${pushed.map((id) => cardNames[id]).join(" & ")} to the Evidence Room…`
+      ? `Surrender ${pushed.map((id) => cardNames[id]).join(" & ")} to the Evidence Room?`
       : `Wrong accusation · slide ${me.surrenderCount - pushed.length === 1 ? "a card" : `${me.surrenderCount - pushed.length} cards`} up out of your hand to surrender ${me.surrenderCount - pushed.length === 1 ? "it" : "them"}`,
-    noteAction: pushed.length ? { label: "Put back", onClick: () => setPushed([]) } : undefined,
     push: {
-      pushed,
-      onPush: (cardId: string) => {
-        if (pushed.includes(cardId) || pushed.length >= me.surrenderCount) return;
-        flyToEvidenceRoom(cardId);
-        cardHaptic("cardSent");
-        setPushed((list) => [...list, cardId]);
-      },
+      pushed, need: me.surrenderCount, onPush: pushCard(me.surrenderCount), onReturn: returnCard,
+      confirm: { label: me.surrenderCount === 1 ? "Surrender" : `Surrender ${me.surrenderCount} cards`, onConfirm: () => sendBank(() =>
+        command({ type: "surrender", turn: surrenderTurn, cardIds: pushed })) },
+      sent: bankSending,
     },
   } : turnIn && table.status === "active" ? {
-    // Select, then confirm: a tap in the fan only picks the card (owner item 57).
-    choices: turnIn.cardIds,
-    prompt: turnInPick && turnInPick !== turnIn.selectedCardId ? `Turn in ${cardNames[turnInPick]}?`
-      : turnIn.selectedCardId ? `Turning in ${cardNames[turnIn.selectedCardId]} · tap another to change` : "Tap a card to turn in",
-    verb: "Select", note: undefined,
-    selected: turnInPick ?? turnIn.selectedCardId ?? null,
-    confirm: turnInPick && turnInPick !== turnIn.selectedCardId ? {
-      label: `Confirm · ${cardNames[turnInPick]}`,
-      onConfirm: () => { void command({ type: "choose-turn-in", turn: turnIn.turn, turnInId: turnIn.id, cardId: turnInPick }); },
-    } : undefined,
-    choose: (cardId: string) => { setTurnInPick(cardId); cardHaptic("selection"); },
+    choices: [], prompt: undefined, verb: undefined, choose: undefined,
+    note: turnIn.selectedCardId && pushed[0] === turnIn.selectedCardId
+      ? `Turned in ${cardNames[turnIn.selectedCardId]} · it goes face up once everyone has chosen. Pull it down to change.`
+      : pushed.length ? `Turn in ${cardNames[pushed[0]]} to Inspector Brown?` : "Inspector Brown · slide a card up out of your hand to turn it in",
+    push: {
+      pushed, need: 1, allowed: turnIn.cardIds, onPush: pushCard(1), onReturn: returnCard,
+      confirm: { label: `Turn in ${pushed[0] ? cardNames[pushed[0]] : "card"}`, onConfirm: () => sendBank(() =>
+        command({ type: "choose-turn-in", turn: turnIn.turn, turnInId: turnIn.id, cardId: pushed[0] })) },
+      sent: bankSending || (!!turnIn.selectedCardId && pushed[0] === turnIn.selectedCardId),
+    },
   } : {
     choices: [], prompt: undefined, verb: undefined, choose: undefined,
     note: me.pendingSentCards?.length ? `${cardNames[me.pendingSentCards[0].cardId]} is with ${
@@ -395,7 +390,7 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
         {turnIn.message && <p>{turnIn.message}</p>}
         <p className="table-status" role="status">{turnIn.selectedCardId
           ? `You chose ${cardNames[turnIn.selectedCardId]}. It goes face up on the main screen once everyone has chosen.`
-          : "Tap a card in your hand, then confirm it below."}</p>
+          : "Slide a card up out of your hand, then confirm it."}</p>
       </section>}
       {table && me && table.status !== "lobby" && <>
         {pop.head && needsContinue(pop.head) && table.status === "active" && !privateMoment && (() => {
@@ -412,9 +407,7 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
         </div>}
         {notebook}
         {dock && <HandDock cards={sortHand(me.hand)} choices={dock.choices} prompt={dock.prompt} verb={dock.verb} note={dock.note}
-          noteAction={"noteAction" in dock ? dock.noteAction : undefined} push={"push" in dock ? dock.push : undefined}
-          stage={"stage" in dock ? dock.stage : undefined}
-          selected={"selected" in dock ? dock.selected : undefined} confirm={"confirm" in dock ? dock.confirm : undefined}
+          push={"push" in dock ? dock.push : undefined} stage={"stage" in dock ? dock.stage : undefined}
           away={away} returning={returning} onChoose={dock.choose} disabled={busy || !online} />}
       </>}
       <Sheet open={!!freshNote} onClose={closeNote} label="Inspector’s note" tone="private" full>

@@ -75,6 +75,56 @@ function ChoiceStage({ stage, choices, verb, disabled, onChoose }: {
   );
 }
 
+export type PushBank = {
+  pushed: string[];
+  /** How many cards the tray holds. */
+  need: number;
+  /** Only these cards may be pushed (all of them when absent). */
+  allowed?: string[];
+  onPush: (cardId: string) => void;
+  onReturn: (cardId: string) => void;
+  confirm?: { label: string; onConfirm: () => void };
+  /** The tray's cards were sent; they can only come back if onReturn still applies (e.g. changing a turn-in). */
+  sent?: boolean;
+};
+
+/** The tray the pushed cards wait in. Drag a card down out of it, or tap it, to put it back in the hand. */
+function PushTray({ bank, cardW, disabled }: { bank: PushBank; cardW: number; disabled?: boolean }) {
+  const [pull, setPull] = useState<{ id: string; y: number; dy: number } | null>(null);
+  const w = Math.round(cardW * .78);
+  const full = bank.pushed.length >= bank.need;
+  return (
+    <div className={`dock-bank${full ? " dock-bank-full" : ""}${bank.sent ? " dock-bank-sent" : ""}`} style={{ "--bank-w": `${w}px` } as CSSProperties}>
+      <div className="dock-bank-slots">
+        {Array.from({ length: bank.need }, (_, index) => {
+          const id = bank.pushed[index];
+          if (!id) return <span key={`empty-${index}`} className="dock-bank-slot" aria-hidden="true"><span>↑</span></span>;
+          const dy = pull?.id === id ? pull.dy : 0;
+          return (
+            <button key={id} type="button" className="dock-bank-slot dock-bank-card" data-card={id}
+              aria-label={`Put ${cardNames[id]} back in your hand`} disabled={disabled && !bank.sent}
+              style={{ transform: dy ? `translateY(${dy}px) rotate(${dy / 12}deg)` : undefined, transition: pull?.id === id ? "none" : undefined }}
+              onPointerDown={(event) => { try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* gone */ } setPull({ id, y: event.clientY, dy: 0 }); }}
+              onPointerMove={(event) => {
+                if (pull?.id !== id) return;
+                const next = Math.max(0, event.clientY - pull.y);
+                if (next > 46) { setPull(null); bank.onReturn(id); return; }
+                setPull({ ...pull, dy: next });
+              }}
+              onPointerUp={() => { if (pull?.id === id && pull.dy < 8) bank.onReturn(id); setPull(null); }}
+              onPointerCancel={() => setPull(null)}>
+              <Card id={id} size="fill" sizes={`${w * 2}px`} label="" />
+            </button>
+          );
+        })}
+      </div>
+      {bank.sent ? <span className="dock-bank-done">✓ Sent</span>
+        : full && bank.confirm && <button type="button" className="phone-button table-dock-confirm dock-bank-confirm" disabled={disabled}
+          onClick={bank.confirm.onConfirm}>{bank.confirm.label}</button>}
+    </div>
+  );
+}
+
 export function HandDock({ cards, choices = [], prompt = "Choose which card to show", verb = "Show", note, noteAction, away = [], returning, onChoose, disabled, hidden, stage, selected, confirm, push }: {
   cards: string[];
   prompt?: string;
@@ -93,8 +143,11 @@ export function HandDock({ cards, choices = [], prompt = "Choose which card to s
   confirm?: { label: string; onConfirm: () => void };
   /** A small action beside the note (e.g. "Put back"). */
   noteAction?: { label: string; onClick: () => void };
-  /** Item 156 (owner): roll a finger along the hand, then slide the card under it up and out of the dock to give it up. */
-  push?: { onPush: (cardId: string) => void; pushed: string[] };
+  /**
+   * Item 156 (owner): roll a finger along the hand, then slide the card under it up and out of the dock to give it up.
+   * Item 164: pushed cards wait in a small tray above the hand until confirmed; pull one down (or tap it) to take it back.
+   */
+  push?: PushBank;
 }) {
   const count = cards.length;
   const spread = count > 1 ? Math.min(count * 4.5, 40) : 0;
@@ -211,7 +264,9 @@ export function HandDock({ cards, choices = [], prompt = "Choose which card to s
     if (push) {  // pushing only stages the card; sending waits until the end, so a busy moment never blocks the gesture
       const rise = Math.max(0, (press.current?.y ?? event.clientY) - event.clientY);
       const index = activeRef.current;
-      if (rise > cardH * .85 && index !== null && !away.includes(cards[index])) {
+      const pushable = index !== null && !away.includes(cards[index]) && (!push.allowed || push.allowed.includes(cards[index]))
+        && push.pushed.length < push.need && !push.sent;
+      if (rise > cardH * .85 && pushable) {
         // Pushed out of the hand: the card leaves the dock and the gesture ends.
         setDrag(0);
         dispatch({ type: "cancel", id: event.pointerId });
@@ -266,6 +321,7 @@ export function HandDock({ cards, choices = [], prompt = "Choose which card to s
       </div>}
       {note && !choosing && <p className={`table-dock-note${push ? " table-dock-note-push" : ""}`} role="status">{note}
         {noteAction && <button type="button" className="table-link table-dock-note-action" onClick={noteAction.onClick}>{noteAction.label}</button>}</p>}
+      {push && <PushTray bank={push} cardW={cardW} disabled={disabled} />}
       <div className="table-dock-fan" ref={fanRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
         onPointerUp={onPointerUp} onPointerCancel={(event) => { setDrag(0); dispatch({ type: "cancel", id: event.pointerId }); }}
         onLostPointerCapture={(event) => { setDrag(0); dispatch({ type: "cancel", id: event.pointerId }); }}>
@@ -292,7 +348,7 @@ export function HandDock({ cards, choices = [], prompt = "Choose which card to s
           } as CSSProperties;
           return (
             <button key={id} type="button" ref={(element) => { buttons.current[index] = element; }}
-              className={`table-dock-card${push && active === index && drag > 0 ? " table-dock-card-dragging" : ""}${fresh.includes(id) ? " table-dock-card-new" : ""}${up ? " table-dock-card-up" : ""}${selected === id && choosing ? " table-dock-card-selected" : ""}${choice ? " table-dock-card-choice" : ""}${choosing && !choice ? " table-dock-card-muted" : ""}${away.includes(id) ? " table-dock-card-away" : ""}${returning === id ? " table-dock-card-returning" : ""}`}
+              className={`table-dock-card${push && active === index && drag > 0 ? " table-dock-card-dragging" : ""}${fresh.includes(id) ? " table-dock-card-new" : ""}${up ? " table-dock-card-up" : ""}${selected === id && choosing ? " table-dock-card-selected" : ""}${choice ? " table-dock-card-choice" : ""}${(choosing && !choice) || (push?.allowed && !push.allowed.includes(id)) ? " table-dock-card-muted" : ""}${away.includes(id) ? " table-dock-card-away" : ""}${returning === id ? " table-dock-card-returning" : ""}`}
               style={style} data-card={id}
               aria-label={choice ? `${verb} ${cardNames[id]}` : cardNames[id]}
               aria-hidden={away.includes(id) || undefined}
