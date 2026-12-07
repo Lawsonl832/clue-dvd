@@ -95,7 +95,7 @@ struct HostSession: Codable, Equatable {
 
 /// Item 186 (owner): Inspector Brown's and Ashe's pictures rotate through the painted set, stable per moment.
 enum CharacterArt {
-    static let inspector = ["Inspector Brown", "Inspector Calling"]
+    static let inspector = ["Inspector Brown", "Inspector Calling", "Inspector Brown 2", "Inspector Brown 3"]
     static let butler = ["Butler Clue", "Butler Image", "Butler Image 2"]
     static func pick(_ set: [String], _ seed: String) -> String {
         var hash: UInt32 = 2166136261
