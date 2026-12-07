@@ -57,34 +57,42 @@ export const placeholderLayout: BoardLayout = {
 const spot = (x: number, y: number, w: number, h: number, grounds = false): RoomSpot => ({ x, y, w, h, grounds });
 
 /**
- * The real board (public/images/board/board.jpg, 1978 × 1588, straightened from the manual's figure 1A).
- * Replace the image with the owner's scan and adjust these numbers if the framing changes.
+ * The real board (public/images/board/board.jpg, 2200 x 2200): the owner's own photos, stitched flat and cleaned of
+ * glare (Dec 7). Room boxes are centre x/y and width/height in percent of the picture.
  */
 export const scanLayout: BoardLayout = {
-  aspect: 1978 / 1588,
-  house: { x: 9, y: 10, w: 72, h: 74 },
+  aspect: 1,
+  house: { x: 9, y: 10, w: 73, h: 74 },
   rooms: {
-    L09: spot(21.2, 18.3, 18.5, 15.6), L01: spot(46.2, 21.4, 16.5, 18), L02: spot(70.7, 23.6, 21.5, 20.5),
-    L08: spot(20, 36.1, 21, 16), SPECIAL01: spot(45.7, 47.3, 16.5, 20.5), L03: spot(69.7, 48.3, 20.5, 20.5),
-    L07: spot(19.7, 56.3, 20.5, 15.6), L06: spot(18.7, 75.3, 20.5, 15), L05: spot(45, 71.9, 21, 16.8), L04: spot(71, 74.9, 19, 16.8),
-    L11: spot(88.8, 38, 12.5, 15.5, true), L10: spot(57.8, 90.7, 13, 16, true),
+    L09: spot(21, 19.5, 20, 17),
+    L01: spot(46.5, 24, 17, 22),
+    L02: spot(71.5, 25, 23, 22),
+    L08: spot(20, 38.5, 22, 16),
+    SPECIAL01: spot(45.5, 49, 15, 20),
+    L03: spot(71, 49.5, 22, 20),
+    L07: spot(20, 57, 21, 15),
+    L06: spot(19.5, 74.5, 21, 17),
+    L05: spot(46, 73, 22, 18),
+    L04: spot(71.5, 74.5, 19, 17),
+    L11: spot(88, 39, 13, 13, true),
+    L10: spot(60.5, 88.5, 13, 13, true),
   },
   // Pawns stand in a row across the lower floor of each room, clear of the room name.
   pawnSpots: {},
   // Corridors on the printed board, then the garden path that loops round the house.
   paths: {
-    "L09-L01": [[34, 22.4]],
-    "L01-L02": [[57.5, 22.4]],
-    "SPECIAL01-L08": [[34, 39.6]],
-    "SPECIAL01-L07": [[34, 54.5]],
-    "SPECIAL01-L03": [[56.7, 42.7]],
-    "L06-L05": [[31.7, 73.7]],
-    "L05-L04": [[58.5, 70.4]],
-    "L01-L11": [[45.5, 2.3], [88, 2.3]],
-    "L10-L11": [[88.5, 89]],
-    "L06-L10": [[21, 89]],
+    "L09-L01": [[34,  23.5]],
+    "L01-L02": [[57,  24]],
+    "SPECIAL01-L08": [[34,  41]],
+    "SPECIAL01-L07": [[34,  56]],
+    "SPECIAL01-L03": [[56.5,  44]],
+    "L06-L05": [[32,  74]],
+    "L05-L04": [[59,  72.5]],
+    "L01-L11": [[46,  5],  [88,  5]],
+    "L10-L11": [[88,  89.5]],
+    "L06-L10": [[23,  89.5]],
   },
-  stairs: { L09: [13, 11.8], L02: [80.5, 14.3], L06: [11, 81], L04: [79.5, 81] },
+  stairs: { L09: [13, 13], L02: [81, 15], L06: [11, 81], L04: [80, 82] },
 };
 
 /** Where the nth pawn in a room stands. */

@@ -127,7 +127,7 @@ struct BoardLayoutConfig {
             return fallbackPlaceholder
         }
         // Owner (Dec 7): the board photo is off until a better one replaces it; the drawn board shows instead.
-        let boardPhotoEnabled = false
+        let boardPhotoEnabled = true
         return boardPhotoEnabled && config.scan.hasScanImage ? config.scan : config.placeholder
     }()
 
