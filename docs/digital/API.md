@@ -12,7 +12,7 @@ board. Creation issues a `hostToken` once. Joining issues a `playerToken`
 once. Keep both in secure client storage and use `Authorization: Bearer TOKEN`
 for authenticated HTTP requests. A player token identifies its player and
 table, so a client never sends a player ID to choose whose data it reads or
-modifies. A host token grants setup, interruption delivery and closure, plus access to the public
+modifies. A host token grants setup, interruption delivery, moment continuation and closure, plus access to the public
 board. It cannot retrieve any hand or pad. Keep tokens out of URLs.
 
 The existing Durable Object binding routes each digital code to its own
@@ -55,6 +55,7 @@ interrupted request, refresh the snapshot before offering the action again.
 | GET | `/:code` | Public, host or player | — |
 | GET | `/:code/board` | Host or player of the active table | — |
 | POST | `/:code/join` | Public | `{"name":"Hazel","suspectId":"S02"}` |
+| POST | `/:code/rotate-code` | Host (lobby) | — |
 | POST | `/:code/add-bot` | Host (lobby) | `{}` or `{"suspectId":"S06","name":"Bot Plum"}` |
 | POST | `/:code/remove-bot` | Host (lobby) | `{"playerId":"UUID"}` |
 | POST | `/:code/request-start` | Lead detective (lobby) | `{"themeId":"DEV01"}` or `{}` to request the default theme |
@@ -65,12 +66,15 @@ interrupted request, refresh the snapshot before offering the action again.
 | POST | `/:code/disprove` | First matching responder | `{"turn":1,"suggestionId":"UUID","cardId":"S03"}` |
 | POST | `/:code/ack-shown-card` | Suggester who received the card | `{"turn":1,"suggestionId":"UUID"}` |
 | POST | `/:code/interruption` | Host's existing Inspector Brown timer | `{"interruption":{"type":"turn_in_card","interruptionCount":1,"message":"MESSAGE","nextAtMinutes":70}}` |
-| POST | `/:code/choose-turn-in` | Invited player | `{"turn":12,"turnInId":"UUID","cardId":"T06"}` |
+| POST | `/:code/continue-moment` | Host or any joined human player | `{"momentId":"ID"}` |
+| POST | `/:code/choose-turn-in` | Invited player or mover dropping evidence | `{"turn":12,"turnInId":"UUID","cardId":"T06"}` |
+| POST | `/:code/choose-passage-target` | Mover resolving a peek | `{"turn":12,"passageId":"UUID","targetPlayerId":"UUID"}` |
 | POST | `/:code/summon-butler` | Active player | `{"turn":2}` |
 | POST | `/:code/read-inspector-note` | Active player | `{"turn":3,"noteId":"note1"}` |
 | POST | `/:code/look-at-item` | Active player in a room with an item | `{"turn":4}` |
 | POST | `/:code/answer-observation` | Player taking the challenge | `{"turn":4,"choice":1}` |
 | POST | `/:code/accuse` | Active player | `{"turn":3,"cards":{"suspectId":"S01","locationId":"L01","timeId":"T01","itemId":"I01"}}` |
+| POST | `/:code/ack-accusation` | Accuser | `{"turn":3}` |
 | POST | `/:code/surrender` | Accuser paying a penalty | `{"turn":5,"cardIds":["T06"]}` |
 | POST | `/:code/end-turn` | Active player with flexible rules or a stranded pawn | `{"turn":6}` |
 | PATCH | `/:code/pad` | Player | `{"notes":"Check the library","eliminations":{"suspects":[],"items":[],"locations":["L08"],"times":[]}}` |
@@ -96,6 +100,14 @@ Use `AI01` for AI-authored cases and `DEV01` for the deterministic test case.
 On the test worker with live AI off, `AI01` rotates the saved digital cases
 and uses `DEV01` when the cache is empty. Start returns `{"table":{...}}`;
 the solution and private case material stay on the server.
+
+A host can issue a fresh join code before the lobby starts with
+`POST /:code/rotate-code`. Its response and the next authenticated socket
+update contain the new `table.code`. Seats, credentials, and version history
+continue on the same table. An old code returns 404 for public lookup and
+joining, and public sockets on that code close. Previously issued credentials
+can still reconnect using the old address and discover the current code.
+A rotation request retried at an old address returns the current snapshot.
 
 Legacy `POST /:code/deal` also starts turn 1. It accepts a host-supplied
 solution, up to ten ordered `butlerClues` and up to two `inspectorNotes`.
@@ -139,7 +151,7 @@ This contract takes precedence over the reference manual in [RULES.md](RULES.md)
   Inspector notes, and a separate optional Accusation. The Evidence Room
   remains the digital accusation location. Regular room suggestions
   can omit any one category. Secret passages remain a movement choice
-  usable once per turn, followed by the same action chooser.
+  usable once per turn, followed by a passage outcome before the action chooser.
 - `turn.actions` contains the active seat’s public action capabilities.
   `turn.legalDestinations` remains the source of truth for moves. The phone
   should use private `me.unreadInspectorNoteIds` for first-read buttons.
@@ -169,7 +181,8 @@ This contract takes precedence over the reference manual in [RULES.md](RULES.md)
   public announcements. The host endpoint accepts manual submissions that
   omit `nextAtMinutes`. On a generated case, legacy clock relays carrying
   `nextAtMinutes` are rejected until the server deadline is reached. A due
-  interruption waits for the next turn boundary.
+  interruption waits for the next turn boundary. New clock relays wait
+  while `table.clockPaused` is true.
 - All cases using the surrender rule require one card per wrong category.
   The accuser can choose any cards from their hand. In the surrender phase,
   `me.surrenderOptions` contains the full hand and `me.surrenderCount`
@@ -194,7 +207,7 @@ play and appear in every snapshot.
 | Field | Default | Values |
 |---|---|---|
 | `minPlayers` | `2` | Integer 2–10 |
-| `maxPlayers` | `10` | Integer from `minPlayers` to 10 (one per suspect). The 28 non-item cards are dealt evenly; leftovers go face up. |
+| `maxPlayers` | `10` | Integer from `minPlayers` to 10 (one per suspect) |
 | `itemDeal` | `"pantry"` | `"pantry"` or `"initial"` |
 | `wrongAccusation` | `"surrender"` | `"surrender"`, `"continue"` or `"retire"` |
 | `startingSeat` | `"random"` | `"random"` or `"first"` (first joined) |
@@ -202,12 +215,14 @@ play and appear in every snapshot.
 | `roomConnections` | `null` | `null` for the verified board or a directed room-ID adjacency map covering the entire board |
 | `secretPassages` | `true` | Boolean |
 
-- The server reserves the four solution cards before
-  shuffling. In Pantry mode, deal equal hands from the other suspect,
-  location and time cards. Face-up remainder goes to `evidence`.
-  Non-solution items go into the Pantry. Ashe can draw one privately
-  for a player, or an observation event can place one face down in a room.
-  Initial mode combines all non-solution cards before dealing equal hands.
+- The server reserves the four solution cards before shuffling. In Pantry
+  mode, deal equal hands from the 28 other suspect, location and time cards.
+  With six or more players, complete another round if it takes at most four
+  Pantry items. A six- or ten-player deal uses two items, and an eight-player
+  deal uses four. Any leftover non-item cards go face up in `evidence`, including
+  one at nine players. The remaining items stay in the Pantry for private
+  draws and room observations. Initial mode deals equal hands from all 38
+  non-solution cards and places the remainder face up.
 - All pawns begin in the Evidence Room. The server selects the first
   detective and subsequent turn order at the deal. Default movement
   follows the verified walkways. The starting
@@ -216,26 +231,26 @@ play and appear in every snapshot.
   `via:"room"` (the default) or `via:"secret-passage"` for enabled
   passages between Lounge and Conservatory or Kitchen and Study. A
   custom adjacency map can remove or add ordinary connections.
-- A turn starts in `move`. A move changes the phase to `action`. Players
-  then take one action. Suggestions use three distinct categories. Any named location
+- A turn starts in `move`. A move changes the phase to `action`. For a secret passage,
+  resolve its outcome before choosing an action. Suggestions use three distinct categories. Any named location
   must be the occupied room. Naming a suspect leaves their pawn in place.
 - Disproof is paced publicly in clockwise `table.turnOrder`, starting with
   the seat after the suggester and stopping at the first matching hand.
   The first step is published with the suggestion. Each result gets about
   2.5 seconds, including the last result, before the next step or private
-  disproof. Bots follow the same sequence. Only the responder sees the
-  matching options once the public sequence ends. DVD turns send a single
-  match automatically at that point. If several cards match, the responder
-  chooses one during `disprove`.
+  disproof. Only the responder sees the matching options once the public
+  sequence ends. The responder always taps a card to send it, including
+  when there is a single option.
   The private card goes to the suggester, and the responder receives a
   private sent receipt. The turn advances when the suggestion resolves.
-  Flexible turns ask the responder to confirm even a single match, then
-  use `complete` and End Turn. Flexible rules also permit passing before
+  Flexible turns use `complete` and End Turn after disproof.
+  Flexible rules also permit passing before
   taking an action. A stranded pawn can pass under either setting.
-- Summon Ashe from any room. A successful summon draws one
-  private card while the Pantry lasts and releases the next supplied
-  public testimony, if any. The action advances the DVD turn. If both
-  rewards are exhausted, the player can choose another action. The TV can use
+- Summon Ashe from any room. Ashe releases the next public testimony even
+  when `pantryCount` is zero. The summoner also draws one private item if
+  the Pantry has cards. The action advances the DVD turn. Generated cases
+  allow summons through the final testimony. Host-supplied deals also allow
+  an item-only summon if testimony runs out first. The TV can use
   `table.lastButlerClue.turn` to identify new testimony.
 - Read an Inspector note after moving. The table lists
   unlocked IDs (`note1`, `note2`). The player
@@ -290,12 +305,47 @@ The card stays in the responder's hand throughout the private interaction.
 Public, host and unrelated player snapshots have no private receipts. An
 acknowledgment sends a same-version WebSocket update only to the two participants.
 
+## Public moments
+
+Every snapshot includes `table.moments`, an ordered queue shared by the
+public board, host and players. Display only `table.moments[0]`; an empty
+array means there is no public moment to show. A reconnect restores the same
+head. Use its opaque `id` for rendering and Continue. Each entry has
+`id`, `kind`, `turn`, `title` and `message`, for example
+
+```json
+{"id":"butler-2","kind":"butler","turn":2,"title":"Ashe’s Testimony","message":"I locked the cabinet before Dinner."}
+```
+
+Kinds are `butler` for testimony, `suggestion` for its public result,
+`announcement` for case developments,
+`inspector` for note or room-item availability, `turn-in` for a card
+directive, `passage` for a secret passage outcome, and `accusation` for a public incorrect verdict. Announcements
+include their source `announcementType` (`unlock_rooms`,
+`inspector_note_available` or `dramatic_event`). Turn-in moments include
+`turnInId` and `scope` (`most-cards`, `everyone` or `location`). Accusation moments
+include `playerId`, `suspectId`, `correctCount` and an optional
+`surrenderCount`. Use existing history fields for the Case Log.
+
+Send Continue with the head's ID and the host or human player's bearer token.
+Any joined human detective, including a retired detective and a detective
+whose turn it is not, can continue. A matching ID advances the queue by one
+and publishes a normal versioned update. A stale ID is a successful no-op
+and returns the current snapshot. This makes simultaneous Continue commands
+and retries safe. Keep showing the head until an updated snapshot arrives.
+
+Show Continue only on a `turn-in` at the queue head. Informational moments
+advance automatically. `table.clockPaused` is true while a card turn-in is
+open. `nextInterruptionAt` is null while paused and recalculated on resume. Finished and closed
+tables clear the queue. A finished case always publishes `revealedSolution`,
+including a case with no winner.
+
 ## Public card feed and long games
 
 `table.publicCardEvents` is an ordered, persistent TV feed. Each entry has
 `id`, `turn`, `type` and `cards: [{"cardId":"T06","playerId":"p1"}]`.
 Use `id` to de-duplicate animations. Types are `deal-leftovers`, `surrender`,
-`long-game-turn-in` and `legacy-evidence` (cards in an older saved table whose
+`long-game-turn-in`, `passage-drop` and `legacy-evidence` (cards in an older saved table whose
 source was not recorded). `playerId` is `null` for deal leftovers and legacy
 evidence. Turn-in entries use the turn-in ID as their event ID. All revealed
 cards stay in `table.evidence` and get the `"public"` auto-mark source for every
@@ -318,10 +368,77 @@ An invited player's `me.turnIn` includes the announcement fields plus
 `choose-turn-in` uses the invitation's original `turn` and `id`. The choice is
 private, can be revised until reveal, and only updates that player's socket
 until a public reveal. The server reveals one card per participant together
-when everyone eligible has picked. Play pauses during selection and resumes
+when everyone eligible has picked and the announcement has been continued.
+Play pauses during selection and resumes
 with the same turn or the next active seat if the current player retires.
 A player who pays with their last card is retired (owner rule, Dec 5, 2026). If everyone retires,
 the case ends without a winner. Closing the table discards unrevealed choices.
+
+### Public moments and location turn-ins
+
+`table.moments` is an ordered queue. The head of an informational moment
+(`butler`, `suggestion`, `inspector`, `announcement`, `passage`, or `accusation`)
+has an `expiresAt` epoch timestamp and `durationMs` for a reading timer.
+The server advances it automatically. Queued moments have `expiresAt: null`
+until they reach the head. Only `kind: "turn-in"` requires Continue and
+that kind has no timer. The informational moments do not pause play or
+the game clock. The clock pauses from the time a turn-in opens until the
+announcement has been continued and all invited detectives have picked.
+
+Generated games schedule one location directive after the third Butler
+testimony, at a turn boundary in the occupied room with the most eligible
+detectives. If all eligible detectives are in the Evidence Room, the
+directive waits for a named room to be occupied at a turn boundary.
+A legacy deal can opt in with `locationTurnInAfterClue` (1 through 10).
+
+A location directive uses `kind: "turn-in", scope: "location"` on its
+public moment. Both the moment and `table.turnIn` include `roomId` and
+`playerIds`. The public message names the room and its invited detectives.
+Only an invited detective gets `me.turnIn`, using the same shape as other
+turn-ins with `cardIds` and `selectedCardId`. Any human seat or the host
+can Continue. Only the listed seats can choose cards. The cards are
+revealed together once both the Continue and the choices are received.
+
+## Secret passage outcomes
+
+After a successful `move` with `via: "secret-passage"`, the server draws
+one outcome. The pawn always reaches the destination first.
+
+| Outcome | Chance | Resolution |
+| --- | ---: | --- |
+| `clear` | 50% | Continue to the usual action. |
+| `peek` | 20% | The mover chooses another active detective who holds cards. The server randomly reveals one card from that hand to the mover. If no detective qualifies, continue to the usual action. |
+| `dropped-evidence` | 15% | The mover selects and confirms a card from their hand to reveal in the Evidence Room. The last card retires the mover and advances the turn, or ends the case if no active detective remains. An empty hand requires no choice. |
+| `found-item` | 10% | Draw from the Butler's Pantry into the mover's hand. If the Pantry is empty, resolve and announce `clear`. |
+| `lost` | 5% | Advance immediately to the next turn. |
+
+The public moment has `kind: "passage"`, `outcome`, and `playerId`.
+A resolved peek includes `targetPlayerId` and names both detectives in
+its `message` after the mover selects a target. The public moment contains
+no peeked or found card ID.
+It follows the informational moment timer and needs no Continue.
+Dropped evidence publishes a `passage-drop` entry in
+`table.publicCardEvents` and marks the card as public evidence.
+
+While a choice is pending, the turn stays in `action`. Only the mover
+gets `me.passageChoice`, which includes `id`, `turn` and either
+`outcome: "peek", targetPlayerIds: [...]` or
+`outcome: "dropped-evidence", cardIds: [...]`. During the choice,
+`table.turn.actions` is empty. These choices leave the existing Inspector
+turn-in queue and clock pause rules in effect.
+
+- For peek, send `POST /:code/choose-passage-target` with
+  `{"turn":12,"passageId":"UUID","targetPlayerId":"UUID"}`.
+  The mover sees a new `me.shownCards` entry with `source: "passage-peek"`,
+  the passage ID in `suggestionId`, and the target's ID in `responderId`.
+  The card receives the same `"shown"` automatic Cluepad mark as disproof.
+  No card transfer or acknowledgment is needed.
+- For dropped evidence, use the existing select-then-confirm hand UI.
+  Submit the confirmed card via `POST /:code/choose-turn-in` with
+  `{"turn":12,"turnInId":"UUID","cardId":"T06"}`, using the passage
+  choice ID as `turnInId`. The server reveals the card immediately.
+- A found item appears in the mover's hand and in `me.lastButlerDraw`
+  with `source: "passage"`.
 
 ## Snapshots
 
@@ -348,6 +465,8 @@ are keyed by suspect ID. A join adds a pawn even before the deal.
     "publicCardEvents": [{"id":"deal-leftovers","type":"deal-leftovers","turn":1,"cards":[{"cardId":"L07","playerId":null}]}],
     "turnIn": null,
     "lastTurnIn": null,
+    "moments": [],
+    "clockPaused": false,
     "pantryCount": 10,
     "butlerAvailable": true,
     "lastButlerClue": null,
@@ -391,8 +510,9 @@ are keyed by suspect ID. A join adds a pawn even before the deal.
 ```
 
 `table.opening` is the public opening narration after `/start`.
-`table.closing` becomes public once a detective wins. `revealedSolution`
-is public when a detective wins or the case finishes unsolved. Both fields are nullable and are null for legacy deals.
+`table.closing` becomes public once a detective wins when closing narration
+is available. Legacy deals have no opening or closing narration.
+`revealedSolution` is public for every finished case, with or without a winner.
 
 A lobby has no turn. A move-phase turn can include
 `"legalDestinations":[{"roomId":"L01","via":"room"},{"roomId":"L03","via":"room"},{"roomId":"L06","via":"secret-passage"}]` when leaving the Lounge.
@@ -402,13 +522,18 @@ The table snapshot includes `disproofSteps` (an ordered list of the steps
 already announced for `table.suggestion`) and `currentDisproofStep` (the
 active step, or null after pacing ends). Each step is
 `{"suggestionId":"UUID","index":0,"playerId":"p2","canDisprove":true}`.
-Use the player's name from `table.players` with “can disprove” or “cannot
-disprove”. `index` starts at zero and increases per suggestion. Future
+For a positive step, show “<responder> can prove <suggester> wrong”.
+For a pass, show that the seat could not disprove. `index` starts at
+zero and increases per suggestion. Future
 outcomes are omitted. `passedPlayerIds` grows as passes are announced
 and `responderId` is populated when a match is announced. During pacing
 `turn.phase` is `disprove`, `suggestion.status` is `awaiting-disproof`,
-and every player's `me.disproofOptions` is empty. Wait for those options
-before offering a choice. If the responder leaves before showing a card,
+and every player's `me.disproofOptions` is empty. Then the public table
+stays in `disprove` with `currentDisproofStep: null` until a card is sent.
+Keep the positive result as the final public text. Only the responder
+receives `me.disproofOptions` and must tap one card, even if it is the only
+option. On the update to `disproved`, show the face-down transfer.
+A successful disproof has no separate result moment. If the responder leaves before showing a card,
 the sequence continues from that seat.
 The result becomes `disproved` or `undisproved`. It can remain visible through
 the start of the next turn so everyone can see the outcome, then clears when
@@ -424,7 +549,16 @@ empty to `[{"suggestionId":"UUID","responderId":"p2","cardId":"S03","turn":1}]`.
 Use `suggestionId` to de-duplicate the phone animation. Public accusation
 results have shape `{"playerId":"p1","turn":3,"correct":false,"correctCount":2}`.
 The count is 0–4, and older saved results may omit it. The guess and per-category
-correctness remain private. The accuser's own `me.lastAccusation` also has the count.
+correctness remain private. The accuser's own `me.lastAccusation` also has the count and the guess when
+available. `me.pendingAccusation` is the same private result while its
+verdict is unacknowledged, or null otherwise. Resume the verdict from this
+field on reconnect. Dismissing the verdict sends `ack-accusation` with its
+original turn. Repeating that acknowledgment is safe and does not clear a
+later verdict. It leaves the last result available in the private snapshot.
+
+When Ashe draws a Pantry Item, only the recipient's `me.lastButlerDraw`
+changes to `{"turn":2,"cardId":"I03"}`. Use the turn to deduplicate the
+private receipt. A testimony without an Item leaves the receipt unchanged.
 Finished and closed tables
 have no turn.
 
@@ -464,8 +598,10 @@ Each new public step is sent on an `update` with
 `"event":{"type":"disproof-step","version":7,"turn":1,"step":{"suggestionId":"UUID","index":0,"playerId":"p2","canDisprove":true}}`.
 The same update includes the complete announced list and current step in
 `table`. De-duplicate by `suggestionId` and `index`. Reconnecting clients
-can restore the sequence from the snapshot. The public fields contain no
-match options or shown card ID.
+can restore the sequence from the snapshot. Public and host snapshots and
+events report only whether a seat can disprove. Match options, the number of
+matches, and the card shown are private. The updates that open and resolve
+the choice each carry `event: null` for every matching hand size.
 
 For a live disproof update, the responder animates a new entry in
 `me.sentCards`; the suggester animates a new entry in `me.shownCards`. Everyone else receives only the public
@@ -480,7 +616,7 @@ card views and turn-in invitations from `me`.
 
 Apply the migrations before starting local development with
 `pnpm exec wrangler d1 migrations apply DB --local`. The digital table
-schema is migration `0011`. Existing physical sessions with a fully
+schema starts at migration `0011`. Migration `0014` adds join-code rotation. Existing physical sessions with a fully
 migrated schema keep their data. A local database left half-migrated by
 the old duplicate-column sequence can use a fresh local persistence path.
 

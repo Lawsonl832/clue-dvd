@@ -53,6 +53,10 @@ final class WebController: NSObject, ObservableObject {
         webView.scrollView.alwaysBounceVertical = false
         webView.scrollView.alwaysBounceHorizontal = false
         webView.scrollView.bouncesZoom = false
+        // 83: no pinch zoom; the page fits the screen.
+        webView.scrollView.minimumZoomScale = 1
+        webView.scrollView.maximumZoomScale = 1
+        webView.scrollView.pinchGestureRecognizer?.isEnabled = false
         #if DEBUG
         webView.isInspectable = true
         #endif

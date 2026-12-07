@@ -6,9 +6,9 @@ enum Theme {
     static let joinBackground = Color(hex: 0x1a0b26)
     static let playerBackground = Color(hex: 0x0e0715)
     static let card = Color(hex: 0x271138)
-    static let gold = Color(hex: 0xd4af37)
-    static let goldLight = Color(hex: 0xedd585)
-    static let goldDark = Color(hex: 0xa6832c)
+    static let gold = Color(hex: 0xf2c230)
+    static let goldLight = Color(hex: 0xffdc6b)
+    static let goldDark = Color(hex: 0xc8941a)
     static let cream = Color(hex: 0xf4eef6)
     static let muted = Color(hex: 0xa695b8)
 

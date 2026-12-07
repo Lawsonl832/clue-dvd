@@ -32,6 +32,13 @@ Unlike classic *Clue* (murder, 3 categories, dice movement), the 2006 *Clue DVD 
 
 ## 2. Setup & Dealing Rules
 
+**Digital table adaptation.** With six or more players, use up to four
+Pantry items to complete a final round of equal hands. A six- or ten-player
+deal uses two items, and an eight-player deal uses four. At nine players, one
+non-item card goes face up in the Evidence Room. With two through five
+players, use the face-up remainder rule below and start with all ten Pantry
+items before any room items are placed.
+
 Per [Hasbro Manual pp. 4–5 (Setting Up & Fig. 1A)], [Cluedofan], and [RPGnet review]:
 
 1. **Case File Envelope (Solution — 4 cards):**
@@ -138,7 +145,7 @@ Per [Hasbro Manual p. 8]:
 - **Where/When allowed:** Any Location except the Evidence Room, once Ashe has come on duty.
 - **Public testimony:** Ashe delivers a clue he has seen or heard. **ALL players** hear/see Ashe's clue. **All Butler clues are 100% true** (though some only become clear when combined with other clues; clues are not necessarily in chronological order) [Hasbro Manual pp. 8, 10].
 - **Private Item card reward:** In exchange for summoning Ashe, the active player draws the **top facedown Item card from the Butler's Pantry** and adds it **privately to their hand** (do not show anyone) [Hasbro Manual p. 8].
-- **Finite supply `[UNVERIFIED / DIGITAL ADAPTATION NOTE]`:** There are 10 Item cards in the Butler's Pantry at setup, and some may be placed into Locations by Inspector Brown during DVD Events. The printed manual does not state whether summoning Ashe is still allowed after the Butler's Pantry runs out of cards (or whether each case has a fixed number of Butler clues matching or fewer than the Pantry cards). In this app's V3 engine, a case generates **10 Butler clues** (`src/services/clue-scheduler.ts`). In digital table mode, handle empty Butler's Pantry cleanly (e.g., if Butler clues remain when Pantry is empty, deliver clue with no item card draw — or ensure Pantry draws + room placements stay bounded by the 10 cards).
+- **Digital table adaptation:** Ashe remains available while unread Butler clues remain. Each summon delivers the next public clue, and the summoner draws a private item only while the Pantry has cards.
 
 ### 6.2 Look at an Item Card & Observation Challenge (Action 2C)
 Per [Hasbro Manual p. 8]:
@@ -315,4 +322,4 @@ Per [Hasbro Manual p. 5 Fig. 1B] (*"Some rooms are in two wings, such as the Stu
 | Observation Challenge mini-games | Manual p. 8 describes Inspector's Challenge for facedown room Item cards; exact disc puzzles `[UNVERIFIED]` | For v1 digital table, either deal Item cards via Ashe summons only, or add a lightweight digital observation prompt when items are placed in rooms. |
 | Butler summon when Pantry is empty | Not stated in manual `[UNVERIFIED]` | Allow summoning Ashe as long as unread Butler clues remain; grant an Item card only while Pantry has cards left. |
 | Forced Evidence Room card turns (DVD Events) | Confirmed in Manual p. 5 & reviews; exact cadence `[UNVERIFIED]` | Optional timed/turn-based escalation event if desired; not required for core turn loop. |
-| 2-player / 6-player dealing | Official box is 3–5 players | Follow §2 table (`28` non-item cards dealt evenly, remainder face-up in Evidence Room; optional 6 public cards for 2 players). |
+| Dealing for 2–10 players | Official box is 3–5 players | Follow the digital table adaptation in §2. |

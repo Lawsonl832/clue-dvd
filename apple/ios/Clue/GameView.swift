@@ -2,7 +2,6 @@ import SwiftUI
 import WebKit
 
 struct GameView: View {
-    @EnvironmentObject private var model: AppModel
     @ObservedObject var web: WebController
     @State private var slow = false
 
@@ -19,13 +18,6 @@ struct GameView: View {
                 loadingScreen
             }
         }
-        .overlay(alignment: .topTrailing) {
-            if web.isJoinPage, !web.loading, web.failure == nil, !web.scrolledDown {
-                serverButton
-            }
-        }
-        // Escape hatch from any page: hold two fingers still for 1.5 seconds.
-        .background(TwoFingerHold(view: web.webView) { model.showSetup() })
     }
 
     private var pageColor: Color { web.isJoinPage ? Theme.joinBackground : Theme.playerBackground }
@@ -45,23 +37,6 @@ struct GameView: View {
         .animation(.easeOut(duration: 0.15), value: web.scrolledDown)
     }
 
-    private var serverButton: some View {
-        Button { model.showSetup() } label: {
-            Image(systemName: "gearshape.fill")
-                .font(.system(size: 15))
-                .foregroundStyle(Theme.gold)
-                .frame(width: 34, height: 34)
-                .background(Theme.card.opacity(0.9), in: Circle())
-                .overlay(Circle().stroke(Theme.gold.opacity(0.35)))
-                .frame(width: 44, height: 44)
-        }
-        // In the band the join pages keep free at the top (html.clue-native), just left of the gold corner fan,
-        // which now sits on the safe-area edge (owner item 72).
-        .padding(.trailing, 54)
-        .padding(.top, 6)
-        .accessibilityLabel("Server settings")
-    }
-
     private var loadingScreen: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
@@ -74,9 +49,6 @@ struct GameView: View {
                     Text("Still reaching \(web.server.absoluteString)")
                         .font(Theme.body(15, .footnote)).foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center)
-                    Button("Change Server") { model.showSetup() }
-                        .buttonStyle(GoldButtonStyle(secondary: true))
-                        .frame(maxWidth: 280)
                 }
             }
             .padding(24)
@@ -108,8 +80,6 @@ struct GameView: View {
             }
             Button("Try Again") { web.retry() }
                 .buttonStyle(GoldButtonStyle())
-            Button("Change Server") { model.showSetup() }
-                .buttonStyle(GoldButtonStyle(secondary: true))
         }
     }
 }
@@ -119,31 +89,4 @@ private struct WebViewHost: UIViewRepresentable {
     let webView: WKWebView
     func makeUIView(context: Context) -> WKWebView { webView }
     func updateUIView(_ view: WKWebView, context: Context) {}
-}
-
-private struct TwoFingerHold: UIViewRepresentable {
-    let view: UIView
-    let action: () -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
-
-    func makeUIView(context: Context) -> UIView {
-        let press = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.fired(_:)))
-        press.numberOfTouchesRequired = 2
-        press.minimumPressDuration = 1.5
-        press.delegate = context.coordinator
-        view.addGestureRecognizer(press)
-        return UIView()
-    }
-
-    func updateUIView(_ uiView: UIView, context: Context) {}
-
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        let action: () -> Void
-        init(action: @escaping () -> Void) { self.action = action }
-        @objc func fired(_ recognizer: UILongPressGestureRecognizer) {
-            if recognizer.state == .began { action() }
-        }
-        func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool { true }
-    }
 }

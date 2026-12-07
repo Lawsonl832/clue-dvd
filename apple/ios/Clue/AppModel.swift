@@ -7,8 +7,9 @@ final class AppModel: ObservableObject {
         static let route = "lastRoute"
     }
 
-    /// nil while the setup screen is showing.
+    /// nil until a server has been saved.
     @Published var web: WebController?
+    @Published private(set) var showingSetup = true
     @Published var serverText: String
     @Published var codeText = ""
     @Published var notice: String?
@@ -60,12 +61,21 @@ final class AppModel: ObservableObject {
         let controller = WebController(server: server, route: route, joinCode: code)
         controller.onRoute = { [defaults] in defaults.set(GameLink.restoredRoute($0), forKey: Key.route) }
         web = controller
+        showingSetup = false
     }
 
-    func showSetup(message: String? = nil) {
+    private func showSetup(message: String? = nil) {
         if let current = web?.server { serverText = current.absoluteString }
         notice = message
-        web = nil
+        showingSetup = true
+    }
+
+    func cancelSetup() {
+        guard let web else { return }
+        serverText = web.server.absoluteString
+        codeText = ""
+        notice = nil
+        showingSetup = false
     }
 
     /// A `clue://` link or a scanned QR code.

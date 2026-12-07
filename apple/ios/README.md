@@ -6,13 +6,13 @@ Bundle id `com.lawsonlee.clue`, team `77LUKASH4N`, universal (iPhone & iPad, all
 ## What the shell adds
 - First-run screen: game server address + 4-character join code. Default address: the online test server, set in `Clue/AppConfig.swift` (the one place).
 - Reopens the last server, and the player's seat if they were in a session.
-- Server button (gear) on the join page. From any page: hold two fingers still for 1.5 s.
+- Open `clue://setup` to change servers. Cancel returns to the current game when a server is saved.
 - Links: `clue://join?code=AB12`, `clue://join/AB12`, `clue://join?code=AB12&server=192.168.0.80:5173`, `clue://setup`.
   A link or QR naming a *different* server only fills in the form; the player taps Join.
 - QR scan (VisionKit, shown only on devices that support it). Accepts the links above, a web join URL, or a bare code.
   The camera is asked for only when the scanner is opened. No microphone.
 - Screen stays awake while a game is showing.
-- Loading screen (same mark as the launch screen), offline/error screen with Try Again and Change Server;
+- Loading screen (same mark as the launch screen), offline/error screen with Try Again;
   retries by itself when the app returns to the foreground.
 - Safe areas: the page runs full screen and uses `env(safe-area-inset-*)`. The shell adds one CSS rule so
   `.phone-shell` also respects left/right insets (landscape, iPhone Duo outer screen).
@@ -55,3 +55,9 @@ to fake folding: it crashed the simulator's home screen.
 ## Art and fonts
 Icon: 2006 Clue DVD Game royal purple palette with bold CLUE DVD wordmark, ruby red decoder magnifying glass, and suspect jewel bar (`docs/digital/icons/option1-royal-card-lens.png`).
 Cinzel and Crimson Text (SIL OFL, licences in `tools/`) are bundled for the native screens.
+
+## Edge to edge (owner item 104)
+`RootView` hides the status bar (`.statusBarHidden(true)`) and the persistent system overlays (`.persistentSystemOverlays(.hidden)`),
+so the iPhone Duo's right-hand system rail is freed and the web page runs to the screen edge. The page keeps hardware cutouts
+clear with `env(safe-area-inset-*)` (see `layoutScript` in `WebController.swift` and `phone-ui.css`); there is no hard-coded 84 pt rail in the web CSS.
+Check in the simulator: Duo outer and inner, portrait and landscape, iPhone 17 Pro, iPad.

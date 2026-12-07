@@ -26,10 +26,18 @@ struct RootView: View {
             Theme.background.ignoresSafeArea()
             if let web = model.web {
                 GameView(web: web).id(ObjectIdentifier(web))
-            } else {
+                    .opacity(model.showingSetup ? 0 : 1)
+                    .allowsHitTesting(!model.showingSetup)
+                    .accessibilityHidden(model.showingSetup)
+            }
+            if model.showingSetup {
                 SetupView()
             }
         }
+        // 104: edge to edge. No status bar and no persistent overlays, so on the Duo the right-hand system rail is freed
+        // for the game. Real hardware cutouts stay clear through the page's env(safe-area-inset-*) padding.
+        .statusBarHidden(true)
+        .persistentSystemOverlays(.hidden)
         .onAppear {
             updateAwake()
             #if DEBUG
@@ -37,7 +45,7 @@ struct RootView: View {
             #endif
         }
         .onChange(of: phase) { updateAwake() }
-        .onChange(of: model.web == nil) { updateAwake() }
+        .onChange(of: model.showingSetup) { updateAwake() }
     }
 
     #if DEBUG
@@ -57,7 +65,7 @@ struct RootView: View {
 
     /// The screen stays on while a game is showing.
     private func updateAwake() {
-        UIApplication.shared.isIdleTimerDisabled = phase == .active && model.web != nil
+        UIApplication.shared.isIdleTimerDisabled = phase == .active && !model.showingSetup
         if phase == .active, let web = model.web, web.failure != nil, !web.requiresManualRetry { web.retry() }
     }
 }

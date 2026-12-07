@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// First run (and "Server" button): game server address + join code.
+/// Game server address and join code for first run and setup links.
 struct SetupView: View {
     @EnvironmentObject private var model: AppModel
     @State private var scanning = false
@@ -9,6 +9,10 @@ struct SetupView: View {
 
     var body: some View {
         DecoPage {
+            if model.web != nil {
+                Button("Cancel") { model.cancelSetup() }
+                    .buttonStyle(GoldButtonStyle(secondary: true))
+            }
             DecoRule()
             VStack(spacing: 6) {
                 Text("A Mystery at Tudor Mansion")
