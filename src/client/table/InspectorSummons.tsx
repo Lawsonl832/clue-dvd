@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { cardNames } from "./data";
 import { cardHaptic } from "./haptics";
+import { BUTLER_ART, INSPECTOR_ART, pickArt } from "./character-art";
+import "./inspector-summons.css";
 
 /**
  * Item 163 (owner, Dec 6): Inspector Brown's interruptions must be impossible to miss on every device.
@@ -27,7 +30,7 @@ export function InspectorSummons({ momentId, message, roomId, mine, chosen }: {
     <div className="ins-stage" role="alertdialog" aria-modal="true" aria-labelledby="ins-title" aria-describedby="ins-message">
       <div className="ins-card">
         <p className="ins-kicker">❖ Scotland Yard · Interruption</p>
-        <div className="ins-portrait"><img src="/images/ui/Inspector Brown.png" alt="" /></div>
+        <div className="ins-portrait"><img src={pickArt(INSPECTOR_ART, momentId)} alt="" /></div>
         <h2 id="ins-title" className="ins-title">Inspector Brown</h2>
         <p className="ins-sub">has summoned the detectives</p>
         {message && <blockquote id="ins-message" className="ins-message">“{message}”</blockquote>}
@@ -36,6 +39,65 @@ export function InspectorSummons({ momentId, message, roomId, mine, chosen }: {
           {mine ? "Choose my card" : "Understood"}
         </button>
         <p className="ins-foot">The main screen continues once everyone has chosen.</p>
+      </div>
+    </div>
+  );
+}
+
+/** Item 184 (owner): the main screen's summons: the phone's design, larger, and the only place Continue lives. */
+export function HostInspectorSummons({ momentId, message, roomId, names, continuing, canContinue, onContinue }: {
+  momentId: string; message?: string; roomId?: string; names: string[]; continuing: boolean; canContinue: boolean; onContinue: () => void;
+}) {
+  const room = roomId ? cardNames[roomId] ?? "that room" : null;
+  const who = room ? `${new Intl.ListFormat("en").format(names) || "The detectives"} in the ${room} must turn in a card`
+    : "Every detective must turn in a card";
+  return (
+    <div className="ins-stage ins-host" role="dialog" aria-modal="true" aria-labelledby="ins-host-title">
+      <div className="ins-card">
+        <p className="ins-kicker">❖ Scotland Yard · Interruption</p>
+        <div className="ins-portrait"><img src={pickArt(INSPECTOR_ART, momentId)} alt="" /></div>
+        <h2 id="ins-host-title" className="ins-title">Inspector Brown</h2>
+        <p className="ins-sub">has summoned the detectives</p>
+        {message && <blockquote className="ins-message">“{message}”</blockquote>}
+        <p className="ins-call ins-call-mine">{who}</p>
+        <button type="button" className="phone-button ins-go" onClick={onContinue} disabled={!canContinue || continuing} autoFocus>
+          {continuing ? "Continuing…" : "Continue"}
+        </button>
+        <p className="ins-foot">Detectives choose their card on their phones, then continue here.</p>
+      </div>
+    </div>
+  );
+}
+
+/** Item 187 (owner): "Inspector Brown would like to see you": his private note, in the summons' design. */
+export function InspectorNote({ id, text, onCluepad, onClose }: { id: string; text: string; onCluepad: () => void; onClose: () => void }) {
+  useEffect(() => { cardHaptic("turn"); }, []);
+  return createPortal(
+    <div className="ins-stage ins-note" role="dialog" aria-modal="true" aria-labelledby="ins-note-title">
+      <div className="ins-card">
+        <p className="ins-kicker">❖ Only you · Inspector Brown</p>
+        <div className="ins-portrait"><img src={pickArt(INSPECTOR_ART, `note-${id}`)} alt="" /></div>
+        <h2 id="ins-note-title" className="ins-title">Inspector’s Note {id.match(/\d+/)?.[0]}</h2>
+        <p className="ins-sub">would like a private word</p>
+        <blockquote className="ins-message">“{text}”</blockquote>
+        <p className="ins-foot">Filed in your Notes and the Case File.</p>
+        <div className="ins-actions">
+          <button type="button" className="phone-button secondary" onClick={onCluepad}>Open Cluepad</button>
+          <button type="button" className="phone-button ins-go" onClick={onClose} autoFocus>Noted</button>
+        </div>
+      </div>
+    </div>, document.body);
+}
+
+/** Item 187: the main screen's Inspector announcements (notes available, rooms opening…) in the same design. */
+export function HostInspectorNotice({ momentId, eyebrow, title, body, butler }: { momentId: string; eyebrow: string; title: string; body: string; butler?: boolean }) {
+  return (
+    <div className="ins-stage ins-host" role="status" aria-label={title}>
+      <div className="ins-card">
+        <p className="ins-kicker">❖ {eyebrow}</p>
+        <div className="ins-portrait"><img src={pickArt(butler ? BUTLER_ART : INSPECTOR_ART, momentId)} alt="" /></div>
+        <h2 className="ins-title">{title}</h2>
+        {body && <blockquote className="ins-message">“{body}”</blockquote>}
       </div>
     </div>
   );

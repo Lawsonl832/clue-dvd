@@ -101,7 +101,9 @@ describe("secret passage outcomes", () => {
     expect(snapshot(table, player(mover.id))).toMatchObject({ me: { passageChoice: null, shownCards: [] } });
     expect(snapshot(table, host).table).toMatchObject({
       turn: { number: 1, actions: expect.arrayContaining(["suggest"]) },
-      moments: [{ outcome: "peek", kind: "passage" }],
+      // Owner (Dec 6): the good-fortune whisper is announced at once, then the outcome.
+      moments: [expect.objectContaining({ outcome: "peek", kind: "passage", title: "Good Fortune" }),
+        expect.objectContaining({ outcome: "peek", kind: "passage" })],
     });
   });
 
@@ -863,9 +865,9 @@ describe("digital table HTTP and socket privacy", () => {
         autoMarks: expect.arrayContaining([{ cardId: "T09", sources: ["shown"] }]),
         pendingShownCards: [],
       });
-      expect(watcher.messages.at(-1)).toMatchObject({ table: { moments: [{
+      expect(watcher.messages.at(-1)).toMatchObject({ table: { moments: expect.arrayContaining([expect.objectContaining({
         kind: "passage", outcome: "peek", targetPlayerId: target.me.playerId, message: "Mustard peeked at one of Green’s cards.",
-      }] } });
+      })]) } });
       for (const socket of [watcher, hostSocket, emptySocket]) {
         expect(JSON.stringify(socket.messages.at(-1))).not.toContain("T09");
       }

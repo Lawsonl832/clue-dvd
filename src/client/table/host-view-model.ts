@@ -1,6 +1,7 @@
 import type { MoveEvent, PublicMoment } from "../../table/model";
 import type { PassageOutcome } from "../../table/passage";
 import type { PublicTable } from "./api";
+import { BUTLER_ART, pickArt } from "./character-art";
 import { cardNames, categories, pawnColors } from "./data";
 
 export type ActionIconKind =
@@ -67,6 +68,10 @@ export interface HostMoment {
   kind: "butler" | "inspector" | "announcement" | "accusation" | "turn-in" | "suggestion" | "passage" | "search";
   /** Item 173: the room, the proof box and the verdict for a Search the Room result. */
   search?: { sceneId: string; box: [number, number, number, number]; correct: boolean };
+  /** Item 187: who delivers an announcement (picks the portrait). */
+  speaker?: "butler" | "inspector";
+  /** Item 184: the detectives a room summons calls on. */
+  playerNames?: string[];
   expiresAt?: number | null;
   durationMs?: number | null;
   roomId?: string;
@@ -415,7 +420,7 @@ export function toHostMoment(
         eyebrow: moment.turn > 0 ? `Turn ${moment.turn} · Testimony` : "Ashe’s Testimony",
         title: moment.title,
         body: moment.message,
-        art: "/images/ui/Butler Clue.png",
+        art: pickArt(BUTLER_ART, moment.id),
         tone: "gold",
       };
     case "announcement":
@@ -423,6 +428,7 @@ export function toHostMoment(
         ...timing,
         id: moment.id,
         kind: "announcement",
+        speaker: moment.announcementType === "butler_ready" ? "butler" : "inspector",
         eyebrow: moment.turn > 0 ? `Turn ${moment.turn} · Official Notice` : "Official Notice",
         title: moment.title,
         body: moment.message,
@@ -453,6 +459,7 @@ export function toHostMoment(
         roomId: moment.roomId,
         scopeLabel: moment.roomId ? (cardNames[moment.roomId] ?? moment.roomId) : moment.scope === "most-cards" ? "Most Cards" : "All Detectives",
         footerNote: "Detectives are choosing a card on their phones.",
+        playerNames: (moment.playerIds ?? []).map((id) => table.players.find((seat) => seat.id === id)?.name ?? "A detective"),
       };
     case "accusation": {
       const seat = table.players.find((p) => p.id === moment.playerId);

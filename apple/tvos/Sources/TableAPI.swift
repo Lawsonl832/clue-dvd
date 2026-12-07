@@ -227,6 +227,7 @@ struct PublicTable: Decodable {
         let correctCount: Int?
         let surrenderCount: Int?
         let roomId: String?
+        let playerIds: [String]?
         let expiresAt: Double?
         let durationMs: Double?
         // Item 173: Search the Room result.

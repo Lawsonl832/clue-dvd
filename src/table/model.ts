@@ -422,20 +422,25 @@ function passageTargets(table: Table, moverId: string): Player[] {
   return table.players.filter(({ id, retired, hand }) => id !== moverId && !retired && hand.length > 0);
 }
 
-function announcePassage(table: Table, player: Player, turn: number, outcome: PassageOutcome, target?: Player) {
+/**
+ * Owner (Dec 6): the main screen tells the table straight away whether the passage brought good fortune or misfortune.
+ * A peek is announced the moment it is drawn ("whisper"), then again once the detective has chosen whose card to see.
+ */
+function announcePassage(table: Table, player: Player, turn: number, outcome: PassageOutcome, target?: Player, whisper = false) {
   const messages: Record<PassageOutcome, string> = {
-    clear: `${player.name} found a clear passage.`,
-    peek: target
-      ? `${player.name} peeked at one of ${target.name}’s cards.`
+    clear: `${player.name} slips through the passage unseen. Nothing stirs in the dark.`,
+    peek: whisper ? `Good fortune! In the dark, ${player.name} overhears a whisper and may peek at one detective’s card.`
+      : target ? `${player.name} peeked at one of ${target.name}’s cards.`
       : `${player.name} found no detective with a card to peek at.`,
     "dropped-evidence": player.hand.length
-      ? `${player.name} dropped evidence and must turn in one card.`
+      ? `Misfortune! ${player.name} stumbles in the dark and drops a piece of evidence. One card goes to the Evidence Room.`
       : `${player.name} had no evidence to drop.`,
-    "found-item": `${player.name} found an item in the passage.`,
-    lost: `${player.name} got lost in the dark and their turn ended.`,
+    "found-item": `Good fortune! ${player.name} finds something hidden in the passage.`,
+    lost: `Misfortune! ${player.name} is lost in the dark, and the turn is over.`,
   };
+  const title = outcome === "clear" ? "Secret Passage" : (outcome === "peek" || outcome === "found-item") ? "Good Fortune" : "Misfortune";
   enqueueMoment(table, {
-    id: `passage-${turn}`, turn, kind: "passage", title: "Secret Passage", message: messages[outcome],
+    id: whisper ? `passage-${turn}-whisper` : `passage-${turn}`, turn, kind: "passage", title, message: messages[outcome],
     outcome, playerId: player.id, ...(target ? { targetPlayerId: target.id } : {}),
   });
 }
@@ -454,7 +459,11 @@ function takePassage(table: Table, player: Player, turn: Turn) {
   if ((drawn === "peek" && passageTargets(table, player.id).length > 0) ||
     (drawn === "dropped-evidence" && player.hand.length > 0)) {
     table.passageChoice = { id: crypto.randomUUID(), playerId: player.id, turn: turn.number, outcome: drawn };
-    if (drawn === "peek") return; // The announcement names the chosen detective.
+    if (drawn === "peek") {
+      // Announce the good fortune at once; a second announcement names the chosen detective.
+      announcePassage(table, player, turn.number, "peek", undefined, true);
+      return;
+    }
   }
   const outcome = drawn === "found-item" && !drawPantryCard(table, player, turn.number, "passage") ? "clear" : drawn;
   announcePassage(table, player, turn.number, outcome);

@@ -1133,34 +1133,6 @@ html:has(.turn-takeover) .table-dock { visibility: hidden; }
 .env-story { background: radial-gradient(ellipse at 50% 50%, rgba(12, 4, 16, .62) 0%, rgba(12, 4, 16, .38) 55%, rgba(8, 3, 11, .5) 100%); }
 .env-story .phone-button { min-width: 200px; width: auto; justify-self: center; padding-inline: 40px; }
 
-/* Item 163 (owner, Dec 6): Inspector Brown's summons, full screen on every phone and iPad. */
-.ins-stage { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; overflow-y: auto;
-  padding: max(20px, env(safe-area-inset-top)) 18px max(20px, env(safe-area-inset-bottom));
-  background: radial-gradient(ellipse at 50% 28%, rgba(70, 28, 26, .82), rgba(8, 4, 10, .96) 72%);
-  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: ins-in .35s ease-out both; }
-@keyframes ins-in { from { opacity: 0; } }
-.ins-card { width: min(100%, 460px); display: grid; justify-items: center; text-align: center; gap: 8px;
-  animation: ins-rise .55s cubic-bezier(.2, .9, .3, 1.15) .05s both; }
-@keyframes ins-rise { from { opacity: 0; transform: translateY(40px) scale(.94); } }
-.ins-kicker { margin: 0; font: .72rem var(--font-display); letter-spacing: .3em; text-transform: uppercase; color: #e9a27c; }
-.ins-portrait { width: clamp(150px, 46vw, 230px); aspect-ratio: 1; border-radius: 50%; overflow: hidden; margin: 6px 0 4px;
-  border: 3px solid #f2c230; box-shadow: 0 0 0 6px rgba(242, 194, 48, .16), 0 0 46px rgba(214, 74, 46, .55), 0 18px 34px rgba(0, 0, 0, .6);
-  background: #2a1420; animation: ins-pulse 2.4s ease-in-out .6s infinite; }
-.ins-portrait img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; display: block; }
-@keyframes ins-pulse { 50% { box-shadow: 0 0 0 10px rgba(242, 194, 48, .08), 0 0 64px rgba(214, 74, 46, .75), 0 18px 34px rgba(0, 0, 0, .6); } }
-.ins-title { margin: 0; font: 600 clamp(1.9rem, 8vw, 2.6rem) var(--font-display); letter-spacing: .1em; text-transform: uppercase;
-  color: #ffdf84; text-shadow: 0 0 22px rgba(243, 211, 130, .4); }
-.ins-sub { margin: -4px 0 4px; font: italic 1rem Georgia, serif; color: #e7d6c6; }
-.ins-message { margin: 6px 0; padding: 16px 18px; border-radius: 12px; border: 1px solid rgba(242, 194, 48, .35);
-  background: rgba(255, 245, 225, .07); font: 1.12rem/1.45 Georgia, serif; color: #fff4e2; }
-.ins-call { margin: 4px 0 6px; font: 600 .86rem var(--font-display); letter-spacing: .16em; text-transform: uppercase; color: #e9d6b0; }
-.ins-call-mine { padding: 6px 14px; border-radius: 999px; background: #b3261e; color: #fff3e6; box-shadow: 0 0 18px rgba(179, 38, 30, .6); }
-.ins-go.phone-button { min-height: 50px; width: min(100%, 300px); font-size: 1rem;
-  background: linear-gradient(135deg, #ffdf84, #c4a049); color: #1f0b2b; }
-.ins-foot { margin: 2px 0 0; font: italic .78rem Georgia, serif; color: rgba(231, 214, 198, .65); }
-html:has(.ins-stage) .table-dock { visibility: hidden; }
-@media (min-width: 700px) { .ins-message { font-size: 1.35rem; } .ins-kicker { font-size: .85rem; } }
-@media (prefers-reduced-motion: reduce) { .ins-stage, .ins-card, .ins-portrait { animation: none; } }
 
 /* Item 164 (owner, Dec 6): cards pushed up out of the hand wait in a small tray until confirmed. Pull one down
    (or tap it) to put it back. Used for surrender, secret-passage drops and Inspector turn-ins. */

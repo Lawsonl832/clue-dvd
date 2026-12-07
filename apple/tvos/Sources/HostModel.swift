@@ -93,6 +93,17 @@ struct HostSession: Codable, Equatable {
     }
 }
 
+/// Item 186 (owner): Inspector Brown's and Ashe's pictures rotate through the painted set, stable per moment.
+enum CharacterArt {
+    static let inspector = ["Inspector Brown", "Inspector Calling"]
+    static let butler = ["Butler Clue", "Butler Image", "Butler Image 2"]
+    static func pick(_ set: [String], _ seed: String) -> String {
+        var hash: UInt32 = 2166136261
+        for unit in seed.unicodeScalars { hash = (hash ^ unit.value) &* 16777619 }
+        return set[Int(hash % UInt32(set.count))]
+    }
+}
+
 struct PublicMoment: Identifiable {
     enum Tone { case gold, alert, violet }
     enum Kind { case move, suggestion, butler, inspector, accusation, evidence, opening, turnIn, passage, search }
@@ -119,6 +130,8 @@ struct PublicMoment: Identifiable {
     var scopeLabel: String? = nil
     var footerNote: String? = nil
     var roomId: String? = nil
+    /// Item 184: the detectives a room summons calls on.
+    var summonedNames: [String] = []
     var expiresAt: Date? = nil
     var readingDuration: TimeInterval? = nil
 
@@ -127,7 +140,7 @@ struct PublicMoment: Identifiable {
     /// Whose server voice reads this announcement.
     var voice: TableAudio.Role? {
         switch art {
-        case "Butler Image", "Butler Clue": .butler
+        case "Butler Image", "Butler Image 2", "Butler Clue": .butler
         case "Inspector screen", "Inspector Brown", "Inspector Calling": .inspector
         default: nil
         }
@@ -730,7 +743,7 @@ struct PublicMoment: Identifiable {
             }
             if let clue = next.lastButlerClue, clue.turn != old.lastButlerClue?.turn {
                 record(PublicMoment(id: "ashe-\(clue.turn)", title: "Ashe’s Testimony", detail: clue.text,
-                                    icon: "bell.fill", art: "Butler Clue", turn: clue.turn, kind: .butler))
+                                    icon: "bell.fill", art: CharacterArt.pick(CharacterArt.butler, "ashe-\(clue.turn)"), turn: clue.turn, kind: .butler))
             }
             let newNotes = next.inspectorNoteIds.filter { !old.inspectorNoteIds.contains($0) }
             let newRooms = (next.itemRooms ?? []).filter { !(old.itemRooms ?? []).contains($0) }
@@ -969,7 +982,7 @@ struct PublicMoment: Identifiable {
                 title: moment.title,
                 detail: moment.message,
                 icon: "bell.fill",
-                art: "Butler Clue",
+                art: CharacterArt.pick(CharacterArt.butler, moment.id),
                 tone: .gold,
                 turn: moment.turn,
                 kind: .butler
@@ -1015,7 +1028,8 @@ struct PublicMoment: Identifiable {
                 kind: .turnIn,
                 scopeLabel: scopeLabel,
                 footerNote: "Detectives are choosing a card on their phones.",
-                roomId: moment.roomId
+                roomId: moment.roomId,
+                summonedNames: (moment.playerIds ?? []).map { table.playerName($0) }
             )
         case .accusation:
             return PublicMoment(

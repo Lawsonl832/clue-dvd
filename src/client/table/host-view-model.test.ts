@@ -141,7 +141,7 @@ describe("activeHostMoment", () => {
     expect(first.queuedCount).toBe(2);
     expect(first.moment?.id).toBe("butler-2");
     expect(first.moment?.kind).toBe("butler");
-    expect(first.moment?.art).toBe("/images/ui/Butler Clue.png");
+    expect(["/images/ui/Butler Clue.png", "/images/ui/Butler Image.png", "/images/ui/Butler Image 2.png"]).toContain(first.moment?.art);
     expect(first.moment?.tone).toBe("gold");
 
     const second = activeHostMoment(makeTable({

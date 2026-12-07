@@ -22,6 +22,7 @@ import type { PublicTable } from "./api";
 import { Card, Medallion } from "./Card";
 import { pawnColors } from "./data";
 import { PlayingCardFrame } from "./PublicCards";
+import { HostInspectorNotice, HostInspectorSummons } from "./InspectorSummons";
 import {
   buildHostTimeline,
   type HostMoment,
@@ -174,6 +175,12 @@ export function HostMomentStage({
   }, [moment, blocked, canContinue, continuing, waiting]);
 
   if (!moment || blocked) return null;
+  // Item 184 (owner): every Inspector summons, room ones included, takes the whole main screen in the phone's design.
+  if (moment.kind === "inspector" || moment.kind === "announcement") {
+    return <HostInspectorNotice momentId={moment.id} eyebrow={moment.eyebrow} title={moment.title} body={moment.body} butler={moment.speaker === "butler"} />;
+  }
+  if (moment.kind === "turn-in") return <HostInspectorSummons momentId={moment.id} message={moment.body} roomId={moment.roomId}
+    names={moment.playerNames ?? []} continuing={continuing} canContinue={canContinue} onContinue={() => onDismiss(moment.id)} />;
 
   const isAlert = moment.tone === "alert";
   const isViolet = moment.tone === "violet";

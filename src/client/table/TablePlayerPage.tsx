@@ -10,8 +10,9 @@ import { PhoneFrame, returnToPhoneJoin } from "./common";
 import { cardNames, pawnColors, sortHand } from "./data";
 import { cardHaptic } from "./haptics";
 import { HandDock } from "./HandDock";
-import { InspectorSummons } from "./InspectorSummons";
+import { InspectorNote, InspectorSummons } from "./InspectorSummons";
 import { SearchResultSheet } from "./SearchRoom";
+import { PassageWait } from "./PassageWalk";
 import { AccusationReveal, useAccusationReveal } from "./AccusationReveal";
 import { Cluepad } from "./Cluepad";
 import { PrivateNotes, SolvedCase } from "./PlayerNotebook";
@@ -415,24 +416,18 @@ function JoinedTable({ code, token }: { code: string; token: string }) {
           <span><small>Turn {banner}</small><strong>Your turn</strong></span>
         </div>}
         {notebook}
+        {(() => {
+          const walk = (table as { passageWalk?: { id: string; playerId: string; turn: number } | null }).passageWalk;
+          return walk && walk.playerId === me.playerId && walk.turn === table.turn?.number ? <PassageWait key={walk.id} id={walk.id} /> : null;
+        })()}
         <SearchResultSheet code={code} playerId={me.playerId} result={(me as { lastSearch?: Parameters<typeof SearchResultSheet>[0]["result"] }).lastSearch} />
         {dock && <HandDock cards={sortHand(me.hand)} choices={dock.choices} prompt={dock.prompt} verb={dock.verb} note={dock.note}
           push={"push" in dock ? dock.push : undefined} stage={"stage" in dock ? dock.stage : undefined}
           away={away} returning={returning} onChoose={dock.choose} disabled={busy || !online} />}
       </>}
-      <Sheet open={!!freshNote} onClose={closeNote} label="Inspector’s note" tone="private" full>
-        {lastNote.current && <div className="ui-sheet-body ui-note-reveal">
-          <span className="ui-note-art"><CardImg id="inspector" highResolution sizes="(min-width: 700px) 480px, 90vw" alt="" /></span>
-          <span className="ui-kicker"><Icon name="lock" size={12} /> Only you · Inspector Brown</span>
-          <h3 className="ui-sheet-title">Inspector’s Note {lastNote.current.id.match(/\d+/)?.[0]}</h3>
-          <blockquote>{lastNote.current.text}</blockquote>
-          <p className="ui-sheet-foot">Filed in your Notes and the Case File.</p>
-          <div className="ui-note-actions">
-            <button type="button" className="phone-button secondary" onClick={() => { closeNote(); choose("Cluepad"); }}>Open Cluepad</button>
-            <button type="button" className="phone-button" onClick={closeNote}>Noted</button>
-          </div>
-        </div>}
-      </Sheet>
+      {/* Item 187 (owner): the Inspector's private note wears the same look as his summons. */}
+      {freshNote && lastNote.current && <InspectorNote id={lastNote.current.id} text={lastNote.current.text}
+        onCluepad={() => { closeNote(); choose("Cluepad"); }} onClose={closeNote} />}
       {handed[0] && <HandedItem key={handed[0]} cardId={handed[0]} onDone={handed[1]} fromPassage={handed[2]} />}
       {passagePeek && table && <PassagePeekPicker key={passagePeek.id} table={table} targetIds={passagePeek.targetPlayerIds} busy={busy || !online}
         onConfirm={(targetPlayerId) => { void command({ type: "choose-passage-target", turn: passagePeek.turn, passageId: passagePeek.id, targetPlayerId }); }} />}

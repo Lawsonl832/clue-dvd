@@ -65,7 +65,8 @@ struct HostScreen: View {
         if stage == .envelope || stage == .ending { return nil }
         return model.moments.first
     }
-    private var modalIsOpen: Bool { sheet != nil || moment.map { $0.roomId == nil } == true }
+    // Item 184 (owner): every Inspector summons, room ones included, takes the whole TV.
+    private var modalIsOpen: Bool { sheet != nil || moment.map { $0.roomId == nil || $0.kind == .turnIn } == true }
     /// Testimony, Inspector Brown and confirmation interruptions pause the menu music.
     private var musicIsHeld: Bool {
         moment != nil || sheet == .close || (stage == .active && model.table?.turnIn != nil)
@@ -1025,14 +1026,6 @@ struct HostScreen: View {
 
                 if let turnIn = table.turnIn {
                     TurnInBanner(announcement: turnIn, compact: currentSuggestion != nil || ordered.count > 5)
-                    if let directive = moment, directive.roomId != nil {
-                        let continuing = model.continuingMomentId == directive.id
-                        control(continuing ? "Continuing…" : "Continue", .continueMoment, primary: true) {
-                            Task { await model.continueCurrentMoment() }
-                        }
-                        .disabled(continuing || !model.online || !model.hasHostToken)
-                        .accessibilityIdentifier("continue-moment")
-                    }
                 }
 
                 if let suggestion = currentSuggestion {
@@ -1041,7 +1034,7 @@ struct HostScreen: View {
 
                 if let testimony = table.lastButlerClue, table.turnIn == nil, currentSuggestion == nil, table.totalPublicCardCount == 0 {
                     HStack(alignment: .top, spacing: 14) {
-                        Art(name: "Butler Clue")
+                        Art(name: CharacterArt.pick(CharacterArt.butler, "ashe-\(testimony.turn)"))
                             .scaledToFill()
                             .frame(width: 62, height: 62, alignment: .top)
                             .clipShape(Circle())
@@ -1403,7 +1396,11 @@ struct HostScreen: View {
     /// up at the TV and spoil the result.
     @ViewBuilder
     private func momentCard(_ moment: PublicMoment) -> some View {
-        if moment.kind == .accusation {
+        if moment.kind == .turnIn {
+            inspectorSummons(moment)
+        } else if moment.kind == .inspector && moment.art == "Inspector screen" {
+            inspectorNotice(moment)
+        } else if moment.kind == .accusation {
             VerdictGate(momentId: moment.id, delay: 4.6 + 0.38 * Double(moment.correctCount ?? 0),
                         suspense: { verdictSuspense(moment) },
                         verdict: { momentCardBody(moment) })
@@ -1411,6 +1408,88 @@ struct HostScreen: View {
         } else {
             momentCardBody(moment)
         }
+    }
+
+    /// Item 187 (owner): Inspector Brown's notices (and Ashe's) in the summons' design, timed, no button.
+    private func inspectorNotice(_ moment: PublicMoment) -> some View {
+        let butler = moment.title == "Ashe the Butler"
+        return VStack(spacing: 18) {
+            Text(butler ? "❖  ASHE THE BUTLER" : "❖  SCOTLAND YARD · INSPECTOR BROWN")
+                .font(Manor.display(22)).tracking(4).foregroundStyle(Color(red: 0.91, green: 0.64, blue: 0.49))
+            ZStack {
+                if let image = Art.load(named: CharacterArt.pick(butler ? CharacterArt.butler : CharacterArt.inspector, moment.id)) {
+                    Image(uiImage: image).resizable().scaledToFill().frame(width: 240, height: 240, alignment: .top)
+                }
+            }
+            .frame(width: 240, height: 240)
+            .clipShape(Circle())
+            .overlay { Circle().strokeBorder(Manor.gold, lineWidth: 5) }
+            .shadow(color: Color(red: 0.84, green: 0.29, blue: 0.18).opacity(0.6), radius: 40)
+            Text(moment.title.uppercased())
+                .font(Manor.display(64)).tracking(5).foregroundStyle(Manor.lightGold)
+                .multilineTextAlignment(.center)
+                .shadow(color: Manor.gold.opacity(0.4), radius: 20)
+            if !moment.detail.isEmpty {
+                Text("“\(moment.detail)”")
+                    .font(Manor.quote(36)).foregroundStyle(Manor.cream)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 34).padding(.vertical, 22)
+                    .frame(maxWidth: 1300)
+                    .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
+                    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Manor.gold.opacity(0.35), lineWidth: 1.4) }
+            }
+        }
+        .padding(.horizontal, 60)
+    }
+
+    /// Item 184 (owner): the TV's Inspector summons, in the phone pop-up's design; the TV holds the only Continue.
+    private func inspectorSummons(_ moment: PublicMoment) -> some View {
+        let continuing = model.continuingMomentId == moment.id
+        let who: String = {
+            guard moment.roomId != nil, let room = moment.scopeLabel else { return "EVERY DETECTIVE MUST TURN IN A CARD" }
+            let names = ListFormatter.localizedString(byJoining: moment.summonedNames)
+            return "\(names.isEmpty ? "THE DETECTIVES" : names.uppercased()) IN THE \(room.uppercased()) MUST TURN IN A CARD"
+        }()
+        return VStack(spacing: 18) {
+            Text("❖  SCOTLAND YARD · INTERRUPTION")
+                .font(Manor.display(22)).tracking(4).foregroundStyle(Color(red: 0.91, green: 0.64, blue: 0.49))
+            ZStack {
+                if let image = Art.load(named: CharacterArt.pick(CharacterArt.inspector, moment.id)) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                        .frame(width: 260, height: 260, alignment: .top)
+                }
+            }
+            .frame(width: 260, height: 260)
+            .clipShape(Circle())
+            .overlay { Circle().strokeBorder(Manor.gold, lineWidth: 5) }
+            .shadow(color: Color(red: 0.84, green: 0.29, blue: 0.18).opacity(0.6), radius: 40)
+            Text("INSPECTOR BROWN")
+                .font(Manor.display(72)).tracking(6).foregroundStyle(Manor.lightGold)
+                .shadow(color: Manor.gold.opacity(0.4), radius: 20)
+            Text("has summoned the detectives").font(Manor.quote(34)).foregroundStyle(Manor.cream)
+            if !moment.detail.isEmpty {
+                Text("“\(moment.detail)”")
+                    .font(Manor.quote(36)).foregroundStyle(Manor.cream)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 34).padding(.vertical, 22)
+                    .frame(maxWidth: 1300)
+                    .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
+                    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Manor.gold.opacity(0.35), lineWidth: 1.4) }
+            }
+            Text(who)
+                .font(Manor.display(24)).tracking(3)
+                .foregroundStyle(Color(red: 1, green: 0.95, blue: 0.9))
+                .padding(.horizontal, 26).padding(.vertical, 10)
+                .background(Color(red: 0.70, green: 0.15, blue: 0.12), in: Capsule())
+            control(continuing ? "Continuing…" : "Continue", .continueMoment, primary: true) {
+                Task { await model.continueCurrentMoment() }
+            }
+            .disabled(continuing || !model.online || !model.hasHostToken)
+            .accessibilityIdentifier("continue-moment")
+            Text("Detectives choose their card on their phones, then continue here.")
+                .font(Manor.quote(26)).foregroundStyle(Manor.cream.opacity(0.65))
+        }
+        .padding(.horizontal, 60)
     }
 
     private func verdictSuspense(_ moment: PublicMoment) -> some View {
