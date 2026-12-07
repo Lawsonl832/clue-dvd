@@ -1,5 +1,5 @@
 /**
- * Item 173: the question bank for Search the Room, per scene (184 questions across 10 rooms, Dec 6; the secret passage is its own thing, owner). Drafted by Neon; every answer was
+ * Item 173: the question bank for Search the Room, per scene (203 questions across 11 rooms, Dec 6; the secret passage is its own thing, owner). Drafted by Neon; every answer was
  * answered blind by Sol from the picture and kept only where both agreed, and every proof box was checked by Sol to
  * show the answer. The owner asked not to see these, so he can play.
  * box = [x, y, w, h] as fractions of the picture: the part that proves the answer (zoomed in after answering).
@@ -2960,6 +2960,313 @@ export const searchBank: Record<string, SearchQuestion[]> = {
   {
    "id": "study-bookshelves",
    "q": "Were there any bookshelves in the study?",
+   "choices": [
+    "Yes",
+    "No"
+   ],
+   "answer": "No",
+   "box": [
+    0,
+    0,
+    1,
+    1
+   ]
+  }
+ ],
+ "rose-garden": [
+  {
+   "id": "rose-garden-lanterns-count",
+   "q": "How many lanterns were lit in the garden?",
+   "choices": [
+    "2",
+    "3",
+    "4",
+    "5"
+   ],
+   "answer": "4",
+   "box": [
+    0.01,
+    0.12,
+    0.98,
+    0.77
+   ]
+  },
+  {
+   "id": "rose-garden-benches-count",
+   "q": "How many benches were in the garden?",
+   "choices": [
+    "1",
+    "2",
+    "3",
+    "4"
+   ],
+   "answer": "2",
+   "box": [
+    0.17,
+    0.51,
+    0.7,
+    0.31
+   ]
+  },
+  {
+   "id": "rose-garden-bench-item",
+   "q": "What was resting on the right bench?",
+   "choices": [
+    "A hat",
+    "A book",
+    "A lantern",
+    "A teacup"
+   ],
+   "answer": "A book",
+   "box": [
+    0.7,
+    0.59,
+    0.12,
+    0.12
+   ]
+  },
+  {
+   "id": "rose-garden-book-colour",
+   "q": "What colour was the book on the bench?",
+   "choices": [
+    "Green",
+    "Black",
+    "Red",
+    "Blue"
+   ],
+   "answer": "Red",
+   "box": [
+    0.7,
+    0.59,
+    0.12,
+    0.12
+   ]
+  },
+  {
+   "id": "rose-garden-statues-count",
+   "q": "How many stone statues were in the garden?",
+   "choices": [
+    "1",
+    "2",
+    "3",
+    "4"
+   ],
+   "answer": "2",
+   "box": [
+    0.38,
+    0.43,
+    0.27,
+    0.21
+   ]
+  },
+  {
+   "id": "rose-garden-statues-animal",
+   "q": "What animal did the stone statues show?",
+   "choices": [
+    "Owls",
+    "Dogs",
+    "Horses",
+    "Lions"
+   ],
+   "answer": "Lions",
+   "box": [
+    0.38,
+    0.43,
+    0.27,
+    0.21
+   ]
+  },
+  {
+   "id": "rose-garden-center-item",
+   "q": "What was standing in the middle of the stone patio?",
+   "choices": [
+    "A birdbath",
+    "A sundial",
+    "A wooden table",
+    "A flowerpot"
+   ],
+   "answer": "A birdbath",
+   "box": [
+    0.45,
+    0.53,
+    0.13,
+    0.25
+   ]
+  },
+  {
+   "id": "rose-garden-birdbath-water",
+   "q": "Was there water in the birdbath?",
+   "choices": [
+    "Yes",
+    "No"
+   ],
+   "answer": "Yes",
+   "box": [
+    0.45,
+    0.52,
+    0.13,
+    0.12
+   ]
+  },
+  {
+   "id": "rose-garden-gate",
+   "q": "Was the iron garden gate open or shut?",
+   "choices": [
+    "Open",
+    "Shut"
+   ],
+   "answer": "Shut",
+   "box": [
+    0.45,
+    0.21,
+    0.12,
+    0.3
+   ]
+  },
+  {
+   "id": "rose-garden-gate-colour",
+   "q": "What colour was the iron garden gate?",
+   "choices": [
+    "Gold",
+    "Black",
+    "White",
+    "Green"
+   ],
+   "answer": "Black",
+   "box": [
+    0.45,
+    0.21,
+    0.12,
+    0.3
+   ]
+  },
+  {
+   "id": "rose-garden-window",
+   "q": "Was the window on the left brick wall open or shut?",
+   "choices": [
+    "Open",
+    "Shut"
+   ],
+   "answer": "Open",
+   "box": [
+    0.07,
+    0.03,
+    0.12,
+    0.26
+   ]
+  },
+  {
+   "id": "rose-garden-window-lit",
+   "q": "Was the open window lit from inside?",
+   "choices": [
+    "Yes",
+    "No"
+   ],
+   "answer": "Yes",
+   "box": [
+    0.07,
+    0.03,
+    0.12,
+    0.26
+   ]
+  },
+  {
+   "id": "rose-garden-cabinet-colour",
+   "q": "What colour was the garden cabinet on the left?",
+   "choices": [
+    "Blue",
+    "Red",
+    "Green",
+    "White"
+   ],
+   "answer": "Green",
+   "box": [
+    0.06,
+    0.29,
+    0.18,
+    0.33
+   ]
+  },
+  {
+   "id": "rose-garden-cabinet-door",
+   "q": "Was the right door of the green cabinet open or shut?",
+   "choices": [
+    "Open",
+    "Shut"
+   ],
+   "answer": "Open",
+   "box": [
+    0.12,
+    0.34,
+    0.13,
+    0.26
+   ]
+  },
+  {
+   "id": "rose-garden-cabinet-contents",
+   "q": "What was stored on the shelves of the green cabinet?",
+   "choices": [
+    "Lanterns",
+    "Books",
+    "Teacups",
+    "Clay flowerpots"
+   ],
+   "answer": "Clay flowerpots",
+   "box": [
+    0.12,
+    0.35,
+    0.12,
+    0.24
+   ]
+  },
+  {
+   "id": "rose-garden-arch-roses",
+   "q": "Were roses climbing over the brick archway?",
+   "choices": [
+    "Yes",
+    "No"
+   ],
+   "answer": "Yes",
+   "box": [
+    0.39,
+    0.07,
+    0.24,
+    0.4
+   ]
+  },
+  {
+   "id": "rose-garden-moon",
+   "q": "Was the moon visible in the sky?",
+   "choices": [
+    "Yes",
+    "No"
+   ],
+   "answer": "No",
+   "box": [
+    0,
+    0,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "rose-garden-table",
+   "q": "Was there a table in the garden?",
+   "choices": [
+    "Yes",
+    "No"
+   ],
+   "answer": "No",
+   "box": [
+    0,
+    0,
+    1,
+    1
+   ]
+  },
+  {
+   "id": "rose-garden-hat",
+   "q": "Was there a hat on either bench?",
    "choices": [
     "Yes",
     "No"
