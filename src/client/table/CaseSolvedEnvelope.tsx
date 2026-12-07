@@ -41,6 +41,9 @@ export function CaseSolvedEnvelope({ table, onDone }: { table: PublicTable; onDo
   const [ready, setReady] = useState(false);
   // Item 159 (owner): Continue deepens the win screen into a blurred backdrop and lays the solution story over it.
   const [story, setStory] = useState(false);
+  // Item 199 (owner): Continue first shows the culprit being arrested, then the story (when there is one).
+  const [arrest, setArrest] = useState(false);
+  const culprit = solution?.suspectId;
   useEffect(() => {
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const timer = window.setTimeout(() => setReady(true), reduced ? 0 : ENVELOPE_MS);
@@ -80,8 +83,17 @@ export function CaseSolvedEnvelope({ table, onDone }: { table: PublicTable; onDo
       </div>
       <div className={`env-result${ready ? " env-result-in" : ""}`}>
         {winner && <p className="env-winner"><Medallion id={winner.suspectId} size={56} live /><span>Solved by <em>{winner.name}</em></span></p>}
-        <button type="button" className="phone-button" onClick={() => (table.closing ? setStory(true) : onDone())} disabled={!ready || story}>Continue</button>
+        <button type="button" className="phone-button" onClick={() => (culprit ? setArrest(true) : table.closing ? setStory(true) : onDone())} disabled={!ready || story || arrest}>Continue</button>
       </div>
+      {arrest && !story && culprit && <div className="env-arrest" role="document" aria-label={`${cardNames[culprit]} is arrested`}>
+        <span className="env-story-kicker">❖ Scotland Yard · The arrest</span>
+        <div className="env-arrest-frame">
+          <img src={`/images/arrests/${culprit}-1600.webp`} srcSet={`/images/arrests/${culprit}-900.webp 900w, /images/arrests/${culprit}-1600.webp 1600w`}
+            sizes="(min-width: 700px) 1100px, 100vw" alt="" onError={hideBroken} />
+        </div>
+        <p className="env-arrest-caption"><b>{cardNames[culprit]}</b> is taken into custody.</p>
+        <button type="button" className="phone-button" onClick={() => (table.closing ? setStory(true) : onDone())} autoFocus>Continue</button>
+      </div>}
       {story && <div className="env-story" role="document" aria-label="What really happened">
         <span className="env-story-kicker">❖ What really happened</span>
         <p>{table.closing}</p>

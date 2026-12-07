@@ -34,6 +34,8 @@ struct HostScreen: View {
     @FocusState private var focus: Focus?
     /// Item 170: Continue on the solved envelope lays "what really happened" over it, then Finish Game returns to the menu.
     @State private var envelopeStory = false
+    /// Item 199 (owner): Continue on the envelope first shows the culprit's arrest.
+    @State private var envelopeArrest = false
     /// Item 176: passage walk-ins already played on this TV.
     @State private var playedWalks: Set<String> = []
 
@@ -104,8 +106,9 @@ struct HostScreen: View {
                                 control("Continue", .continueMoment, primary: true) { continueEnvelope() }
                                 .disabled(envelopeStory)
                             }
-                            .blur(radius: envelopeStory ? 9 : 0)
-                            .opacity(envelopeStory ? 0.4 : 1)
+                            .blur(radius: envelopeStory || envelopeArrest ? 9 : 0)
+                            .opacity(envelopeStory || envelopeArrest ? 0.35 : 1)
+                            if envelopeArrest, let culprit = table.revealedSolution?["suspectId"] { arrestScene(culprit) }
                             if envelopeStory { solvedStory }
                         }
                     }
@@ -1918,13 +1921,41 @@ struct HostScreen: View {
     }
 
     private func continueEnvelope() {
+        if !envelopeArrest, model.table?.revealedSolution?["suspectId"] != nil {
+            withAnimation(.easeInOut(duration: 0.8)) { envelopeArrest = true }
+            Task { try? await Task.sleep(nanoseconds: 300_000_000); focus = .dismiss }
+            return
+        }
+        withAnimation(.easeInOut(duration: 0.5)) { envelopeArrest = false }
         if model.closing?.isEmpty == false {
             withAnimation(.easeInOut(duration: 0.8)) { envelopeStory = true }
             Task { try? await Task.sleep(nanoseconds: 300_000_000); focus = .dismiss }
         } else { finishGame() }
     }
 
+    private func arrestScene(_ culprit: String) -> some View {
+        VStack(spacing: 26) {
+            Text("❖  SCOTLAND YARD · THE ARREST")
+                .font(Manor.display(24)).tracking(3.6).foregroundStyle(Manor.lightGold)
+            ZStack {
+                if let image = Art.load(named: "arrest-\(culprit)") {
+                    Image(uiImage: image).resizable().scaledToFill()
+                }
+            }
+            .frame(width: 1140, height: 640)
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Manor.metal, lineWidth: 2.4) }
+            .shadow(color: .black.opacity(0.7), radius: 30, y: 12)
+            (Text(Cards.name(culprit)).foregroundStyle(Manor.lightGold) + Text(" is taken into custody.").foregroundStyle(Manor.cream))
+                .font(Manor.quote(40))
+            control("Continue", .dismiss, primary: true) { continueEnvelope() }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .transition(.opacity)
+    }
+
     private func finishGame() {
+        envelopeArrest = false
         envelopeStory = false
         model.finishEnvelope()
         model.leave()
