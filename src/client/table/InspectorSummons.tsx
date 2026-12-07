@@ -69,22 +69,27 @@ export function HostInspectorSummons({ momentId, message, roomId, names, continu
   );
 }
 
-/** Item 187 (owner): "Inspector Brown would like to see you": his private note, in the summons' design. */
+/**
+ * Items 187/189 (owner): "Inspector Brown would like to see you". A note is good news, not an alarm: it slides in as the
+ * clipped memo from the Notes tab, signed by the Inspector, on a calm backdrop.
+ */
 export function InspectorNote({ id, text, onCluepad, onClose }: { id: string; text: string; onCluepad: () => void; onClose: () => void }) {
-  useEffect(() => { cardHaptic("turn"); }, []);
+  useEffect(() => { cardHaptic("cardReceived"); }, []);
+  const number = id.match(/\d+/)?.[0];
   return createPortal(
-    <div className="ins-stage ins-note" role="dialog" aria-modal="true" aria-labelledby="ins-note-title">
-      <div className="ins-card">
-        <p className="ins-kicker">❖ Only you · Inspector Brown</p>
-        <div className="ins-portrait"><img src={pickArt(INSPECTOR_ART, `note-${id}`)} alt="" /></div>
-        <h2 id="ins-note-title" className="ins-title">Inspector’s Note {id.match(/\d+/)?.[0]}</h2>
-        <p className="ins-sub">would like a private word</p>
-        <blockquote className="ins-message">“{text}”</blockquote>
-        <p className="ins-foot">Filed in your Notes and the Case File.</p>
-        <div className="ins-actions">
-          <button type="button" className="phone-button secondary" onClick={onCluepad}>Open Cluepad</button>
-          <button type="button" className="phone-button ins-go" onClick={onClose} autoFocus>Noted</button>
-        </div>
+    <div className="memo-stage" role="dialog" aria-modal="true" aria-labelledby="memo-title">
+      <p className="memo-kicker">❖ Only you · Inspector Brown’s file</p>
+      <article className="memo-sheet">
+        <span className="memo-clip" aria-hidden="true" />
+        <span className="memo-stamp" aria-hidden="true"><img src={pickArt(INSPECTOR_ART, `note-${id}`)} alt="" /></span>
+        <h2 id="memo-title" className="memo-title">Inspector’s Note {number}</h2>
+        <p className="memo-text">{text}</p>
+        <p className="memo-sign">— Insp. Brown, Scotland Yard</p>
+      </article>
+      <p className="memo-foot">Filed in your Notes and the Case File.</p>
+      <div className="ins-actions">
+        <button type="button" className="phone-button secondary" onClick={onCluepad}>Open Cluepad</button>
+        <button type="button" className="phone-button memo-go" onClick={onClose} autoFocus>Noted</button>
       </div>
     </div>, document.body);
 }

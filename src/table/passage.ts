@@ -1,9 +1,13 @@
+/**
+ * Owner (Dec 6): the passage is mostly a chance to peek at another detective's card. No Pantry cards from the passage
+ * ("found-item" stays in the type for old saves but is never drawn).
+ */
 export const PASSAGE_OUTCOME_PERCENTAGES = {
-  clear: 50,
-  peek: 20,
+  peek: 45,
+  clear: 30,
   "dropped-evidence": 15,
-  "found-item": 10,
-  lost: 5,
+  lost: 10,
+  "found-item": 0,
 } as const;
 
 export type PassageOutcome = keyof typeof PASSAGE_OUTCOME_PERCENTAGES;

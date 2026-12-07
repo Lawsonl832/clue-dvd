@@ -40,3 +40,28 @@ html:has(.ins-stage) .table-dock { visibility: hidden; }
 .ins-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: min(100%, 360px); }
 .ins-actions .phone-button { min-height: 48px; width: 100%; }
 .ins-note .ins-message { max-height: 40dvh; overflow-y: auto; }
+/* Item 189 (owner): the Inspector's note as the clipped memo from the Notes tab, on a calm backdrop (no alarm glow). */
+.memo-stage { position: fixed; inset: 0; z-index: 60; display: grid; align-content: center; justify-items: center; gap: 14px;
+  padding: max(20px, env(safe-area-inset-top)) 18px max(20px, env(safe-area-inset-bottom)); overflow-y: auto;
+  background: radial-gradient(ellipse at 50% 35%, rgba(52, 30, 66, .95), rgba(10, 6, 14, .97) 75%); animation: ins-in .35s ease-out both; }
+.memo-kicker { margin: 0; font: .72rem var(--font-display); letter-spacing: .26em; text-transform: uppercase; color: #e8c766; }
+.memo-sheet { position: relative; width: min(100%, 440px); padding: 30px 22px 20px; border-radius: 3px; rotate: -1.2deg; color: #2a1336;
+  background: linear-gradient(180deg, #f8f1de, #ede2c6); box-shadow: 0 22px 44px rgba(0, 0, 0, .55), inset 0 0 40px rgba(140, 100, 40, .14);
+  animation: memo-in .7s cubic-bezier(.2, .9, .3, 1.15) .1s both; }
+@keyframes memo-in { from { opacity: 0; transform: translateY(60px) rotate(5deg) scale(.94); } }
+.memo-clip { position: absolute; top: -16px; left: 28px; width: 18px; height: 48px; border-radius: 10px; border: 3px solid #b9a3c6; rotate: 8deg;
+  box-shadow: 1px 2px 3px rgba(0, 0, 0, .35); }
+.memo-stamp { position: absolute; top: 12px; right: 14px; width: 58px; height: 58px; border-radius: 50%; overflow: hidden; rotate: 6deg;
+  border: 2px solid rgba(122, 31, 36, .55); box-shadow: 0 0 0 3px rgba(248, 241, 222, .9), 0 0 0 4px rgba(122, 31, 36, .35); opacity: .92; }
+.memo-stamp img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; filter: sepia(.35); }
+.memo-title { margin: 0 70px 10px 0; font: .8rem var(--font-display); letter-spacing: .2em; text-transform: uppercase; color: #7a1f24; }
+.memo-text { margin: 0; font: 1.12rem/1.55 var(--font-body, Georgia, serif); color: #2a1336; }
+.memo-sign { margin: 14px 0 0; text-align: right; font: italic .95rem Georgia, serif; color: #5a4060; }
+.memo-foot { margin: 0; font: italic .82rem Georgia, serif; color: rgba(231, 214, 198, .7); }
+.memo-go.phone-button { background: linear-gradient(135deg, #ffdf84, #c4a049); color: #1f0b2b; }
+html:has(.memo-stage) .table-dock { visibility: hidden; }
+@media (min-width: 700px) { .memo-text { font-size: 1.3rem; } }
+@media (prefers-reduced-motion: reduce) { .memo-sheet { animation: none; } }
+/* 189 tune: the stamp sits on the corner like a pinned photo, clear of the text. */
+.memo-stamp { top: -18px; right: -10px; width: 56px; height: 56px; }
+.memo-title { margin-right: 40px; }

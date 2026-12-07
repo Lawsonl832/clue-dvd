@@ -53,15 +53,14 @@ function passageTable(seed: number, turnMode = "dvd") {
 
 describe("secret passage outcomes", () => {
   it.each([
-    [0, "clear"], [0.49999, "clear"], [0.5, "peek"], [0.69999, "peek"],
-    [0.7, "dropped-evidence"], [0.84999, "dropped-evidence"], [0.85, "found-item"],
-    [0.94999, "found-item"], [0.95, "lost"], [0.99999, "lost"],
+    [0, "peek"], [0.44999, "peek"], [0.45, "clear"], [0.74999, "clear"],
+    [0.75, "dropped-evidence"], [0.89999, "dropped-evidence"], [0.9, "lost"], [0.99999, "lost"],
   ] as const)("maps roll %s to %s", (roll, outcome) => {
     expect(passageOutcome(roll)).toBe(outcome);
   });
 
   it.each(["dvd", "flexible"])("moves before resolving clear or lost (%s)", (mode) => {
-    for (const [seed, outcome, number] of [[0, "clear", 1], [36, "lost", 2]] as const) {
+    for (const [seed, outcome, number] of [[1, "clear", 1], [36, "lost", 2]] as const) {
       const { table, players: [mover, next] } = passageTable(seed, mode);
       expect(apply(table, player(mover.id), passageMove)).toMatchObject({
         type: "move", turn: 1, fromRoomId: "L02", toRoomId: "L06", playerId: mover.id,
@@ -75,23 +74,18 @@ describe("secret passage outcomes", () => {
     }
   });
 
-  it.each([true, false])("uses the Pantry and announces clear when empty (item available: %s)", (hasItem) => {
-    const { table, players: [mover] } = passageTable(4);
-    table.pantry = hasItem ? ["I09"] : [];
-    table.butlerClues = ["Ashe's next testimony"];
-    apply(table, player(mover.id), passageMove);
-    const view = snapshot(table, player(mover.id));
-    expect(view).toMatchObject({ me: { lastButlerDraw: hasItem ? { turn: 1, cardId: "I09", source: "passage" } : null } });
-    expect(mover.hand.includes("I09")).toBe(hasItem);
-    expect(view.table.moments[0]).toMatchObject({ kind: "passage", outcome: hasItem ? "found-item" : "clear" });
-    expect(view.table.turn).toMatchObject({ number: 1, phase: "action" });
-    expect(JSON.stringify(snapshot(table, host))).not.toContain("I09");
-    expect(table.pantry).toEqual([]);
-    expect(table.butlerClues).toEqual(["Ashe's next testimony"]);
+  it("never hands out a Pantry card from the passage (owner, Dec 6)", () => {
+    for (let seed = 0; seed < 400; seed++) {
+      const { table, players: [mover] } = passageTable(seed);
+      table.pantry = ["I09"];
+      apply(table, player(mover.id), passageMove);
+      expect(mover.hand).not.toContain("I09");
+      expect(table.moments?.some((moment) => moment.kind === "passage" && moment.outcome === "found-item")).toBe(false);
+    }
   });
 
   it("asks a bot to choose a valid target and skips peeking when the last target leaves", () => {
-    const { table, players: [mover, empty, target] } = passageTable(1);
+    const { table, players: [mover, empty, target] } = passageTable(0);
     empty.hand = [];
     apply(table, player(mover.id), passageMove);
     const view = snapshot(table, player(mover.id)) as BotView;
@@ -108,7 +102,7 @@ describe("secret passage outcomes", () => {
   });
 
   it("skips the peek choice if nobody else has cards", () => {
-    const { table, players: [mover, empty, retired] } = passageTable(1);
+    const { table, players: [mover, empty, retired] } = passageTable(0);
     empty.hand = [];
     retired.retired = true;
     apply(table, player(mover.id), passageMove);
@@ -117,7 +111,7 @@ describe("secret passage outcomes", () => {
   });
 
   it.each([false, true])("a bot drops a valid card and the last card retires the mover (last card: %s)", (lastCard) => {
-    const { table, players: [mover, next] } = passageTable(2);
+    const { table, players: [mover, next] } = passageTable(20);
     mover.hand = lastCard ? ["T02"] : ["T02", "T03"];
     apply(table, player(mover.id), passageMove);
     const choice = chooseBotCommand(snapshot(table, player(mover.id)) as BotView);
@@ -136,7 +130,7 @@ describe("secret passage outcomes", () => {
   });
 
   it("finishes the case when a passage drop retires the last detective", () => {
-    const { table, players: [mover, ...others] } = passageTable(2);
+    const { table, players: [mover, ...others] } = passageTable(20);
     mover.hand = ["T02"];
     for (const seat of others) seat.retired = true;
     apply(table, player(mover.id), passageMove);
@@ -799,7 +793,7 @@ describe("digital table HTTP and socket privacy", () => {
     expect(new Set(recordings).size).toBe(1);
   });
 
-  it.each([1, 2])("persists passage choices, publishes only intended cards and accepts retries (seed %s)", async (seed) => {
+  it.each([0, 20])("persists passage choices, publishes only intended cards and accepts retries (seed %s)", async (seed) => {
     const { request, subscribe, restart, editTable } = harness();
     const { table, hostToken } = await (await request("", "POST", {
       rules: { startingSeat: "first" },
@@ -830,7 +824,7 @@ describe("digital table HTTP and socket privacy", () => {
     const moved = await response.json<PlayerSnapshot>();
     expect(moved.table).toMatchObject({ clockPaused: false, turn: { number: 1, phase: "action", actions: [] } });
     const choice = moved.me.passageChoice!;
-    expect(choice.outcome).toBe(seed === 1 ? "peek" : "dropped-evidence");
+    expect(choice.outcome).toBe(seed === 0 ? "peek" : "dropped-evidence");
     expect((await request(`${path}/summon-butler`, "POST", { turn: 1 }, mover.playerToken)).status).toBe(409);
     expect((await request(`${path}/interruption`, "POST", {
       interruption: { type: "turn_in_card", interruptionCount: 1, message: "Turn in one card." },
@@ -842,7 +836,7 @@ describe("digital table HTTP and socket privacy", () => {
     expect(moverSocket.messages.at(-1)).toMatchObject({ me: { passageChoice: choice } });
 
     const resolve = async (body: Record<string, unknown>, token = mover.playerToken) =>
-      request(`${path}/${seed === 1 ? "choose-passage-target" : "choose-turn-in"}`, "POST", body, token);
+      request(`${path}/${seed === 0 ? "choose-passage-target" : "choose-turn-in"}`, "POST", body, token);
     let command: Record<string, unknown>;
     if (choice.outcome === "peek") {
       expect(choice.targetPlayerIds).toEqual([target.me.playerId]);
